@@ -11,6 +11,7 @@ public static class Catalog
         new("ClassySentinel", "Classy Sentinel", "/classysentinel config", "Gear-set launcher."),
         new("SentinelProfiles", "Sentinel Profiles", "/sprofiles", "Manual three-state plugin profiles."),
         new("SentinelRelay", "Sentinel Relay", "/srelay", "Discord/FFXIV chat bridge."),
+        new("SentinelTrain", "Sentinel Train", "/strain config", "Hunt train riding and regional A-rank reports."),
         new("SentinelHub", "Sentinel Hub", "/shub", "Optional ecosystem control center."),
     ];
     public static readonly Dependency[] Dependencies =
@@ -19,7 +20,7 @@ public static class Catalog
         new("Lifestream", "Lifestream", ["Lifestream"], "S Rank Sentinel", "Optional SRank travel companion alongside native world travel.", "Lifestream.IsBusy"),
         new("Splatoon", "Splatoon", ["Splatoon"], "Sentinel HUD", "Optional visual danger integration; response does not prove geometry availability.", "Splatoon.IsLoaded"),
         new("HuntAlerts", "HuntAlerts", ["HuntAlerts"], "S Rank Sentinel", "Optional report provider. Current public SRank keeps direct Faloop dormant."),
-        new("SonarPlugin", "Sonar", ["SonarPlugin", "Sonar"], "S Rank Sentinel", "Optional hunt report provider."),
+        new("SonarPlugin", "Sonar", ["SonarPlugin", "Sonar"], "S Rank Sentinel, Sentinel Train", "Optional hunt report provider."),
     ];
     public static Component? Find(string id) => Components.FirstOrDefault(c => c.Id == id);
 }
