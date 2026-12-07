@@ -6,12 +6,13 @@ public sealed class TreasureQueue
     private CharacterTreasureQueue state = new();
     private TreasureEntry[] snapshot = [];
     private (TreasureEntry Entry, int Index, long Expires)? undo;
-    private (TreasureLocation Location, TreasureOwner Self, long Expires)? repost;
+    // Bounded RAM-only tickets for several distinct shares awaiting local chat echoes.
+    private readonly List<(TreasureLocation Location, TreasureOwner Self, long Expires)> reposts = new(24);
     public TreasureEntry[] Entries => snapshot;
     public OwnTreasureMap? Current { get => state.Current; set => state.Current = value; }
     public bool CanUndo(long now) => undo is { } u && now < u.Expires;
-    public void Bind(CharacterTreasureQueue value) { state = value; undo = null; repost = null; Rebuild(); }
-    public void Detach() { state = new(); snapshot = []; undo = null; repost = null; }
+    public void Bind(CharacterTreasureQueue value) { state = value; undo = null; reposts.Clear(); Rebuild(); }
+    public void Detach() { state = new(); snapshot = []; undo = null; reposts.Clear(); }
     public bool Add(TreasureOwner owner, TreasureLocation location, DateTimeOffset received, int maximum, bool additional = false)
     {
         if (!owner.Valid || !location.Valid || state.Entries.Count >= maximum) return false;
@@ -39,7 +40,7 @@ public sealed class TreasureQueue
         if (from < 0 || to < 0 || to >= state.Entries.Count || Math.Abs(delta) != 1) return false;
         (state.Entries[from], state.Entries[to]) = (state.Entries[to], state.Entries[from]); Rebuild(); return true;
     }
-    public void Clear() { state.Entries.Clear(); undo = null; repost = null; Rebuild(); }
+    public void Clear() { state.Entries.Clear(); undo = null; reposts.Clear(); Rebuild(); }
     public bool MoveRelative(Guid id, Guid targetId, bool after)
     {
         var from = state.Entries.FindIndex(e => e.Id == id);
@@ -51,15 +52,24 @@ public sealed class TreasureQueue
         var entry = state.Entries[from]; state.Entries.RemoveAt(from); state.Entries.Insert(to, entry);
         Rebuild(); return true;
     }
-    public void ClearTransient() { undo = null; repost = null; }
-    public void Shared(TreasureLocation location, TreasureOwner self, long now) => repost = (location, self, now + 30_000);
+    public void ClearTransient() { undo = null; reposts.Clear(); }
+    public void Shared(TreasureLocation location, TreasureOwner self, long now)
+    {
+        reposts.RemoveAll(r => now >= r.Expires || r.Self.Key == self.Key && r.Location.SameFlag(location));
+        if (reposts.Count == 24) reposts.RemoveAt(0);
+        reposts.Add((location, self, now + 30_000));
+    }
     public bool IsRepost(TreasureOwner owner, TreasureLocation location, long now)
-        => repost is { } r && now < r.Expires && owner.Key == r.Self.Key && location.SameFlag(r.Location);
+    {
+        foreach (var r in reposts)
+            if (now < r.Expires && location.SameFlag(r.Location) && owner.Key == r.Self.Key) return true;
+        return false;
+    }
     public bool Expire(long now)
     {
         var changed = undo is { } u && now >= u.Expires;
         if (changed) undo = null;
-        if (repost is { } r && now >= r.Expires) repost = null;
+        reposts.RemoveAll(r => now >= r.Expires);
         return changed;
     }
     private void Rebuild() => snapshot = state.Entries.ToArray();
@@ -67,8 +77,9 @@ public sealed class TreasureQueue
 
 public static class TreasurePolicy
 {
-    public static bool Capture(int channel, bool enabled, bool party, bool alliance)
-        => enabled && (channel == 14 && party || channel == 15 && alliance);
+    // Dalamud XivChatType: Party 14, Alliance 15, CrossParty 32. PvPTeam 36 is never admitted.
+    public static bool Capture(int channel, bool enabled, bool party, bool alliance, bool inPvP = false)
+        => enabled && !inPvP && ((channel == 14 || channel == 32) && party || channel == 15 && alliance);
     public static int Raw(float world) => checked((int)(world * 1000f));
     public static float Display(int raw, ushort size, short offset)
     {

@@ -42,10 +42,14 @@ internal static class TreasureTests
         });
         test("Treasure capture allowlist defaults to Party and independently opts in Alliance", () => {
             foreach (var channel in Enumerable.Range(0, 1200))
-                check(TreasurePolicy.Capture(channel, true, true, false) == (channel == 14));
+                check(TreasurePolicy.Capture(channel, true, true, false) == (channel is 14 or 32));
             check(TreasurePolicy.Capture(15, true, false, true));
             check(!TreasurePolicy.Capture(14, false, true, true));
             check(!TreasurePolicy.Capture(14, true, false, true));
+            check(!TreasurePolicy.Capture(32, true, false, true));
+            foreach (var party in new[] { false, true }) foreach (var alliance in new[] { false, true })
+                foreach (var channel in Enumerable.Range(0, 1200))
+                    check(!TreasurePolicy.Capture(channel, true, party, alliance, inPvP: true));
         });
         test("Treasure duplicate protection retains independent owners and additional maps", () => {
             var q = new TreasureQueue(); q.Bind(new());
@@ -100,6 +104,9 @@ internal static class TreasureTests
             var q = new TreasureQueue(); q.Bind(new()); q.Shared(Location(), a, 100);
             check(q.IsRepost(a, Location(), 101)); check(!q.IsRepost(b, Location(), 101));
             check(!q.IsRepost(a, Location(1), 101)); check(!q.IsRepost(a, Location(), 30100));
+            q.Shared(Location(234567), a, 1700);
+            check(q.IsRepost(a, Location(), 1800) && q.IsRepost(a, Location(234567), 1800));
+            check(!q.IsRepost(b, Location(234567), 1800));
             q.ClearTransient(); check(!q.IsRepost(a, Location(), 102));
         });
         test("Treasure unfinished queues round-trip by character without persisting Undo", () => {
