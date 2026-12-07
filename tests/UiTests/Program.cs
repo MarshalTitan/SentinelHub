@@ -165,7 +165,7 @@ internal static class Program
                             if(ImGui.Begin(TreasureQueueWindow.WindowId,ref open,floating.Flags))floating.Draw();
                             closePoint=ImGui.GetWindowPos()+new Vector2(ImGui.GetWindowSize().X-ImGui.GetStyle().FramePadding.X-ImGui.GetFontSize()/2,
                                 ImGui.GetStyle().FramePadding.Y+ImGui.GetFontSize()/2);
-                            if(theme==1)closePoint=ImGui.GetWindowPos()+new Vector2(ImGui.GetWindowSize().X-29*scale,28*scale);
+                            if(theme==1)closePoint=ImGui.GetWindowPos()+new Vector2(ImGui.GetWindowSize().X-29*scale,TreasureQueueWindow.HeaderHeight*scale/2);
                             // Same ordering as Dalamud WindowHost: apply Begin's close result,
                             // then PostDraw; OnClose is deferred until the following frame.
                             if(!open)floating.IsOpen=false;

@@ -1,3 +1,12 @@
+# Sentinel Hub 0.9.0.10 - Cleaner floating map queue
+
+- Removes the floating window's outer border and reduces its Modern 2 header from 56 to 42 logical pixels. Minimize, close, dragging and saved geometry remain intact.
+- Removes standalone reorder arrows and routine action notices from the floating queue. Drag links or use the More menu to reorder; Undo Complete remains available. The full Hub page retains its arrows and feedback.
+- Adds a separate persisted floating map card opacity control (20–100%, 85% default). Links, buttons, popup menus and outlines retain their styling.
+- Preserves saved entries, sharing, map detection, PvP capture filtering and existing Core pins. Native UI and idle regressions cover the new presentation.
+
+---
+
 # Sentinel Hub 0.9.0.9 - Compact queue rows and adjustable background
 
 - Places Next Map beside the queue heading and blue location links beside player names in both queue views when space allows. Narrow widths wrap controls and metadata without clipping or losing drag/drop.

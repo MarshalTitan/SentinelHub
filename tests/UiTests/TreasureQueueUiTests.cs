@@ -49,7 +49,7 @@ internal static unsafe class TreasureQueueUiTests
                         // Resolve the ID in the Core content child, before that child draws this frame.
                         var stack = body.IDStack; var seed = stack[stack.Size - 1];
                         var entrySeed = body.GetID(entries[index].Id.ToString("N"));
-                        if (activate != "Next Map") stack[stack.Size - 1] = entrySeed;
+                        if (activate is not ("Next Map" or "Undo Complete")) stack[stack.Size - 1] = entrySeed;
                         try { var context = ImGui.GetCurrentContext(); context.NavNextActivateId = body.GetID(activate is "Move Up" or "Move Down" ? activate : "###" + activate); }
                         finally { stack[stack.Size - 1] = seed; }
                     }
@@ -97,6 +97,9 @@ internal static unsafe class TreasureQueueUiTests
                 Frame(0, "Next Map"); Frame(0);
                 Check(actions.SequenceEqual(new[] { new TreasureRequest(TreasureAction.Next) }), "Next Map was inaccessible after header compaction");
                 actions.Clear();
+                Frame(0, "Undo Complete"); Frame(0);
+                Check(actions.SequenceEqual(new[] { new TreasureRequest(TreasureAction.Undo) }), "Undo was inaccessible in the queue header");
+                actions.Clear();
                 var menuIndex = entries.Length - 2;
                 scroll = 1_000_000; Frame(); Frame(); scroll = null;
                 foreach (var anchor in new[] { new Vector2(2, 2), new(998, 2), new(2, 758), new(998, 758) })
@@ -134,7 +137,13 @@ internal static unsafe class TreasureQueueUiTests
                 scroll = 1_000_000; Frame(); Frame(); scroll = null;
                 var last = entries.Length - 1;
                 Activate("Open Flag", TreasureAction.Open, last); Activate("Share", TreasureAction.Share, last);
-                Activate("Complete", TreasureAction.Complete, last); Activate("Move Up", TreasureAction.Up, last);
+                Activate("Complete", TreasureAction.Complete, last);
+                if (!floating) Activate("Move Up", TreasureAction.Up, last);
+                else
+                {
+                    var beforeHidden = actions.Count; Frame(last, "Move Up"); Frame(last);
+                    Check(actions.Count == beforeHidden, "Floating row still has a standalone Up arrow");
+                }
                 var beforeDisabled = actions.Count; Frame(last, "Move Down"); Frame(last);
                 Check(actions.Count == beforeDisabled, $"Last entry Down arrow emitted actions: floating={floating}, theme={theme}, scale={scale}, width={width}; " + string.Join(",", actions.Skip(beforeDisabled)));
                 // Later rows must expose More too, rather than truncating the floating queue.
@@ -142,21 +151,30 @@ internal static unsafe class TreasureQueueUiTests
                 Frame(last, "More..."); Frame(last); Frame(last); _ = Popup(); ClosePopup();
                 scroll = 0; Frame(); Frame(); scroll = null;
                 var beforeFirstDown = actions.Count;
-                // A tall card at large text scales may need scrolling before its controls are visible.
-                for (var y = 0; y <= 600 && actions.Count == beforeFirstDown; y += 50)
+                if (!floating)
                 {
-                    scroll = y; Frame(); Frame(); scroll = null; Frame(0, "Move Down"); Frame();
+                    // A tall card at large text scales may need scrolling before its controls are visible.
+                    for (var y = 0; y <= 600 && actions.Count == beforeFirstDown; y += 50)
+                    {
+                        scroll = y; Frame(); Frame(); scroll = null; Frame(0, "Move Down"); Frame();
+                    }
+                    Check(actions.Count == beforeFirstDown + 1 && actions[^1] == new TreasureRequest(TreasureAction.Down, entries[0].Id), "First entry Down was inaccessible after scrolling");
                 }
-                Check(actions.Count == beforeFirstDown + 1 && actions[^1] == new TreasureRequest(TreasureAction.Down, entries[0].Id), "First entry Down was inaccessible after scrolling");
+                else
+                {
+                    Frame(0, "Move Down"); Frame(0);
+                    Check(actions.Count == beforeFirstDown, "Floating row still has a standalone Down arrow");
+                }
                 beforeDisabled = actions.Count; Frame(0, "Move Up"); Frame(0);
                 Check(actions.Count == beforeDisabled, "First entry Up arrow emitted actions: " + string.Join(",", actions.Skip(beforeDisabled)));
                 actionCases++;
             }
         }
         finally { io.DisplaySize = oldDisplay; io.FontGlobalScale = oldScale; io.AddMousePosEvent(-100, -100); }
-        Console.WriteLine($"PASS {placementCases} queue popup viewport/width/theme/scale placements and {actionCases} full/floating native menu, arrow and all-row action flows.");
+        Console.WriteLine($"PASS {placementCases} queue popup viewport/width/theme/scale placements and {actionCases} native menu, Hub-only arrows, Next, Undo and all-row action flows.");
         DragLinks(font);
         CardLayouts(font);
+        QuietFloatingNotice(font);
     }
     private static void CardLayouts(ImFontPtr font)
     {
@@ -172,7 +190,8 @@ internal static unsafe class TreasureQueueUiTests
                 var entry = new TreasureEntry(Guid.NewGuid(), new(longText ? string.Join(" ", Enumerable.Repeat("Map Owner", 12)) : "Map Owner", 42),
                     new(100, 401, 123456, 987654, longText ? string.Join(" ", Enumerable.Repeat("District", 14)) : "Elpis", 24.2f, 18.5f, []), DateTimeOffset.UtcNow);
                 var actions = new List<TreasureRequest>(); var v = new TreasureView(true, [entry], null, false, "", "");
-                var panel = new TreasureMapsPanel(new(), () => v, r => actions.Add(r), () => { }, () => { }, () => font);
+                var settings = new TreasureSettings { FloatingCardOpacity = .55f };
+                var panel = new TreasureMapsPanel(settings, () => v, r => actions.Add(r), () => { }, () => { }, () => font);
                 Vector2 more = default;
                 void Frame(bool full = false)
                 {
@@ -186,10 +205,10 @@ internal static unsafe class TreasureQueueUiTests
                         var vertices = ImGui.GetWindowDrawList().VtxBuffer; var cards = 0; var links = 0;
                         for (var j = 0; j < vertices.Size; j++)
                         {
-                            if (vertices[j].Col == ImGui.ColorConvertFloat4ToU32(TreasureQueuePalette.Card)) cards++;
+                            if (vertices[j].Col == ImGui.ColorConvertFloat4ToU32(TreasureQueuePalette.Card with { W = compact ? settings.FloatingCardOpacity : 1f })) cards++;
                             if (vertices[j].Col == ImGui.ColorConvertFloat4ToU32(TreasureQueuePalette.Link)) links++;
                         }
-                        Check(cards >= 4 && links > 0, "Native queue draw data lost the dark card or blue map link");
+                        Check(cards >= 4 && links > 0, "Native queue draw data lost the configured card alpha or opaque blue map link");
                     }
                     else
                     {
@@ -233,7 +252,7 @@ internal static unsafe class TreasureQueueUiTests
                         if (layout.Inline) Check(metadataEnd.X < actionPos.X, "Inline metadata overlaps buttons");
                         else Check(metadataEnd.Y < actionPos.Y, "Stacked buttons overlap wrapped metadata");
                         ImGui.SetCursorScreenPos(actionPos);
-                        panel.RowActions(entry, 0, 2, contentRight);
+                        panel.RowActions(entry, 0, 2, contentRight, compact);
                         more = (ImGui.GetItemRectMin() + ImGui.GetItemRectMax()) / 2;
                         Check(ImGui.GetItemRectMin().X >= start.X - 1 && ImGui.GetItemRectMax().X <= contentRight + 1, "Wrapped buttons escaped the card padding");
                         Check(ImGui.GetItemRectMax().Y <= start.Y + layout.ContentHeight + 2, "Wrapped controls exceeded card bounds");
@@ -256,6 +275,34 @@ internal static unsafe class TreasureQueueUiTests
         finally { io.DisplaySize = oldDisplay; io.FontGlobalScale = oldScale; io.AddMousePosEvent(-100, -100); }
         Check(inlineCases > 0, "No wide inline card layout exercised");
         Console.WriteLine($"PASS {cases} dark card layout, long wrapped text, inline/stacked geometry, native More mouse clicks, glyph draw data and style isolation cases.");
+    }
+    private static void QuietFloatingNotice(ImFontPtr font)
+    {
+        var io = ImGui.GetIO(); var oldSize = io.DisplaySize; var oldScale = io.FontGlobalScale;
+        try
+        {
+            io.DisplaySize = new(1000, 760); io.FontGlobalScale = 1f; io.AddMousePosEvent(-100, -100);
+            var entry = new TreasureEntry(Guid.NewGuid(), new("Map Owner", 42), new(100, 401, 123456, 987654, "Elpis", 24.2f, 18.5f, []), DateTimeOffset.UtcNow);
+            var v = new TreasureView(true, [entry], null, true, "", "");
+            var panel = new TreasureMapsPanel(new(), () => v, _ => throw new Exception("Unexpected queue action"), () => { }, () => { }, () => font);
+            float Frame(bool compact, string notice)
+            {
+                ImGui.NewFrame();
+                ImGui.SetNextWindowPos(new(20, 20), ImGuiCond.Always);
+                ImGui.SetNextWindowSize(new(420, 500), ImGuiCond.Always);
+                ImGui.Begin("Quiet queue");
+                var start = ImGui.GetCursorScreenPos().Y;
+                panel.Queue(v with { Notice = notice }, compact);
+                var height = ImGui.GetCursorScreenPos().Y - start;
+                ImGui.End(); ImGui.Render(); return height;
+            }
+            Frame(true, ""); Frame(true, "");
+            const string notice = "Map completed. Undo is available for 15 seconds.";
+            Check(Math.Abs(Frame(true, notice) - Frame(true, "")) < 1, "Floating status still adds bottom space");
+            Check(Frame(false, notice) > Frame(false, ""), "Hub no longer displays action feedback");
+        }
+        finally { io.DisplaySize = oldSize; io.FontGlobalScale = oldScale; }
+        Console.WriteLine("PASS floating queue hides action notices while Hub retains them.");
     }
     private static void DragLinks(ImFontPtr font)
     {
