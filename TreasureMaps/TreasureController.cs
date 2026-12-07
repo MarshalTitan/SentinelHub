@@ -103,9 +103,10 @@ public sealed class TreasureController : IDisposable
         {
             // IClientState.IsPvP is cached by Dalamud and includes every PvP zone.
             // Check before encoding, then recheck on Framework before decoding/recording.
-            var generation = Volatile.Read(ref pvpEpoch);
             if (!TreasurePolicy.Capture((int)message.LogKind, settings.Enabled,
-                settings.CaptureParty, settings.CaptureAlliance, client.IsPvP)) return;
+                settings.CaptureParty, settings.CaptureAlliance)) return;
+            var generation = Volatile.Read(ref pvpEpoch);
+            if (client.IsPvP) return;
             var session = activeEpoch;
             // Only copy primitive data during the callback; never retain the borrowed chat object.
             if (!message.Message.Payloads.Any(p => p is Dalamud.Game.Text.SeStringHandling.Payloads.MapLinkPayload)) return;
