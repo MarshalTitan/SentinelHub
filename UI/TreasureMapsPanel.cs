@@ -35,6 +35,7 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
         if (Button(settings.FloatingOpen ? "Hide Floating Queue" : "Show Floating Queue"))
         { settings.FloatingOpen = !settings.FloatingOpen; changed(); save(); }
         DrawOpacity();
+        DrawCardOpacity();
         ImGui.Separator(); Queue(v, false); ImGui.Separator();
         ImGui.TextWrapped("Queue settings");
         Toggle("Automatically detect deciphered maps", settings.DetectDeciphered, value => settings.DetectDeciphered = value);
@@ -63,6 +64,14 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
         ImGui.TextWrapped("Floating queue background opacity");
         ImGui.SetNextItemWidth(-1);
         if (ImGui.SliderInt("##TreasureFloatingOpacity", ref opacity, 20, 100, "%d%%")) settings.FloatingOpacity = opacity / 100f;
+        if (ImGui.IsItemDeactivatedAfterEdit()) save();
+    }
+    internal void DrawCardOpacity()
+    {
+        var opacity = (int)MathF.Round(settings.FloatingCardOpacity * 100);
+        ImGui.TextWrapped("Floating map card opacity");
+        ImGui.SetNextItemWidth(-1);
+        if (ImGui.SliderInt("##TreasureFloatingCardOpacity", ref opacity, 20, 100, "%d%%")) settings.FloatingCardOpacity = opacity / 100f;
         if (ImGui.IsItemDeactivatedAfterEdit()) save();
     }
     public void Queue(TreasureView v, bool compact)
@@ -110,6 +119,7 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
         ImGui.Spacing();
         var rowWidth = ImGui.GetContentRegionAvail().X;
         var cards = Presentations(v.Entries, compact, rowWidth);
+        var cardOpacity = compact ? settings.FloatingCardOpacity : 1f;
         for (var i = 0; i < v.Entries.Length; i++)
         {
             var entry = v.Entries[i]; var card = cards[i]; ImGui.PushID(card.Id);
@@ -118,7 +128,8 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
             var end = start + new Vector2(width, layout.Height);
             var draw = ImGui.GetWindowDrawList();
             var hovered = ImGui.IsWindowHovered() && ImGui.IsMouseHoveringRect(start, end);
-            draw.AddRectFilled(start, end, ImGui.ColorConvertFloat4ToU32(hovered ? TreasureQueuePalette.CardHover : TreasureQueuePalette.Card), 7 * ImGuiHelpers.GlobalScale);
+            var fill = hovered ? TreasureQueuePalette.CardHover : TreasureQueuePalette.Card;
+            draw.AddRectFilled(start, end, ImGui.ColorConvertFloat4ToU32(fill with { W = fill.W * cardOpacity }), 7 * ImGuiHelpers.GlobalScale);
             draw.AddRect(start, end, ImGui.ColorConvertFloat4ToU32(i == 0 ? TreasureQueuePalette.Accent with { W = .55f } : TreasureQueuePalette.Border), 7 * ImGuiHelpers.GlobalScale);
             var pad = 12 * ImGuiHelpers.GlobalScale;
             ImGui.SetCursorScreenPos(start + new Vector2(pad, pad));
@@ -134,7 +145,7 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
                 ? start + new Vector2(width - pad - layout.ActionsWidth, pad + (layout.ContentHeight - ImGui.GetFrameHeight()) / 2)
                 : start + new Vector2(pad, pad + layout.LinkHeight + 10 * ImGuiHelpers.GlobalScale);
             ImGui.SetCursorScreenPos(actions);
-            RowActions(entry, i, v.Entries.Length, end.X - pad);
+            RowActions(entry, i, v.Entries.Length, end.X - pad, compact);
             ImGui.SetCursorScreenPos(new(start.X, end.Y + Math.Max(0, 10 * ImGuiHelpers.GlobalScale - ImGui.GetStyle().ItemSpacing.Y)));
             ImGui.Dummy(Vector2.Zero); ImGui.PopID();
         }
@@ -144,23 +155,27 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
             var pad = 12 * ImGuiHelpers.GlobalScale;
             const string empty = "No unfinished maps. Party flags appear here when capture is enabled.";
             var height = ImGui.CalcTextSize(empty, false, Math.Max(1, width - 2 * pad)).Y + 2 * pad;
-            ImGui.GetWindowDrawList().AddRectFilled(start, start + new Vector2(width, height), ImGui.ColorConvertFloat4ToU32(TreasureQueuePalette.Card), 7 * ImGuiHelpers.GlobalScale);
+            ImGui.GetWindowDrawList().AddRectFilled(start, start + new Vector2(width, height), ImGui.ColorConvertFloat4ToU32(TreasureQueuePalette.Card with { W = cardOpacity }), 7 * ImGuiHelpers.GlobalScale);
             ImGui.SetCursorScreenPos(start + new Vector2(pad));
             ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + width - 2 * pad); ImGui.TextUnformatted(empty); ImGui.PopTextWrapPos();
             ImGui.SetCursorScreenPos(new(start.X, start.Y + height)); ImGui.Dummy(Vector2.Zero);
         }
-        if (v.Notice.Length > 0) { ImGui.Spacing(); ImGui.TextWrapped(v.Notice); }
+        // Keep action feedback in the Hub page; the floating list is intentionally quiet.
+        if (!compact && v.Notice.Length > 0) { ImGui.Spacing(); ImGui.TextWrapped(v.Notice); }
         ImGui.EndDisabled();
     }
-    internal void RowActions(TreasureEntry entry, int index, int count, float right)
+    internal void RowActions(TreasureEntry entry, int index, int count, float right, bool compact = false)
     {
             var first = true;
             var left = ImGui.GetCursorScreenPos().X;
             if (ActionControl("Open Flag", FontAwesomeIcon.Flag, right, ref first, left: left)) request(new(TreasureAction.Open, entry.Id));
             if (ActionControl("Share", FontAwesomeIcon.ShareAlt, right, ref first, left: left)) request(new(TreasureAction.Share, entry.Id));
             if (ActionControl("Complete", FontAwesomeIcon.Check, right, ref first, left: left)) request(new(TreasureAction.Complete, entry.Id));
-            Arrow("Move Up", ImGuiDir.Up, TreasureAction.Up, entry.Id, index == 0, right, ref first, left);
-            Arrow("Move Down", ImGuiDir.Down, TreasureAction.Down, entry.Id, index == count - 1, right, ref first, left);
+            if (!compact)
+            {
+                Arrow("Move Up", ImGuiDir.Up, TreasureAction.Up, entry.Id, index == 0, right, ref first, left);
+                Arrow("Move Down", ImGuiDir.Down, TreasureAction.Down, entry.Id, index == count - 1, right, ref first, left);
+            }
             if (ActionControl("More...", FontAwesomeIcon.EllipsisH, right, ref first, false, left)) ImGui.OpenPopup("queue-actions");
             if (ImGui.IsItemHovered()) ImGui.SetTooltip("More actions");
             // MenuItem supplies intrinsic text widths. BeginPopup creates an independent
@@ -275,12 +290,12 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
     {
         var style = ImGui.GetStyle(); var scale = ImGuiHelpers.GlobalScale; var pad = 12 * scale; var gap = 10 * scale;
         var available = Math.Max(1, width - 2 * pad);
-        Span<float> controls = stackalloc float[6];
+        Span<float> controls = stackalloc float[compact ? 4 : 6];
         controls[0] = ControlWidth("Open Flag", FontAwesomeIcon.Flag);
         controls[1] = ControlWidth("Share", FontAwesomeIcon.ShareAlt);
         controls[2] = ControlWidth("Complete", FontAwesomeIcon.Check);
-        controls[3] = controls[4] = controls[5] = MathF.Ceiling(ImGui.GetFrameHeight());
-        var actions = 5 * style.ItemSpacing.X + 2; foreach (var w in controls) actions += w;
+        controls[3..].Fill(MathF.Ceiling(ImGui.GetFrameHeight()));
+        var actions = (controls.Length - 1) * style.ItemSpacing.X + 2; foreach (var w in controls) actions += w;
         var inline = available >= 220 * scale + gap + actions;
         var linkWidth = inline ? available - actions - gap : available;
         var metadata = MeasureLink(owner, location, linkWidth);

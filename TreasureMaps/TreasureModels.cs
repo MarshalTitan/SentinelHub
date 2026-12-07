@@ -34,6 +34,7 @@ public sealed class TreasureSettings
     public bool FloatingOpen { get; set; }
     public bool FloatingCollapsed { get; set; }
     public float FloatingOpacity { get; set; } = 1f;
+    public float FloatingCardOpacity { get; set; } = .85f;
     public int MaximumEntries { get; set; } = 50;
     public float FloatingX { get; set; } = 100;
     public float FloatingY { get; set; } = 100;
@@ -44,6 +45,7 @@ public sealed class TreasureSettings
     {
         MaximumEntries = Math.Clamp(MaximumEntries, 5, 200);
         FloatingOpacity = float.IsFinite(FloatingOpacity) ? Math.Clamp(FloatingOpacity, .2f, 1f) : 1f;
+        FloatingCardOpacity = float.IsFinite(FloatingCardOpacity) ? Math.Clamp(FloatingCardOpacity, .2f, 1f) : .85f;
         if (!float.IsFinite(FloatingX)) FloatingX = 100;
         if (!float.IsFinite(FloatingY)) FloatingY = 100;
         FloatingWidth = float.IsFinite(FloatingWidth) ? Math.Clamp(FloatingWidth, 300, 2000) : 420;

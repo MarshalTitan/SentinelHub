@@ -38,6 +38,7 @@ internal static unsafe class TreasureQueueShellTests
                     if (active.IsOpen)
                     {
                         active.PreDraw();
+                        Check(ImGui.GetStyle().WindowBorderSize == 0, "Floating window retained its outer border");
                         if (cfg.Theme == 1)
                         {
                             Check(ImGui.GetStyle().Colors[(int)ImGuiCol.WindowBg] == SentinelModernPalette.Canvas, "Floating shell overrides Core Canvas");
@@ -52,8 +53,8 @@ internal static unsafe class TreasureQueueShellTests
                         var open = active.IsOpen;
                         if (ImGui.Begin(TreasureQueueWindow.WindowId, ref open, active.Flags)) active.Draw();
                         rootSize = ImGui.GetWindowSize(); var pos = ImGui.GetWindowPos();
-                        minPoint = pos + new Vector2(rootSize.X - 65 * scale, 28 * scale);
-                        closePoint = pos + new Vector2(rootSize.X - 29 * scale, 28 * scale);
+                        minPoint = pos + new Vector2(rootSize.X - 65 * scale, TreasureQueueWindow.HeaderHeight * scale / 2);
+                        closePoint = pos + new Vector2(rootSize.X - 29 * scale, TreasureQueueWindow.HeaderHeight * scale / 2);
                         if (cfg.Theme == 1) Check(!context.CurrentWindow.ScrollbarY, "Core root acquired a scrollbar");
                         ImGui.End(); if (!open) active.IsOpen = false; active.PostDraw();
                     }
@@ -77,15 +78,23 @@ internal static unsafe class TreasureQueueShellTests
                 }
                 Frame(); Frame(); Frame();
                 settings.TreasureMaps.FloatingOpacity = .45f;
+                settings.TreasureMaps.FloatingCardOpacity = .65f;
                 Frame();
                 Check(window.BgAlpha == 0f && !window.AllowBackgroundBlur, "Modern transparency left a native opaque background or blur");
                 var opacityRoundTrip = JsonSerializer.Deserialize<HubSettings>(JsonSerializer.Serialize(settings))!; opacityRoundTrip.Normalize();
                 Check(opacityRoundTrip.TreasureMaps.FloatingOpacity == .45f, "Floating opacity did not persist");
+                Check(opacityRoundTrip.TreasureMaps.FloatingCardOpacity == .65f, "Floating map card opacity did not persist");
                 opacityRoundTrip.TreasureMaps.FloatingOpacity = float.NaN; opacityRoundTrip.Normalize();
                 Check(opacityRoundTrip.TreasureMaps.FloatingOpacity == 1f, "Invalid opacity did not restore default");
                 opacityRoundTrip.TreasureMaps.FloatingOpacity = -1f; opacityRoundTrip.Normalize();
                 Check(opacityRoundTrip.TreasureMaps.FloatingOpacity == .2f, "Opacity fell below minimum");
-                Check((Child("##Modern2Header").Flags & ImGuiWindowFlags.NoScrollbar) != 0, "Core header scrolls");
+                opacityRoundTrip.TreasureMaps.FloatingCardOpacity = float.NaN; opacityRoundTrip.Normalize();
+                Check(opacityRoundTrip.TreasureMaps.FloatingCardOpacity == .85f, "Invalid card opacity did not restore default");
+                opacityRoundTrip.TreasureMaps.FloatingCardOpacity = -1f; opacityRoundTrip.Normalize();
+                Check(opacityRoundTrip.TreasureMaps.FloatingCardOpacity == .2f, "Card opacity fell below minimum");
+                var header = Child("##Modern2Header");
+                Check((header.Flags & ImGuiWindowFlags.NoScrollbar) != 0, "Core header scrolls");
+                Check(Math.Abs(header.Size.Y - TreasureQueueWindow.HeaderHeight * scale) <= 1, "Floating header did not shrink");
                 var page = Child("##Modern2Page");
                 Check(page.ScrollMax.Y > 0 && !page.ScrollbarX, "Core queue page is not scrollable or overflows horizontally");
                 Check(Math.Abs(page.Pos.X - 50) <= 1 && Math.Abs(page.Size.X - rootSize.X) <= 1,
@@ -101,7 +110,7 @@ internal static unsafe class TreasureQueueShellTests
                 Check(motionReads > 0, "Core shell omitted the system reduced-motion provider");
                 var fullHeight = settings.TreasureMaps.FloatingHeight;
                 Click(minPoint);
-                Check(settings.TreasureMaps.FloatingCollapsed && Math.Abs(rootSize.Y - 56 * scale) < 1, "Core minimize did not produce a header-only window");
+                Check(settings.TreasureMaps.FloatingCollapsed && Math.Abs(rootSize.Y - TreasureQueueWindow.HeaderHeight * scale) < 1, "Core minimize did not produce a header-only window");
                 var before = reads; Frame(); Frame();
                 Check(reads == before && settings.TreasureMaps.FloatingHeight == fullHeight, "Minimized shell read queue state or overwrote expanded height");
                 var recovered = JsonSerializer.Deserialize<HubSettings>(JsonSerializer.Serialize(settings))!; recovered.Normalize();
@@ -119,11 +128,11 @@ internal static unsafe class TreasureQueueShellTests
                 Check(window.BgAlpha == .45f && !window.AllowBackgroundBlur, "Classic floating background ignored opacity");
                 Check(Math.Abs(rootSize.Y - fullHeight) < 1 && settings.TreasureMaps.FloatingHeight == fullHeight, "Switching to Classic damaged expanded geometry");
                 settings.Theme = 1; Frame(); Frame();
-                Check(settings.TreasureMaps.FloatingCollapsed && Math.Abs(rootSize.Y - 56 * scale) < 1, "Returning to Modern lost the minimized preference");
+                Check(settings.TreasureMaps.FloatingCollapsed && Math.Abs(rootSize.Y - TreasureQueueWindow.HeaderHeight * scale) < 1, "Returning to Modern lost the minimized preference");
                 recovered = JsonSerializer.Deserialize<HubSettings>(JsonSerializer.Serialize(settings))!; recovered.Normalize();
                 using var reload = new TreasureQueueWindow(recovered, View, _ => actions++, () => { }, () => saves++, () => font);
                 before = reads; Frame(reload, recovered); Frame(reload, recovered);
-                Check(reads == before && Math.Abs(rootSize.Y - 56 * scale) < 1 && recovered.TreasureMaps.FloatingHeight == fullHeight,
+                Check(reads == before && Math.Abs(rootSize.Y - TreasureQueueWindow.HeaderHeight * scale) < 1 && recovered.TreasureMaps.FloatingHeight == fullHeight,
                     "Reloading a minimized shell drew queue data, rescaled the header twice or lost expanded height");
                 Click(closePoint, reload, recovered);
                 Check(!recovered.TreasureMaps.FloatingOpen && recovered.TreasureMaps.FloatingHeight == fullHeight, "Minimized X close damaged saved geometry");
@@ -132,9 +141,10 @@ internal static unsafe class TreasureQueueShellTests
         }
         finally { io.DisplaySize = oldSize; io.FontGlobalScale = oldScale; io.AddMousePosEvent(-100, -100); }
         Console.WriteLine($"PASS {cases} Core rail-free queue shell full-width canvas/header/page, reduced-motion, native minimize/expand/X, persistence and dormant closed/minimized flows.");
-        OpacityControl(font);
+        OpacityControl(font, false);
+        OpacityControl(font, true);
     }
-    private static void OpacityControl(ImFontPtr font)
+    private static void OpacityControl(ImFontPtr font, bool cards)
     {
         var io = ImGui.GetIO(); var oldSize = io.DisplaySize; var oldScale = io.FontGlobalScale;
         try
@@ -149,20 +159,23 @@ internal static unsafe class TreasureQueueShellTests
                 ImGui.SetNextWindowPos(new(20, 20), ImGuiCond.Always);
                 ImGui.SetNextWindowSize(new(440, 240), ImGuiCond.Always);
                 ImGui.Begin("Floating opacity control");
-                panel.DrawOpacity(); min = ImGui.GetItemRectMin(); max = ImGui.GetItemRectMax();
+                if (cards) panel.DrawCardOpacity(); else panel.DrawOpacity();
+                min = ImGui.GetItemRectMin(); max = ImGui.GetItemRectMax();
                 ImGui.End(); ImGui.Render();
             }
             io.AddMousePosEvent(-100, -100); Frame(); Frame(); Frame();
-            Check(settings.FloatingOpacity == 1f && saves == 0, "Rendering altered default opacity");
+            float Value() => cards ? settings.FloatingCardOpacity : settings.FloatingOpacity;
+            Check(Value() == (cards ? .85f : 1f) && saves == 0, "Rendering altered default opacity");
             var point = new Vector2((min.X + max.X) / 2, (min.Y + max.Y) / 2);
             io.AddMousePosEvent(point.X, point.Y); Frame();
             io.AddMouseButtonEvent(0, true); Frame();
-            Check(settings.FloatingOpacity is > .5f and < .7f, "Opacity slider did not update live");
+            Check(Value() is > .5f and < .7f, "Opacity slider did not update live");
+            Check(cards ? settings.FloatingOpacity == 1f : settings.FloatingCardOpacity == .85f, "Opacity slider changed the other setting");
             io.AddMouseButtonEvent(0, false); Frame();
             Check(saves == 1, "Opacity slider did not persist after edit exactly once");
             Frame(); Frame(); Check(saves == 1, "Unchanged opacity kept saving");
         }
         finally { io.DisplaySize = oldSize; io.FontGlobalScale = oldScale; io.AddMousePosEvent(-100, -100); }
-        Console.WriteLine("PASS native opacity slider updates immediately and persists once after editing.");
+        Console.WriteLine($"PASS native {(cards ? "card" : "window")} opacity slider updates independently and persists once after editing.");
     }
 }

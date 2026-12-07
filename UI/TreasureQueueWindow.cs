@@ -11,6 +11,7 @@ namespace SentinelHub.UI;
 public sealed class TreasureQueueWindow : Window, IDisposable
 {
     public const string WindowId = "Treasure Map Queue##SentinelHub-TreasureQueue";
+    internal const float HeaderHeight = 42f;
     private readonly HubSettings settings;
     private readonly TreasureMapsPanel panel;
     private readonly Func<TreasureView> view;
@@ -22,7 +23,8 @@ public sealed class TreasureQueueWindow : Window, IDisposable
     private static readonly string MapGlyph = FontAwesomeIcon.Map.ToIconString();
     private readonly SentinelModernStyleScope style = new();
     private readonly SentinelModernAppShellState shell = new();
-    private bool paddingPushed, modern;
+    private int windowOverrides;
+    private bool modern;
     private Vector2 frameSize;
     private Vector2? pendingSize;
     public TreasureQueueWindow(HubSettings settings, Func<TreasureView> view, Action<TreasureRequest> request,
@@ -42,7 +44,7 @@ public sealed class TreasureQueueWindow : Window, IDisposable
     public override void PreOpenCheck() => IsOpen = settings.TreasureMaps.Enabled && settings.TreasureMaps.FloatingOpen;
     public override void PreDraw()
     {
-        PopPadding(); style.Pop();
+        PopWindowOverrides(); style.Pop();
         if (modern && settings.Theme != 1 && settings.TreasureMaps.FloatingCollapsed)
             pendingSize = new(settings.TreasureMaps.FloatingWidth, settings.TreasureMaps.FloatingHeight);
         modern = settings.Theme == 1;
@@ -60,26 +62,32 @@ public sealed class TreasureQueueWindow : Window, IDisposable
         }
         else
         {
-            ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(12) * scale); paddingPushed = true;
+            ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(12) * scale); windowOverrides++;
         }
+        // Scope the border removal to this window; cards and popup borders stay intact.
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0f); windowOverrides++;
         if (BgAlpha is { } alpha) ImGui.SetNextWindowBgAlpha(alpha);
         // WindowHost scales Size and constraints itself; stored geometry remains native pixels.
-        SizeConstraints = new() { MinimumSize = new(300, collapsed ? 56 : 220),
-            MaximumSize = new(2000, collapsed ? 56 : 2000) };
+        SizeConstraints = new() { MinimumSize = new(300, collapsed ? HeaderHeight : 220),
+            MaximumSize = new(2000, collapsed ? HeaderHeight : 2000) };
         if (pendingSize is { } next) { Size = next / scale; SizeCondition = ImGuiCond.Always; pendingSize = null; }
         else
         {
-            Size = new(settings.TreasureMaps.FloatingWidth / scale, collapsed ? 56 : settings.TreasureMaps.FloatingHeight / scale);
+            Size = new(settings.TreasureMaps.FloatingWidth / scale, collapsed ? HeaderHeight : settings.TreasureMaps.FloatingHeight / scale);
             SizeCondition = ImGuiCond.FirstUseEver;
         }
     }
     public override void PostDraw()
     {
-        PopPadding(); style.Pop();
+        PopWindowOverrides(); style.Pop();
         // Persist either native Classic X or the Core close callback before the next open check.
         if (!IsOpen) OnClose();
     }
-    private void PopPadding() { if (!paddingPushed) return; ImGui.PopStyleVar(); paddingPushed = false; }
+    private void PopWindowOverrides()
+    {
+        if (windowOverrides == 0) return;
+        ImGui.PopStyleVar(windowOverrides); windowOverrides = 0;
+    }
     private void Close() { IsOpen = false; OnClose(); }
     public override void OnClose()
     {
@@ -95,7 +103,7 @@ public sealed class TreasureQueueWindow : Window, IDisposable
             {
                 ContextLabel = string.Empty,
                 Scale = ImGuiHelpers.GlobalScale, DeltaTime = ImGui.GetIO().DeltaTime,
-                Layout = SentinelModernAppLayoutOptions.Default with { HidePrimaryNavigation = true, ContentPadding = 12, MinimumContentWidth = 220, MinimumContentHeight = 160 },
+                Layout = SentinelModernAppLayoutOptions.Default with { HeaderHeight = HeaderHeight, HidePrimaryNavigation = true, ContentPadding = 12, MinimumContentWidth = 220, MinimumContentHeight = 160 },
                 ReducedMotion = settings.ReducedMotion || systemReducedMotion(), EnableWindowDragging = true,
                 CanvasOpacity = settings.TreasureMaps.FloatingOpacity,
                 RequestCollapse = collapse, CollapseTooltip = settings.TreasureMaps.FloatingCollapsed ? "Expand" : "Minimize", IsCollapsed = settings.TreasureMaps.FloatingCollapsed,
@@ -112,7 +120,7 @@ public sealed class TreasureQueueWindow : Window, IDisposable
         if (!s.FloatingCollapsed)
         {
             s.FloatingWidth = frameSize.X; s.FloatingHeight = frameSize.Y;
-            s.FloatingCollapsed = true; pendingSize = new(frameSize.X, 56 * scale);
+            s.FloatingCollapsed = true; pendingSize = new(frameSize.X, HeaderHeight * scale);
         }
         else
         {
@@ -138,5 +146,5 @@ public sealed class TreasureQueueWindow : Window, IDisposable
         try { var size = ImGui.CalcTextSize(MapGlyph); draw.AddText(min + (max - min - size) / 2, ImGui.ColorConvertFloat4ToU32(colour), MapGlyph); }
         finally { ImGui.PopFont(); }
     }
-    public void Dispose() { style.Dispose(); shell.Dispose(); }
+    public void Dispose() { PopWindowOverrides(); style.Dispose(); shell.Dispose(); }
 }
