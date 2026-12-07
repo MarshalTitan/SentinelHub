@@ -94,7 +94,9 @@ public sealed class Plugin : IDalamudPlugin
         inspector=new(Objects,Player,Client,Framework,settings,()=>mounts.Ready&&fashion.Ready,
             new InspectionGameData(Data,Unlocks,()=>mounts.Ready&&fashion.Ready),()=>Targets.Target?.GameObjectId??0);
         profiles=new(Pi,()=>discovery.Inventory,()=>discovery.Available);
-        treasures=new(settings.TreasureMaps,Chat,Client,Player,Objects,Framework,GameGui,Inventory,Data,SigScanner,Interop,Save,text=>ImGui.SetClipboardText(text));
+        var partyShare = new TreasurePartyShare(Client,Player,Party,Condition,Framework,SigScanner);
+        treasures=new(settings.TreasureMaps,Chat,Client,Player,Objects,Framework,GameGui,Inventory,Data,SigScanner,Interop,Save,text=>ImGui.SetClipboardText(text),
+            shareFlag:partyShare.Share);
         treasureWindow=new(settings,()=>treasures.View,treasures.Request,treasures.Configure,Save,
             systemReducedMotion:()=>Pi.UiBuilder.ShouldUseReducedMotion);
         quickOpen = new(discovery.Capture, Commands.ProcessCommand, faults);

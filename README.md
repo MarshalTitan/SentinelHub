@@ -2,9 +2,9 @@
 
 Optional ecosystem control center for MarshalTitan Sentinel plugins. Open with `/shub`; export sanitized diagnostics with `/shub export`.
 
-## Treasure Maps - 0.8.2.1
+## Treasure Maps - 0.9.0.7
 
-Adds an optional Treasure Maps page and independent floating queue: deciphered-map location detection, Party flags (Alliance opt-in), exact saved map variants, Open/Next, manual flag sharing, Complete with brief Undo, Delete/reorder and character-scoped unfinished queues. Enable the module in Treasure Maps; upgrades leave it Off. Share restores the actual flag and copies `/p <flag>` for manual sending. No teleport/navigation, external service or additional plugin is needed. See [implementation, performance, API/license audit and live checks](docs/TREASURE_MAPS.md). Native detection and real chat/map behavior remain pending supervised validation; automated tests do not certify them.
+Adds an optional Treasure Maps page and independent floating queue: deciphered-map location detection, Party/CrossParty flags (Alliance opt-in, automatic capture blocked in PvP), exact saved map variants, Open/Next, explicit one-click Party flag sharing, Complete with brief Undo, Delete/reorder and character-scoped unfinished queues. Enable the module in Treasure Maps; upgrades leave it Off. Share restores the selected flag without opening the world map and submits `/p <flag>` through the native chat box; if submission binding is unavailable after flag restoration, Hub prepares the command for manual sending. No teleport/navigation, external service or additional plugin is needed. See [implementation, performance, API/license audit and live checks](docs/TREASURE_MAPS.md). Native detection and real chat/map behavior remain pending supervised validation; automated tests do not certify them.
 
 HUD visuals and camera, SRankSentinel, ClassySentinel, SentinelProfiles and SentinelRelay work independently of Hub. Anti-AFK and Quest Convenience are owned by Hub after HUD 0.8.5.0. It does not enable plugins, apply profiles or move the player. Retired projects are not listed or probed by Hub.
 

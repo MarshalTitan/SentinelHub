@@ -45,7 +45,7 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
         var maximum = settings.MaximumEntries; ImGui.SetNextItemWidth(-1);
         if (ImGui.SliderInt("##TreasureMaximum", ref maximum, 5, 200)) { settings.MaximumEntries = maximum; changed(); save(); }
         ImGui.TextWrapped("Maximum queued entries (existing entries are never evicted)");
-        ImGui.TextWrapped("Share restores the saved flag and copies /p <flag>. Paste it into chat and press Enter. Nothing is posted automatically.");
+        ImGui.TextWrapped("Chat capture pauses in PvP. Share restores the selected flag and submits /p <flag> to Party chat without opening the map. If submission is unavailable, paste the prepared command manually when prompted.");
         ImGui.TextWrapped("Repeated flags from one owner are ignored. Different owners remain independent. Use Add another for a second map at the same location.");
         if (Button("Clear Entire Queue...")) confirmClear = true;
         if (confirmClear)

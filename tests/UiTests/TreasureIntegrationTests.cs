@@ -1,4 +1,6 @@
 using Dalamud.Game.Text.SeStringHandling;
+using Dalamud.Game.Chat;
+using Dalamud.Game.Text;
 using Dalamud.Game.Text.SeStringHandling.Payloads;
 using Dalamud.Game.ClientState.Objects.SubKinds;
 using Dalamud.Plugin.Services;
@@ -29,6 +31,7 @@ internal static class TreasureIntegrationTests
         Lifecycle();
         DisplaySettings();
         QueueOrderAndRecovery();
+        CaptureAndShare();
         Console.WriteLine("PASS Treasure structured payload round-trip, text/channel rejection, shared controller queue, lifecycle cleanup and zero-allocation dormant ticks.");
     }
     private static void DisplaySettings()
@@ -53,7 +56,8 @@ internal static class TreasureIntegrationTests
                 IdlePerformanceTests.Fake<IGameInventory>(), IdlePerformanceTests.Fake<IDataManager>(),
                 IdlePerformanceTests.Fake<ISigScanner>(), IdlePerformanceTests.Fake<IGameInteropProvider>(), () => { }, copied.Add,
                 (rank, spot) => rank == 3 && spot == 0 ? new(3, 0, 2001000, location) : null,
-                value => value.Valid, () => now);
+                value => value.Valid, () => now,
+                shareFlag: v => { Check(v == location, "Share changed the detected map"); posted++; return TreasureShareResult.Submitted; });
             controller.Tick();
             if (order == 0) controller.ObserveKeyAdded(2001000);
             controller.ObserveMapView(3, 0);
@@ -62,10 +66,10 @@ internal static class TreasureIntegrationTests
             Check(opened == (order == 2 ? viewed ? 1 : 0 : after ? 1 : 0), "Decipher/view settings changed with notification order");
             Check(controller.View.Entries.Length == 1 && controller.View.Current?.Location.MapId == 401, "Own map not retained/queued");
             var before = opened; controller.Request(TreasureAction.Share, controller.View.Entries[0].Id); controller.Tick();
-            Check(opened == before + 1 && copied.SequenceEqual(new[] { "/p <flag>" }) && posted == 0,
-                "Share failed to prepare the real flag or posted without manual sending");
+            Check(opened == before && copied.Count == 0 && posted == 1,
+                "Share did not use its distinct confirmed-click submission path");
         }
-        Console.WriteLine("PASS 12 decipher/view setting and inventory-event-order cases, exact map opening and explicit manual Share preparation.");
+        Console.WriteLine("PASS 12 decipher/view setting and inventory-event-order cases, exact map opening and separate explicit Share dispatch.");
     }
     private static void QueueOrderAndRecovery()
     {
@@ -125,6 +129,117 @@ internal static class TreasureIntegrationTests
         restored = System.Text.Json.JsonSerializer.Deserialize<TreasureSettings>(savedJson!)!; restored.Normalize();
         Check(restored.Characters[789UL.ToString("X16")].Entries.Select(e => e.Id).SequenceEqual(controller.View.Entries.Select(e => e.Id)), "Drag order did not persist");
         Console.WriteLine("PASS shared Hub/floating reorder state, no-op snapshot guard, exact reordered Next Map, persisted order, Complete/Undo and Delete.");
+    }
+    private static void CaptureAndShare()
+    {
+        Check((int)XivChatType.Party == 14 && (int)XivChatType.Alliance == 15 && (int)XivChatType.CrossParty == 32
+            && (int)XivChatType.PvPTeam == 36, "Dalamud chat classifications changed");
+        long now = 100; var pvp = false; var loggedIn = true; var loading = false;
+        var resolutions = 0; var payloadReads = 0; var copies = new List<string>(); var opens = new List<string>();
+        var submitted = new List<TreasureLocation>(); var result = TreasureShareResult.Submitted;
+        IChatGui.OnHandleableChatMessageDelegate? receive = null;
+        Action? enter = null, leave = null;
+        var client = IdlePerformanceTests.Fake<IClientState>((m, a) => {
+            if (m.Name == "add_EnterPvP") enter = (Action)a![0]!;
+            if (m.Name == "add_LeavePvP") leave = (Action)a![0]!;
+            return m.Name switch { "get_IsPvP" => pvp, "get_IsLoggedIn" => loggedIn, _ => IdlePerformanceTests.Default(m.ReturnType) };
+        });
+        var player = IdlePerformanceTests.Fake<IPlayerState>((m, _) => m.Name == "get_IsLoaded" ? !loading : m.Name == "get_ContentId" ? 789UL : IdlePerformanceTests.Default(m.ReturnType));
+        var local = IdlePerformanceTests.Fake<IPlayerCharacter>((m, _) => m.Name == "get_Name" ? new SeString(new List<Payload> { new TextPayload("Self Fixture") }) : IdlePerformanceTests.Default(m.ReturnType));
+        var objects = IdlePerformanceTests.Fake<IObjectTable>((m, _) => m.Name == "get_LocalPlayer" ? local : IdlePerformanceTests.Default(m.ReturnType));
+        var framework = IdlePerformanceTests.Fake<IFramework>((m, _) => m.Name == "get_IsInFrameworkUpdateThread" ? true : IdlePerformanceTests.Default(m.ReturnType));
+        var chat = IdlePerformanceTests.Fake<IChatGui>((m, a) => {
+            if (m.Name == "add_ChatMessage") receive = (IChatGui.OnHandleableChatMessageDelegate)a![0]!;
+            Check(!m.Name.StartsWith("Print"), "Share used local chat printing");
+            return IdlePerformanceTests.Default(m.ReturnType);
+        });
+        var gui = IdlePerformanceTests.Fake<IGameGui>((m, a) => {
+            if (m.Name == "OpenMapWithMapLink") { opens.Add(((MapLinkPayload)a![0]!).DataString); return true; }
+            return IdlePerformanceTests.Default(m.ReturnType);
+        });
+        var settings = new TreasureSettings { Enabled = true, DetectDeciphered = false };
+        TreasureLocation Resolve(uint t, uint m, int x, int y, byte[] bytes)
+        { resolutions++; return new(t, m, x, y, "Fixture zone", 24.2f, 18.5f, bytes); }
+        void Message(int channel, string owner, int x, uint map = 401)
+        {
+            var sender = new SeString(new List<Payload> { new PlayerPayload(owner, 42) });
+            var msg = new SeString(new List<Payload> { new MapLinkPayload(100, map, x, -987654) });
+            receive!(IdlePerformanceTests.Fake<IHandleableChatMessage>((m, _) => m.Name switch {
+                "get_LogKind" => (XivChatType)channel,
+                "get_Sender" => sender,
+                "get_Message" => ReadMessage(),
+                _ => IdlePerformanceTests.Default(m.ReturnType)
+            }));
+            SeString ReadMessage() { payloadReads++; return msg; }
+        }
+        using var c = new TreasureController(settings, chat, client, player, objects, framework, gui,
+            IdlePerformanceTests.Fake<IGameInventory>(), IdlePerformanceTests.Fake<IDataManager>(),
+            IdlePerformanceTests.Fake<ISigScanner>(), IdlePerformanceTests.Fake<IGameInteropProvider>(), () => { }, copies.Add,
+            validLocation: l => l.Valid, clock: () => now,
+            shareFlag: l => { submitted.Add(l); return result; }, resolveChatLocation: Resolve,
+            resolveChatOwner: p => new(p.PlayerName, p.PlayerName == "Self Fixture" ? 0u : 42u));
+        c.Tick();
+        Message(14, "Party Fixture", -123456); c.Tick();
+        Check(c.View.Entries.Length == 1 && resolutions == 1, "Party capture failed outside PvP");
+        var original = c.View.Entries[0]; var reads = payloadReads;
+        Message(15, "Alliance Fixture", 10000); Message(36, "Team Fixture", 10001); Message(10, "Say Fixture", 10002); c.Tick();
+        Check(c.View.Entries.Length == 1 && payloadReads == reads, "Disabled Alliance/unrelated channels read payloads");
+        settings.CaptureAlliance = true; Message(15, "Alliance Fixture", 10000); Message(32, "Cross-party Fixture", 10001); c.Tick();
+        Check(c.View.Entries.Length == 3, "Enabled Alliance or CrossParty failed outside PvP");
+        var preserved = c.View.Entries; reads = payloadReads;
+        // All recognized PvP zones use the same IsPvP gate, independently of the channel.
+        foreach (var mode in new[] { "Frontline", "Crystalline Conflict", "Rival Wings", "Other PvP" })
+        {
+            pvp = true; enter!();
+            foreach (var channel in new[] { 14, 15, 32, 36, 10 }) Message(channel, mode + " Fixture", 20000);
+            c.Tick(); Check(ReferenceEquals(preserved, c.View.Entries), mode + " modified the saved queue");
+            pvp = false; leave!(); c.Tick();
+        }
+        Check(payloadReads == reads && c.View.Entries.Length == 3, "PvP capture accessed payloads or recorded links");
+        // An already queued link also cannot cross a PvP boundary; direct state protects missed events.
+        Message(14, "Transition Fixture", 30000); pvp = true; enter!(); pvp = false; leave!(); c.Tick();
+        Check(ReferenceEquals(preserved, c.View.Entries), "Queued chat crossed a PvP transition");
+        Message(14, "Transition Fixture", 30001); pvp = true; c.Tick(); pvp = false;
+        Check(ReferenceEquals(preserved, c.View.Entries), "Framework recheck did not block PvP");
+        Message(14, "New Party Fixture", 30002); c.Tick();
+        Check(c.View.Entries.Length == 4, "Capture did not resume after leaving PvP");
+
+        c.Request(TreasureAction.Open, original.Id); c.Tick();
+        Check(opens.Single() == "m:100,401,-123456,-987654" && submitted.Count == 0, "Open Flag submitted chat or changed exact coordinates");
+        var before = c.View.Entries; c.Request(TreasureAction.Share, original.Id); c.Request(TreasureAction.Share, original.Id); c.Tick();
+        Check(submitted.Count == 1 && submitted[0] == original.Location && opens.Count == 1 && copies.Count == 0
+            && ReferenceEquals(before, c.View.Entries), "Share changed flags, opened map, removed entry or double-posted");
+        now += 1500; var second = before[1]; c.Request(TreasureAction.Share, second.Id); c.Tick();
+        Check(submitted.Count == 2 && submitted[1] == second.Location, "Share did not select second entry");
+        Message(14, "Self Fixture", original.Location.RawX); Message(14, "Self Fixture", second.Location.RawX); c.Tick();
+        Check(ReferenceEquals(before, c.View.Entries), "Delayed local echoes created duplicates");
+        Message(14, "Independent Fixture", original.Location.RawX); c.Tick();
+        Check(c.View.Entries.Length == before.Length + 1, "An independent owner's matching flag was suppressed");
+        result = TreasureShareResult.Prepared; now += 1500; c.Request(TreasureAction.Share, original.Id); c.Tick();
+        Check(copies.SequenceEqual(new[] { "/p <flag>" }) && opens.Count == 1 && c.View.Notice.Contains("Paste"), "Manual fallback opened the map or failed to prepare a party command");
+        foreach (var outcome in new[] { TreasureShareResult.NoParty, TreasureShareResult.Unavailable, TreasureShareResult.FlagUnavailable, TreasureShareResult.Unconfirmed })
+        {
+            result = outcome; now += 1500; c.Request(TreasureAction.Share, original.Id); c.Tick();
+            Check(!c.View.Notice.Contains("submitted to the game") && copies.Count == 1 && opens.Count == 1, "Failed share claimed success or opened/copied unexpectedly");
+        }
+        var attempts = submitted.Count; now += 1500; pvp = true; enter!();
+        c.Request(TreasureAction.Share, original.Id); pvp = false; leave!(); c.Tick();
+        Check(submitted.Count == attempts, "PvP click became a delayed party send");
+        c.Request(TreasureAction.Share, original.Id); loggedIn = false; c.Tick(); loggedIn = true;
+        Check(submitted.Count == attempts, "Share ran while logged out");
+        loading = true; c.Request(TreasureAction.Share, original.Id); c.Tick(); loading = false;
+        Check(submitted.Count == attempts, "Share ran while loading");
+
+        var marker = new FFXIVClientStructs.FFXIV.Client.UI.Agent.FlagMapMarker { TerritoryId = 100, MapId = 401, XFloat = -123.456f, YFloat = -987.654f };
+        Check(TreasurePartyShare.Matches(original.Location, marker), "Native flag readback rejected correct raw coordinates");
+        marker.MapId = 400; Check(!TreasurePartyShare.Matches(original.Location, marker), "Wrong map variant accepted");
+        marker.MapId = 401; marker.XFloat = -123.454f; Check(!TreasurePartyShare.Matches(original.Location, marker), "Different raw coordinates accepted");
+        Check(!TreasurePartyShare.TryWorld(99_999_999, out _), "Unrepresentable float coordinate accepted");
+        var native = new TreasurePartyShare(client, player, IdlePerformanceTests.Fake<IPartyList>(), IdlePerformanceTests.Fake<ICondition>(),
+            framework, IdlePerformanceTests.Fake<ISigScanner>());
+        Check(native.Share(original.Location) == TreasureShareResult.NoParty, "Native adapter did not reject missing party before native access");
+        pvp = true; Check(native.Share(original.Location) == TreasureShareResult.Unavailable, "Native adapter did not reject PvP before native access");
+        Console.WriteLine("PASS PvP ingress/transition/drain gating, Party/Alliance/CrossParty filters, preserved queue, distinct one-click Share dispatch, exact flag identity, cooldown, delayed echoes, fallback and unavailable-party/chat/session handling.");
     }
     private static void Lifecycle()
     {

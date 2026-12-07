@@ -1,3 +1,13 @@
+# Sentinel Hub 0.9.0.7 — Treasure Maps fixes
+
+- Reject all automatic chat-map capture in PvP, including ordinary Party-classified links and pending messages from a previous PvP state. Preserve existing entries and independent Party/CrossParty/Alliance preferences.
+- Share now restores the exact selected flag independently of Open Flag and submits the fixed Party command `/p <flag>` on an explicit click, without opening the map. Checks party membership, PvP, loading, chat readiness and flag readback. A shared cooldown and bounded local-echo suppression prevent accidental duplicate posts/queue entries. Manual-send preparation is available if the flag was restored but the native submission binding is unavailable.
+- Existing queue UI, Complete/Undo/Delete/reorder, saved data, decipher detection and dormant performance behavior are retained. Core pins unchanged.
+
+Automated tests cover capture filters and transitions, exact flag readback, explicit dispatch, fallback, cooldown, owner-aware echoes, persistence and idle allocation checks. Actual Party delivery/clickable link, exact wire coordinates, map-opening behavior and PvP/game movement acceptance remain pending supervised in-game verification. See docs/TREASURE_MAPS.md.
+
+---
+
 # Navigation polish - 0.9.0.5
 
 Mouse activation now clears rounded focus/hover decoration after pointer exit; keyboard/controller focus keeps its visible cue. Native focus and button callbacks are unchanged.

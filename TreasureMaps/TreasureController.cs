@@ -10,7 +10,7 @@ public sealed class TreasureController : IDisposable
 {
     private enum WorkKind { Chat, Displayed, Added, Removed, Action }
     private sealed record Work(int Epoch, WorkKind Kind, byte[]? Sender = null, byte[]? Message = null, int Channel = 0,
-        ushort Rank = 0, ushort Spot = 0, uint Item = 0, TreasureRequest Request = default, DateTimeOffset Received = default);
+        ushort Rank = 0, ushort Spot = 0, uint Item = 0, TreasureRequest Request = default, DateTimeOffset Received = default, int PvPEpoch = 0, bool RequestedInPvP = false);
     private readonly TreasureSettings settings;
     private readonly IChatGui chat;
     private readonly IClientState client;
@@ -26,10 +26,15 @@ public sealed class TreasureController : IDisposable
     private readonly Func<uint, ushort, OwnTreasureMap?> resolveTreasure;
     private readonly Func<TreasureLocation, bool> validLocation;
     private readonly Func<long> clock;
+    private readonly Func<TreasureLocation, TreasureShareResult> shareFlag;
+    private readonly Func<uint, uint, int, int, byte[], TreasureLocation?> resolveChatLocation;
+    private readonly Func<Dalamud.Game.Text.SeStringHandling.Payloads.PlayerPayload, TreasureOwner>? resolveChatOwner;
     private readonly TreasureQueue queue = new();
     private readonly ConcurrentQueue<Work> incoming = new();
     private volatile bool sessionDirty = true, configureDirty = true, disposed;
     private int epoch, pending, dropped;
+    private int pvpEpoch;
+    private long shareAllowedAt;
     private volatile int activeEpoch;
     private string? characterKey;
     private TreasureOwner? self;
@@ -43,7 +48,10 @@ public sealed class TreasureController : IDisposable
         IObjectTable objects, IFramework framework, IGameGui gui, IGameInventory inventory, IDataManager data,
         ISigScanner scanner, IGameInteropProvider interop, Action save, Action<string> clipboard,
         Func<uint, ushort, OwnTreasureMap?>? resolveTreasure = null,
-        Func<TreasureLocation, bool>? validLocation = null, Func<long>? clock = null)
+        Func<TreasureLocation, bool>? validLocation = null, Func<long>? clock = null,
+        Func<TreasureLocation, TreasureShareResult>? shareFlag = null,
+        Func<uint, uint, int, int, byte[], TreasureLocation?>? resolveChatLocation = null,
+        Func<Dalamud.Game.Text.SeStringHandling.Payloads.PlayerPayload, TreasureOwner>? resolveChatOwner = null)
     {
         this.settings = settings; this.chat = chat; this.client = client; this.player = player;
         this.objects = objects; this.framework = framework; this.gui = gui; this.inventory = inventory;
@@ -51,16 +59,28 @@ public sealed class TreasureController : IDisposable
         this.resolveTreasure = resolveTreasure ?? this.data.ResolveTreasure;
         this.validLocation = validLocation ?? (location => this.data.Resolve(location.TerritoryId, location.MapId, location.RawX, location.RawY, location.Payload) is not null);
         this.clock = clock ?? (() => Environment.TickCount64);
+        this.shareFlag = shareFlag ?? (_ => TreasureShareResult.Unavailable);
+        this.resolveChatLocation = resolveChatLocation ?? this.data.Resolve;
+        this.resolveChatOwner = resolveChatOwner;
         detection = new(scanner, interop, ObserveMapView);
         chat.ChatMessage += OnChat;
         inventory.ItemAddedExplicit += OnAdded;
         inventory.ItemRemovedExplicit += OnRemoved;
         client.Login += OnSession;
         client.Logout += OnLogout;
+        client.EnterPvP += OnPvPBoundary;
+        client.LeavePvP += OnPvPBoundary;
     }
     public void Configure() { configureDirty = true; }
     public void Request(TreasureAction action, Guid id = default) => Request(new(action, id));
-    public void Request(TreasureRequest request) => Publish(new(activeEpoch, WorkKind.Action, Request: request));
+    public void Request(TreasureRequest request)
+    {
+        var generation = Volatile.Read(ref pvpEpoch);
+        // A click in PvP must never become a delayed send after leaving it.
+        Publish(new(activeEpoch, WorkKind.Action, Request: request, PvPEpoch: generation,
+            RequestedInPvP: request.Action == TreasureAction.Share && client.IsPvP));
+    }
+    private void OnPvPBoundary() => Interlocked.Increment(ref pvpEpoch);
     private void OnSession() { Interlocked.Increment(ref epoch); detection.SuspendObservation(); retryUntil = 0; sessionDirty = true; }
     private void OnLogout(int _, int __) => OnSession();
     private void OnAdded(InventoryItemAddedArgs args)
@@ -78,16 +98,21 @@ public sealed class TreasureController : IDisposable
     }
     private void OnChat(IHandleableChatMessage message)
     {
-        if (disposed || characterKey is null || !TreasurePolicy.Capture((int)message.LogKind,
-            settings.Enabled, settings.CaptureParty, settings.CaptureAlliance)) return;
+        if (disposed || characterKey is null) return;
         try
         {
+            // IClientState.IsPvP is cached by Dalamud and includes every PvP zone.
+            // Check before encoding, then recheck on Framework before decoding/recording.
+            if (!TreasurePolicy.Capture((int)message.LogKind, settings.Enabled,
+                settings.CaptureParty, settings.CaptureAlliance)) return;
+            var generation = Volatile.Read(ref pvpEpoch);
+            if (client.IsPvP) return;
             var session = activeEpoch;
             // Only copy primitive data during the callback; never retain the borrowed chat object.
             if (!message.Message.Payloads.Any(p => p is Dalamud.Game.Text.SeStringHandling.Payloads.MapLinkPayload)) return;
             var sender = message.Sender.Encode(); var text = message.Message.Encode();
             if (sender.Length <= 1024 && text.Length <= 8192)
-                Publish(new(session, WorkKind.Chat, sender, text, (int)message.LogKind, Received: DateTimeOffset.UtcNow));
+                Publish(new(session, WorkKind.Chat, sender, text, (int)message.LogKind, Received: DateTimeOffset.UtcNow, PvPEpoch: generation));
         }
         catch { /* Malformed chat must not affect ordinary chat delivery. */ }
     }
@@ -110,7 +135,7 @@ public sealed class TreasureController : IDisposable
         if (sessionDirty)
         {
             sessionDirty = false; Flush(); queue.Detach(); characterKey = null; self = null; notice = "";
-            addedItem = 0; addedUntil = 0; shownAt = 0; undoUntil = 0; decipherHandled = false; pendingView = null; viewDue = 0;
+            addedItem = 0; addedUntil = 0; shownAt = 0; undoUntil = 0; decipherHandled = false; pendingView = null; viewDue = 0; shareAllowedAt = 0;
             if (client.IsLoggedIn && player.IsLoaded && player.ContentId != 0 && objects.LocalPlayer is { } local)
             {
                 characterKey = player.ContentId.ToString("X16"); self = new(local.Name.TextValue, local.HomeWorld.RowId);
@@ -154,13 +179,15 @@ public sealed class TreasureController : IDisposable
         switch (work.Kind)
         {
             case WorkKind.Chat:
+                if (work.PvPEpoch != Volatile.Read(ref pvpEpoch) || !client.IsLoggedIn ||
+                    !TreasurePolicy.Capture(work.Channel, settings.Enabled, settings.CaptureParty, settings.CaptureAlliance, client.IsPvP)) return false;
                 var changed = false;
                 foreach (var f in TreasureLinks.Capture(work.Channel,
                     Dalamud.Game.Text.SeStringHandling.SeString.Parse(work.Sender!),
                     Dalamud.Game.Text.SeStringHandling.SeString.Parse(work.Message!),
-                    settings.Enabled, settings.CaptureParty, settings.CaptureAlliance))
+                    settings.Enabled, settings.CaptureParty, settings.CaptureAlliance, resolveChatOwner))
                 {
-                    var location = data.Resolve(f.TerritoryId, f.MapId, f.RawX, f.RawY, f.Payload);
+                    var location = resolveChatLocation(f.TerritoryId, f.MapId, f.RawX, f.RawY, f.Payload);
                     if (location is null || queue.IsRepost(f.Owner, location, now)) continue;
                     if (queue.Add(f.Owner, location, work.Received, settings.MaximumEntries)) { Dirty(now); changed = true; }
                     else if (queue.Entries.Length >= settings.MaximumEntries) { notice = "Queue limit reached; no unfinished maps were removed."; changed = true; }
@@ -187,7 +214,10 @@ public sealed class TreasureController : IDisposable
                 pendingView = own; viewDue = now + 250;
                 if (settings.AddOwnMap && self is not null) queue.Add(self, own.Location, DateTimeOffset.UtcNow, settings.MaximumEntries);
                 return true;
-            case WorkKind.Action: return Act(work.Request, now);
+            case WorkKind.Action:
+                if (work.Request.Action == TreasureAction.Share && (work.RequestedInPvP || work.PvPEpoch != Volatile.Read(ref pvpEpoch)))
+                { notice = "Party flag sharing is unavailable during PvP or a PvP transition."; return true; }
+                return Act(work.Request, now);
             default: return false;
         }
     }
@@ -209,11 +239,7 @@ public sealed class TreasureController : IDisposable
                 if (queue.Entries.FirstOrDefault() is { } first) Open(first.Location); break;
             case TreasureAction.Open: if (entry is not null) Open(entry.Location); break;
             case TreasureAction.Share:
-                if (entry is not null && self is not null && Open(entry.Location))
-                {
-                    queue.Shared(entry.Location, self, now); clipboard("/p <flag>");
-                    notice = "Flag prepared for " + entry.Owner.Name + ". Paste /p <flag> into chat and press Enter to share it.";
-                }
+                if (entry is not null && self is not null) Share(entry, now);
                 break;
             case TreasureAction.Complete:
                 if (queue.Remove(request.EntryId, true, now)) { undoUntil = now + 15_000; notice = "Map completed. Undo is available for 15 seconds."; Dirty(now); } break;
@@ -251,6 +277,40 @@ public sealed class TreasureController : IDisposable
         var success = gui.OpenMapWithMapLink(TreasureLinks.Restore(location));
         notice = success ? "Map flag opened." : "The world map could not be opened right now."; return success;
     }
+    private void Share(TreasureEntry entry, long now)
+    {
+        if (!client.IsLoggedIn || client.IsPvP || !player.IsLoaded)
+        { notice = "Party flag sharing is unavailable during PvP or character loading."; return; }
+        if (now < shareAllowedAt) { notice = "Please wait briefly before sharing another flag."; return; }
+        if (!entry.Location.Valid || !validLocation(entry.Location)) { notice = "The saved map is unavailable in current game data."; return; }
+        // One attempt per explicit click, with a shared cooldown across both windows.
+        shareAllowedAt = now + 1500;
+        var result = shareFlag(entry.Location);
+        if (result is TreasureShareResult.Submitted or TreasureShareResult.Prepared or TreasureShareResult.Unconfirmed)
+            queue.Shared(entry.Location, self!, now);
+        switch (result)
+        {
+            case TreasureShareResult.Submitted:
+                notice = "Party flag command submitted to the game. Check party chat for delivery.";
+                break;
+            case TreasureShareResult.Prepared:
+                clipboard(TreasurePartyShare.Command);
+                notice = "Flag prepared without opening the map. Paste /p <flag> into party chat and press Enter.";
+                break;
+            case TreasureShareResult.Unconfirmed:
+                notice = "Party flag submission could not be confirmed. Check chat before trying again.";
+                break;
+            case TreasureShareResult.NoParty:
+                notice = "Join a party before sharing a flag.";
+                break;
+            case TreasureShareResult.FlagUnavailable:
+                notice = "The exact saved flag could not be restored. Nothing was sent.";
+                break;
+            default:
+                notice = "Party chat is unavailable right now. Nothing was sent.";
+                break;
+        }
+    }
     private bool? CheckKey(uint item)
     {
         try { var items = inventory.GetInventoryItems(GameInventoryType.KeyItems); if (items.Length == 0) return null;
@@ -267,6 +327,7 @@ public sealed class TreasureController : IDisposable
         if (disposed) return; disposed = true; Interlocked.Increment(ref epoch);
         chat.ChatMessage -= OnChat; inventory.ItemAddedExplicit -= OnAdded; inventory.ItemRemovedExplicit -= OnRemoved;
         client.Login -= OnSession; client.Logout -= OnLogout;
+        client.EnterPvP -= OnPvPBoundary; client.LeavePvP -= OnPvPBoundary;
         detection.Dispose(); Flush(); while (incoming.TryDequeue(out _)) { } pending = 0;
         queue.Detach(); View = TreasureView.Empty;
     }
