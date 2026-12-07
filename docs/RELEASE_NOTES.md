@@ -1,3 +1,13 @@
+# Sentinel Hub 0.9.0.8 — Compact floating Treasure Queue
+
+- Removes the redundant single-page navigation rail from the floating Treasure Maps window. The list uses the full body width beneath the shared header, reclaiming 64 logical pixels at every UI scale.
+- Preserves the Modern 2 background, map cards, flag links, action controls, More menus, drag ordering, scrolling, saved geometry, minimize/expand and X/Show/Hide behavior. The main Hub navigation remains unchanged.
+- Uses the opt-in Core 0.4.1.4 rail-free shell. Only Hub adopts this package for this change; no treasure capture, sharing, queue or scheduling logic changes.
+
+Native automated shell/layout and existing queue action regressions cover responsive widths, scale, scrolling, header controls and persistence. In-game visual acceptance remains separate.
+
+---
+
 # Sentinel Hub 0.9.0.7 — Treasure Maps fixes
 
 - Reject all automatic chat-map capture in PvP, including ordinary Party-classified links and pending messages from a previous PvP state. Preserve existing entries and independent Party/CrossParty/Alliance preferences.

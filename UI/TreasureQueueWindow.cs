@@ -18,7 +18,6 @@ public sealed class TreasureQueueWindow : Window, IDisposable
     private readonly Func<bool> systemReducedMotion;
     private readonly Func<ImFontPtr> icons;
     private readonly Action<SentinelModernIconDrawContext> headerIcon;
-    private readonly SentinelModernNavItem[] navigation;
     private static readonly Action<string> KeepQueue = _ => { };
     private static readonly string MapGlyph = FontAwesomeIcon.Map.ToIconString();
     private readonly SentinelModernStyleScope style = new();
@@ -35,7 +34,6 @@ public sealed class TreasureQueueWindow : Window, IDisposable
         panel = new(settings.TreasureMaps, view, request, changed, save, icons);
         drawQueue = DrawQueue; collapse = ToggleCollapse; close = Close;
         headerIcon = c => DrawIcon(c.DrawList, c.Minimum, c.Maximum, SentinelModernPalette.Text);
-        navigation = [new("Queue", null, "Treasure Maps") { DrawIcon = c => DrawIcon(c.DrawList, c.Minimum, c.Maximum, c.Colour) }];
         var s = settings.TreasureMaps;
         Position = new(s.FloatingX, s.FloatingY); PositionCondition = ImGuiCond.FirstUseEver;
         Size = new(s.FloatingWidth, s.FloatingHeight); SizeCondition = ImGuiCond.FirstUseEver;
@@ -91,11 +89,11 @@ public sealed class TreasureQueueWindow : Window, IDisposable
             {
                 ContextLabel = string.Empty,
                 Scale = ImGuiHelpers.GlobalScale, DeltaTime = ImGui.GetIO().DeltaTime,
-                Layout = SentinelModernAppLayoutOptions.Default with { ContentPadding = 12, MinimumContentWidth = 220, MinimumContentHeight = 160 },
+                Layout = SentinelModernAppLayoutOptions.Default with { HidePrimaryNavigation = true, ContentPadding = 12, MinimumContentWidth = 220, MinimumContentHeight = 160 },
                 ReducedMotion = settings.ReducedMotion || systemReducedMotion(), EnableWindowDragging = true,
                 RequestCollapse = collapse, CollapseTooltip = settings.TreasureMaps.FloatingCollapsed ? "Expand" : "Minimize", IsCollapsed = settings.TreasureMaps.FloatingCollapsed,
                 RequestClose = close, DrawPluginIcon = headerIcon,
-            }, shell, navigation, KeepQueue, drawQueue);
+            }, shell, Array.Empty<SentinelModernNavItem>(), KeepQueue, drawQueue);
         }
         else panel.Queue(view(), true);
         SaveGeometry();

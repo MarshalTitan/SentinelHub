@@ -77,7 +77,18 @@ internal static unsafe class TreasureQueueShellTests
                 }
                 Frame(); Frame(); Frame();
                 Check((Child("##Modern2Header").Flags & ImGuiWindowFlags.NoScrollbar) != 0, "Core header scrolls");
-                Check(Child("##Modern2Page").ScrollMax.Y > 0, "Core queue page is not scrollable");
+                var page = Child("##Modern2Page");
+                Check(page.ScrollMax.Y > 0 && !page.ScrollbarX, "Core queue page is not scrollable or overflows horizontally");
+                Check(Math.Abs(page.Pos.X - 50) <= 1 && Math.Abs(page.Size.X - rootSize.X) <= 1,
+                    "Floating queue did not reclaim the full former navigation width");
+                var activeWindows = ImGui.GetCurrentContext().Windows;
+                for (var i = 0; i < activeWindows.Size; i++)
+                {
+                    var child = activeWindows[i];
+                    var name = Marshal.PtrToStringUTF8((nint)child.Name)!;
+                    Check(!(child.Active && name.StartsWith(TreasureQueueWindow.WindowId + "/") && name.Contains("##Modern2Rail")),
+                        "Floating queue still created a navigation rail");
+                }
                 Check(motionReads > 0, "Core shell omitted the system reduced-motion provider");
                 var fullHeight = settings.TreasureMaps.FloatingHeight;
                 Click(minPoint);
@@ -110,6 +121,6 @@ internal static unsafe class TreasureQueueShellTests
             }
         }
         finally { io.DisplaySize = oldSize; io.FontGlobalScale = oldScale; io.AddMousePosEvent(-100, -100); }
-        Console.WriteLine($"PASS {cases} Core queue shell canvas/header/page, reduced-motion, native minimize/expand/X, persistence and dormant closed/minimized flows.");
+        Console.WriteLine($"PASS {cases} Core rail-free queue shell full-width canvas/header/page, reduced-motion, native minimize/expand/X, persistence and dormant closed/minimized flows.");
     }
 }
