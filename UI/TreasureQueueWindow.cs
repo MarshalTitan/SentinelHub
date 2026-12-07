@@ -48,6 +48,11 @@ public sealed class TreasureQueueWindow : Window, IDisposable
         modern = settings.Theme == 1;
         var scale = ImGuiHelpers.GlobalScale; var collapsed = modern && settings.TreasureMaps.FloatingCollapsed;
         Flags = modern ? SentinelModernWindowChrome.UseCustomHeader(ImGuiWindowFlags.None) : ImGuiWindowFlags.None;
+        var opacity = settings.TreasureMaps.FloatingOpacity;
+        // The shared shell paints its own canvas; remove the native background beneath it
+        // when translucent. Disable the optional native blur so gameplay remains visible.
+        BgAlpha = opacity < 1f ? (modern ? 0f : opacity) : null;
+        AllowBackgroundBlur = opacity >= 1f;
         if (modern)
         {
             style.PushAppShell(scale);
@@ -57,6 +62,7 @@ public sealed class TreasureQueueWindow : Window, IDisposable
         {
             ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(12) * scale); paddingPushed = true;
         }
+        if (BgAlpha is { } alpha) ImGui.SetNextWindowBgAlpha(alpha);
         // WindowHost scales Size and constraints itself; stored geometry remains native pixels.
         SizeConstraints = new() { MinimumSize = new(300, collapsed ? 56 : 220),
             MaximumSize = new(2000, collapsed ? 56 : 2000) };
@@ -91,6 +97,7 @@ public sealed class TreasureQueueWindow : Window, IDisposable
                 Scale = ImGuiHelpers.GlobalScale, DeltaTime = ImGui.GetIO().DeltaTime,
                 Layout = SentinelModernAppLayoutOptions.Default with { HidePrimaryNavigation = true, ContentPadding = 12, MinimumContentWidth = 220, MinimumContentHeight = 160 },
                 ReducedMotion = settings.ReducedMotion || systemReducedMotion(), EnableWindowDragging = true,
+                CanvasOpacity = settings.TreasureMaps.FloatingOpacity,
                 RequestCollapse = collapse, CollapseTooltip = settings.TreasureMaps.FloatingCollapsed ? "Expand" : "Minimize", IsCollapsed = settings.TreasureMaps.FloatingCollapsed,
                 RequestClose = close, DrawPluginIcon = headerIcon,
             }, shell, Array.Empty<SentinelModernNavItem>(), KeepQueue, drawQueue);

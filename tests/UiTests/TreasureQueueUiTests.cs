@@ -49,7 +49,7 @@ internal static unsafe class TreasureQueueUiTests
                         // Resolve the ID in the Core content child, before that child draws this frame.
                         var stack = body.IDStack; var seed = stack[stack.Size - 1];
                         var entrySeed = body.GetID(entries[index].Id.ToString("N"));
-                        stack[stack.Size - 1] = entrySeed;
+                        if (activate != "Next Map") stack[stack.Size - 1] = entrySeed;
                         try { var context = ImGui.GetCurrentContext(); context.NavNextActivateId = body.GetID(activate is "Move Up" or "Move Down" ? activate : "###" + activate); }
                         finally { stack[stack.Size - 1] = seed; }
                     }
@@ -94,6 +94,9 @@ internal static unsafe class TreasureQueueUiTests
                 var body = BodyWindow(floating, floating && theme == 1);
                 Check(body.ScrollMax.Y > 0, "Full queue is not scrollable");
                 Check(body.ContentSize.X <= body.Size.X + 1 && !body.ScrollbarX, "Queue controls overflow narrow content");
+                Frame(0, "Next Map"); Frame(0);
+                Check(actions.SequenceEqual(new[] { new TreasureRequest(TreasureAction.Next) }), "Next Map was inaccessible after header compaction");
+                actions.Clear();
                 var menuIndex = entries.Length - 2;
                 scroll = 1_000_000; Frame(); Frame(); scroll = null;
                 foreach (var anchor in new[] { new Vector2(2, 2), new(998, 2), new(2, 758), new(998, 758) })
@@ -191,6 +194,14 @@ internal static unsafe class TreasureQueueUiTests
                     else
                     {
                         TreasureMapsPanel.PushQueueStyle();
+                        var headingStart = ImGui.GetCursorScreenPos();
+                        var nextInline = panel.QueueHeading(v);
+                        if (scale == 1 && width >= 420)
+                        {
+                            Check(nextInline, "Next Map did not fit beside the heading at normal width");
+                            Check(ImGui.GetItemRectMax().Y <= headingStart.Y + ImGui.GetFrameHeight() + 1, "Remaining count escaped the single-row heading");
+                        }
+                        if (scale == 2 && width == 300) Check(!nextInline, "Narrow heading did not wrap its controls");
                         var cardStart = ImGui.GetCursorScreenPos(); var cardWidth = ImGui.GetContentRegionAvail().X;
                         var layout = panel.MeasureCard(entry, 0, compact, cardWidth);
                         var cached = panel.Presentations(v.Entries, compact, cardWidth);
@@ -204,6 +215,11 @@ internal static unsafe class TreasureQueueUiTests
                         var start = cardStart + new Vector2(pad); var contentRight = cardStart.X + cardWidth - pad;
                         ImGui.SetCursorScreenPos(start);
                         panel.EntryLink(entry, 0, true, layout.LinkWidth);
+                        var linkRect = ImGui.GetItemRectSize();
+                        Check(Math.Abs(linkRect.Y - layout.Metadata.Height) <= 2, $"Measured metadata differs from native link geometry (rect={linkRect}, metadata={layout.Metadata}, text={ImGui.GetTextLineHeight()})");
+                        if (!longText && scale == 1 && width >= 420)
+                            Check(layout.Metadata.Inline, $"Name and map link did not share a row at normal width (width={layout.LinkWidth}, metadata={layout.Metadata})");
+                        if (longText) Check(!layout.Metadata.Inline, "Long metadata did not wrap");
                         if (!compact)
                         {
                             ImGui.SetCursorScreenPos(new(start.X, ImGui.GetCursorScreenPos().Y));

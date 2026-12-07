@@ -76,6 +76,15 @@ internal static unsafe class TreasureQueueShellTests
                     io.AddMouseButtonEvent(0, false); Frame(target, config); io.AddMousePosEvent(-100, -100); Frame(target, config);
                 }
                 Frame(); Frame(); Frame();
+                settings.TreasureMaps.FloatingOpacity = .45f;
+                Frame();
+                Check(window.BgAlpha == 0f && !window.AllowBackgroundBlur, "Modern transparency left a native opaque background or blur");
+                var opacityRoundTrip = JsonSerializer.Deserialize<HubSettings>(JsonSerializer.Serialize(settings))!; opacityRoundTrip.Normalize();
+                Check(opacityRoundTrip.TreasureMaps.FloatingOpacity == .45f, "Floating opacity did not persist");
+                opacityRoundTrip.TreasureMaps.FloatingOpacity = float.NaN; opacityRoundTrip.Normalize();
+                Check(opacityRoundTrip.TreasureMaps.FloatingOpacity == 1f, "Invalid opacity did not restore default");
+                opacityRoundTrip.TreasureMaps.FloatingOpacity = -1f; opacityRoundTrip.Normalize();
+                Check(opacityRoundTrip.TreasureMaps.FloatingOpacity == .2f, "Opacity fell below minimum");
                 Check((Child("##Modern2Header").Flags & ImGuiWindowFlags.NoScrollbar) != 0, "Core header scrolls");
                 var page = Child("##Modern2Page");
                 Check(page.ScrollMax.Y > 0 && !page.ScrollbarX, "Core queue page is not scrollable or overflows horizontally");
@@ -107,6 +116,7 @@ internal static unsafe class TreasureQueueShellTests
                 settings.TreasureMaps.FloatingOpen = true; Frame();
                 Check(window.IsOpen, "Core queue did not reopen from the shared preference");
                 Click(minPoint); settings.Theme = 0; Frame(); Frame();
+                Check(window.BgAlpha == .45f && !window.AllowBackgroundBlur, "Classic floating background ignored opacity");
                 Check(Math.Abs(rootSize.Y - fullHeight) < 1 && settings.TreasureMaps.FloatingHeight == fullHeight, "Switching to Classic damaged expanded geometry");
                 settings.Theme = 1; Frame(); Frame();
                 Check(settings.TreasureMaps.FloatingCollapsed && Math.Abs(rootSize.Y - 56 * scale) < 1, "Returning to Modern lost the minimized preference");
@@ -122,5 +132,37 @@ internal static unsafe class TreasureQueueShellTests
         }
         finally { io.DisplaySize = oldSize; io.FontGlobalScale = oldScale; io.AddMousePosEvent(-100, -100); }
         Console.WriteLine($"PASS {cases} Core rail-free queue shell full-width canvas/header/page, reduced-motion, native minimize/expand/X, persistence and dormant closed/minimized flows.");
+        OpacityControl(font);
+    }
+    private static void OpacityControl(ImFontPtr font)
+    {
+        var io = ImGui.GetIO(); var oldSize = io.DisplaySize; var oldScale = io.FontGlobalScale;
+        try
+        {
+            io.DisplaySize = new(1000, 760); io.FontGlobalScale = 1f;
+            var settings = new TreasureSettings(); var saves = 0;
+            var panel = new TreasureMapsPanel(settings, () => TreasureView.Empty, _ => throw new Exception("Opacity attempted a queue action"), () => { }, () => saves++, () => font);
+            Vector2 min = default, max = default;
+            void Frame()
+            {
+                ImGui.NewFrame();
+                ImGui.SetNextWindowPos(new(20, 20), ImGuiCond.Always);
+                ImGui.SetNextWindowSize(new(440, 240), ImGuiCond.Always);
+                ImGui.Begin("Floating opacity control");
+                panel.DrawOpacity(); min = ImGui.GetItemRectMin(); max = ImGui.GetItemRectMax();
+                ImGui.End(); ImGui.Render();
+            }
+            io.AddMousePosEvent(-100, -100); Frame(); Frame(); Frame();
+            Check(settings.FloatingOpacity == 1f && saves == 0, "Rendering altered default opacity");
+            var point = new Vector2((min.X + max.X) / 2, (min.Y + max.Y) / 2);
+            io.AddMousePosEvent(point.X, point.Y); Frame();
+            io.AddMouseButtonEvent(0, true); Frame();
+            Check(settings.FloatingOpacity is > .5f and < .7f, "Opacity slider did not update live");
+            io.AddMouseButtonEvent(0, false); Frame();
+            Check(saves == 1, "Opacity slider did not persist after edit exactly once");
+            Frame(); Frame(); Check(saves == 1, "Unchanged opacity kept saving");
+        }
+        finally { io.DisplaySize = oldSize; io.FontGlobalScale = oldScale; io.AddMousePosEvent(-100, -100); }
+        Console.WriteLine("PASS native opacity slider updates immediately and persists once after editing.");
     }
 }
