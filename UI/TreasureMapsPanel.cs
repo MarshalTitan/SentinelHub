@@ -34,6 +34,7 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
         ImGui.EndDisabled();
         if (Button(settings.FloatingOpen ? "Hide Floating Queue" : "Show Floating Queue"))
         { settings.FloatingOpen = !settings.FloatingOpen; changed(); save(); }
+        DrawOpacity();
         ImGui.Separator(); Queue(v, false); ImGui.Separator();
         ImGui.TextWrapped("Queue settings");
         Toggle("Automatically detect deciphered maps", settings.DetectDeciphered, value => settings.DetectDeciphered = value);
@@ -56,28 +57,55 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
         }
         ImGui.EndDisabled();
     }
+    internal void DrawOpacity()
+    {
+        var opacity = (int)MathF.Round(settings.FloatingOpacity * 100);
+        ImGui.TextWrapped("Floating queue background opacity");
+        ImGui.SetNextItemWidth(-1);
+        if (ImGui.SliderInt("##TreasureFloatingOpacity", ref opacity, 20, 100, "%d%%")) settings.FloatingOpacity = opacity / 100f;
+        if (ImGui.IsItemDeactivatedAfterEdit()) save();
+    }
     public void Queue(TreasureView v, bool compact)
     {
         PushQueueStyle();
         try { QueueBody(v, compact); }
         finally { PopQueueStyle(); }
     }
-    private void QueueBody(TreasureView v, bool compact)
+    internal bool QueueHeading(TreasureView v)
     {
-        ImGui.PushTextWrapPos(0); ImGui.TextColored(TreasureQueuePalette.Muted, "TREASURE MAP QUEUE"); ImGui.PopTextWrapPos();
+        const string heading = "TREASURE MAP QUEUE";
         var countLabel = $"{v.Entries.Length} remaining";
-        var edge = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X;
+        var widthAvailable = ImGui.GetContentRegionAvail().X;
+        var edge = ImGui.GetCursorScreenPos().X + widthAvailable;
+        var spacing = ImGui.GetStyle().ItemSpacing.X;
         var countWidth = ImGui.CalcTextSize(countLabel).X;
-        if (ImGui.GetItemRectMax().X + ImGui.GetStyle().ItemSpacing.X + countWidth <= edge)
+        var nextInline = v.Entries.Length > 0 && ImGui.CalcTextSize(heading).X + 2 * spacing
+            + ControlWidth("Next Map", FontAwesomeIcon.Flag) + countWidth <= widthAvailable;
+        if (nextInline) ImGui.AlignTextToFramePadding();
+        ImGui.PushTextWrapPos(0); ImGui.TextColored(TreasureQueuePalette.Muted, heading); ImGui.PopTextWrapPos();
+        if (nextInline)
+        {
+            ImGui.SameLine(); ImGui.BeginDisabled(!v.Available);
+            var nextFirst = true;
+            if (ActionControl("Next Map", FontAwesomeIcon.Flag, edge, ref nextFirst)) Send(TreasureAction.Next);
+            ImGui.EndDisabled();
+        }
+        if (ImGui.GetItemRectMax().X + spacing + countWidth <= edge)
         {
             ImGui.SameLine(); var cursor = ImGui.GetCursorScreenPos(); ImGui.SetCursorScreenPos(new(edge - countWidth, cursor.Y));
+            if (nextInline) ImGui.AlignTextToFramePadding();
         }
         ImGui.TextColored(TreasureQueuePalette.Accent, countLabel);
+        return nextInline;
+    }
+    private void QueueBody(TreasureView v, bool compact)
+    {
+        var nextInline = QueueHeading(v);
         if (!v.Available) ImGui.TextWrapped("Log in and enable Treasure Maps to use this character's queue.");
         ImGui.BeginDisabled(!v.Available);
         var right = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X;
         var first = true;
-        if (v.Entries.Length > 0 && ActionControl("Next Map", FontAwesomeIcon.Flag, right, ref first)) Send(TreasureAction.Next);
+        if (!nextInline && v.Entries.Length > 0 && ActionControl("Next Map", FontAwesomeIcon.Flag, right, ref first)) Send(TreasureAction.Next);
         if (v.CanUndo && ActionControl("Undo Complete", FontAwesomeIcon.Undo, right, ref first)) Send(TreasureAction.Undo);
         ImGui.Spacing();
         var rowWidth = ImGui.GetContentRegionAvail().X;
@@ -94,7 +122,7 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
             draw.AddRect(start, end, ImGui.ColorConvertFloat4ToU32(i == 0 ? TreasureQueuePalette.Accent with { W = .55f } : TreasureQueuePalette.Border), 7 * ImGuiHelpers.GlobalScale);
             var pad = 12 * ImGuiHelpers.GlobalScale;
             ImGui.SetCursorScreenPos(start + new Vector2(pad, pad));
-            EntryLink(entry, i, v.Available, layout.LinkWidth, card.Owner, card.Location);
+            EntryLink(entry, i, v.Available, layout.LinkWidth, card.Owner, card.Location, layout.Metadata);
             if (!compact)
             {
                 ImGui.SetCursorScreenPos(new(start.X + pad, ImGui.GetCursorScreenPos().Y));
@@ -159,8 +187,7 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
     private static bool Button(string label) => ImGui.Button(label, new Vector2(-1, 28 * ImGuiHelpers.GlobalScale));
     private bool ActionControl(string label, FontAwesomeIcon icon, float right, ref bool first, bool text = true, float left = float.NaN)
     {
-        var caption = Caption(label, icon, text);
-        var width = MathF.Ceiling(text ? ImGui.CalcTextSize(caption).X + 2 * ImGui.GetStyle().FramePadding.X : ImGui.GetFrameHeight());
+        var width = ControlWidth(label, icon, text);
         PlaceControl(width, right, ref first, left);
         var clicked = ImGui.Button(captions[label].Widget, new(width, ImGui.GetFrameHeight()));
         var min = ImGui.GetItemRectMin(); var size = ImGui.GetItemRectSize();
@@ -168,6 +195,11 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
         ImGui.GetWindowDrawList().AddText(new(min.X + (text ? ImGui.GetStyle().FramePadding.X : (size.X - measured.X) / 2),
             min.Y + (size.Y - measured.Y) / 2), ImGui.GetColorU32(ImGuiCol.Text), glyph);
         ImGui.PopFont(); return clicked;
+    }
+    private float ControlWidth(string label, FontAwesomeIcon icon, bool text = true)
+    {
+        var caption = Caption(label, icon, text);
+        return MathF.Ceiling(text ? ImGui.CalcTextSize(caption).X + 2 * ImGui.GetStyle().FramePadding.X : ImGui.GetFrameHeight());
     }
     private void Arrow(string label, ImGuiDir direction, TreasureAction action, Guid id, bool disabled, float right, ref bool first, float left = float.NaN)
     {
@@ -218,7 +250,8 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
         var spaces = (int)Math.Ceiling((width + ImGui.GetStyle().ItemInnerSpacing.X) / Math.Max(1, ImGui.CalcTextSize(" ").X));
         var display = new string(' ', spaces) + label; captions[label] = (display, display + "###" + label); return display;
     }
-    internal readonly record struct CardLayout(float Height, float LinkWidth, float LinkHeight, float ContentHeight, float ActionsWidth, bool Inline);
+    internal readonly record struct LinkLayout(float OwnerWidth, float LocationWidth, float Height, bool Inline);
+    internal readonly record struct CardLayout(float Height, float LinkWidth, float LinkHeight, float ContentHeight, float ActionsWidth, bool Inline, LinkLayout Metadata);
     internal sealed record CardVisual(string Id, string Owner, string Location, string Received, CardLayout Layout);
     internal unsafe CardVisual[] Presentations(TreasureEntry[] entries, bool compact, float width)
     {
@@ -243,19 +276,21 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
         var style = ImGui.GetStyle(); var scale = ImGuiHelpers.GlobalScale; var pad = 12 * scale; var gap = 10 * scale;
         var available = Math.Max(1, width - 2 * pad);
         Span<float> controls = stackalloc float[6];
-        controls[0] = MathF.Ceiling(ImGui.CalcTextSize(Caption("Open Flag", FontAwesomeIcon.Flag)).X + 2 * style.FramePadding.X);
-        controls[1] = MathF.Ceiling(ImGui.CalcTextSize(Caption("Share", FontAwesomeIcon.ShareAlt)).X + 2 * style.FramePadding.X);
-        controls[2] = MathF.Ceiling(ImGui.CalcTextSize(Caption("Complete", FontAwesomeIcon.Check)).X + 2 * style.FramePadding.X);
+        controls[0] = ControlWidth("Open Flag", FontAwesomeIcon.Flag);
+        controls[1] = ControlWidth("Share", FontAwesomeIcon.ShareAlt);
+        controls[2] = ControlWidth("Complete", FontAwesomeIcon.Check);
         controls[3] = controls[4] = controls[5] = MathF.Ceiling(ImGui.GetFrameHeight());
         var actions = 5 * style.ItemSpacing.X + 2; foreach (var w in controls) actions += w;
         var inline = available >= 220 * scale + gap + actions;
         var linkWidth = inline ? available - actions - gap : available;
-        ImGui.PushFont(icons());
-        var iconWidth = Math.Max(ImGui.CalcTextSize(Glyphs[FontAwesomeIcon.GripVertical]).X, ImGui.CalcTextSize(Glyphs[FontAwesomeIcon.MapMarkerAlt]).X);
-        var iconHeight = ImGui.GetFontSize(); ImGui.PopFont();
-        var wrap = Math.Max(1, linkWidth - iconWidth - style.ItemInnerSpacing.X);
-        var linkHeight = Math.Max(iconHeight, ImGui.CalcTextSize(owner, false, wrap).Y)
-            + style.ItemSpacing.Y + Math.Max(iconHeight, ImGui.CalcTextSize(location, false, wrap).Y);
+        var metadata = MeasureLink(owner, location, linkWidth);
+        // Prefer a single metadata line over side-by-side actions when the full card fits both labels.
+        if (inline && !metadata.Inline)
+        {
+            var full = MeasureLink(owner, location, available);
+            if (full.Inline) { inline = false; linkWidth = available; metadata = full; }
+        }
+        var linkHeight = metadata.Height;
         if (!compact) linkHeight += style.ItemSpacing.Y + ImGui.CalcTextSize(received, false, linkWidth).Y;
         var rows = 1; float used = 0;
         foreach (var w in controls)
@@ -265,7 +300,24 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
         }
         var actionHeight = rows * ImGui.GetFrameHeight() + (rows - 1) * style.ItemSpacing.Y;
         var contentHeight = inline ? Math.Max(linkHeight, ImGui.GetFrameHeight()) : linkHeight + gap + actionHeight;
-        return new(contentHeight + 2 * pad, linkWidth, linkHeight, contentHeight, actions, inline);
+        return new(contentHeight + 2 * pad, linkWidth, linkHeight, contentHeight, actions, inline, metadata);
+    }
+
+    private LinkLayout MeasureLink(string owner, string location, float width)
+    {
+        var style = ImGui.GetStyle();
+        ImGui.PushFont(icons());
+        var iconWidth = Math.Max(ImGui.CalcTextSize(Glyphs[FontAwesomeIcon.GripVertical]).X, ImGui.CalcTextSize(Glyphs[FontAwesomeIcon.MapMarkerAlt]).X);
+        var iconHeight = ImGui.GetFontSize(); ImGui.PopFont();
+        var prefix = iconWidth + style.ItemInnerSpacing.X;
+        var ownerWidth = MathF.Ceiling(prefix + ImGui.CalcTextSize(owner).X) + 1;
+        var locationWidth = MathF.Ceiling(prefix + ImGui.CalcTextSize(location).X) + 1;
+        var inline = ownerWidth + style.ItemSpacing.X + locationWidth <= width;
+        if (inline) return new(ownerWidth, locationWidth, Math.Max(iconHeight, ImGui.GetTextLineHeight()), true);
+        var wrap = Math.Max(1, width - prefix);
+        var height = Math.Max(iconHeight, ImGui.CalcTextSize(owner, false, wrap).Y)
+            + style.ItemSpacing.Y + Math.Max(iconHeight, ImGui.CalcTextSize(location, false, wrap).Y);
+        return new(width, width, height, false);
     }
 
     private bool IconMenuItem(string label, FontAwesomeIcon icon)
@@ -284,12 +336,16 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
     }
 
     // Shared by both windows. Only explicit drops publish work; hover and previews are read-only.
-    internal unsafe void EntryLink(TreasureEntry entry, int index, bool available = true, float width = 0, string? owner = null, string? location = null)
+    internal unsafe void EntryLink(TreasureEntry entry, int index, bool available = true, float width = 0, string? owner = null, string? location = null, LinkLayout? measured = null)
     {
         if (width <= 0) width = ImGui.GetContentRegionAvail().X;
+        owner ??= $"{index + 1}. {entry.Owner.Name}";
+        location ??= entry.Location.Label;
+        var layout = measured ?? MeasureLink(owner, location, width);
         ImGui.BeginGroup();
-        LinkLine(FontAwesomeIcon.GripVertical, owner ?? $"{index + 1}. {entry.Owner.Name}", width, TreasureQueuePalette.Text);
-        LinkLine(FontAwesomeIcon.MapMarkerAlt, location ?? entry.Location.Label, width, TreasureQueuePalette.Link, true);
+        LinkLine(FontAwesomeIcon.GripVertical, owner, layout.OwnerWidth, TreasureQueuePalette.Text, wrap: !layout.Inline);
+        if (layout.Inline) ImGui.SameLine();
+        LinkLine(FontAwesomeIcon.MapMarkerAlt, location, layout.LocationWidth, TreasureQueuePalette.Link, true, wrap: !layout.Inline);
         ImGui.EndGroup();
         if (!available) return;
         var min = ImGui.GetItemRectMin(); var max = ImGui.GetItemRectMax();
@@ -322,20 +378,23 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
             ImGui.EndDragDropTarget();
         }
     }
-    private void LinkLine(FontAwesomeIcon icon, string label, float width, Vector4 colour, bool underline = false)
+    private void LinkLine(FontAwesomeIcon icon, string label, float width, Vector4 colour, bool underline = false, bool wrap = true)
     {
+        ImGui.BeginGroup();
         var start = ImGui.GetCursorScreenPos();
         ImGui.PushFont(icons());
         var column = Math.Max(ImGui.CalcTextSize(Glyphs[FontAwesomeIcon.GripVertical]).X, ImGui.CalcTextSize(Glyphs[FontAwesomeIcon.MapMarkerAlt]).X);
         ImGui.TextColored(underline ? TreasureQueuePalette.Link : TreasureQueuePalette.Muted, Glyphs[icon]); ImGui.PopFont();
         ImGui.SameLine(); var cursor = ImGui.GetCursorScreenPos();
         ImGui.SetCursorScreenPos(new(start.X + column + ImGui.GetStyle().ItemInnerSpacing.X, cursor.Y));
-        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + Math.Max(1, width - column - ImGui.GetStyle().ItemInnerSpacing.X));
+        // A measured single-line pair must not be re-wrapped at fractional font scales.
+        ImGui.PushTextWrapPos(wrap ? ImGui.GetCursorPosX() + Math.Max(1, width - column - ImGui.GetStyle().ItemInnerSpacing.X) : -1);
         ImGui.TextColored(colour, label); ImGui.PopTextWrapPos();
         if (underline && ImGui.GetItemRectSize().Y <= ImGui.GetTextLineHeight() + 1)
         {
             var min = ImGui.GetItemRectMin(); var max = ImGui.GetItemRectMax();
             ImGui.GetWindowDrawList().AddLine(new(min.X, max.Y - 1), new(max.X, max.Y - 1), ImGui.ColorConvertFloat4ToU32(colour));
         }
+        ImGui.EndGroup();
     }
 }

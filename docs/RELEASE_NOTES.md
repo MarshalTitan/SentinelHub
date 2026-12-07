@@ -1,3 +1,11 @@
+# Sentinel Hub 0.9.0.9 - Compact queue rows and adjustable background
+
+- Places Next Map beside the queue heading and blue location links beside player names in both queue views when space allows. Narrow widths wrap controls and metadata without clipping or losing drag/drop.
+- Adds a persisted floating queue background opacity slider (20–100%, existing appearance by default), using the opt-in Core 0.4.1.5 canvas opacity. Cards, text, icons and buttons retain their styling.
+- No changes to map detection, chat sharing/capture, queue storage, actions or framework scheduling. Native layout, opacity, persistence, action and idle regressions passed; visual acceptance in FFXIV remains separate.
+
+---
+
 # Sentinel Hub 0.9.0.8 — Compact floating Treasure Queue
 
 - Removes the redundant single-page navigation rail from the floating Treasure Maps window. The list uses the full body width beneath the shared header, reclaiming 64 logical pixels at every UI scale.
