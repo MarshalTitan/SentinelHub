@@ -1,3 +1,10 @@
+# Sentinel Hub 0.10.0.1 - Compact collection lists
+
+- Tightens Mounts and Minions list rows, aligns View details at the right, and keeps icons, ownership, and minion acquisition categories visible.
+- Names and metadata wrap at narrow widths while the details button stays aligned.
+
+---
+
 # Sentinel Hub 0.10.0.0 - Readiness and Minions
 
 - Adds opt-in character readiness checks for repair, food, tank stance, materia extraction, inventory, armoury space and job stones.

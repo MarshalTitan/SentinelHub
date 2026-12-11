@@ -51,6 +51,7 @@ internal static class Program
                 Check(io.Fonts.Build(), "Font atlas");
                 DeathRecapUiTests.Run(font);
                 ReadinessUiTests.Run();
+                CollectionListUiTests.Run();
                 var fixtures = new[]
                 {
                     StatusPolicy.Build([], true, _ => Response.Unknown),

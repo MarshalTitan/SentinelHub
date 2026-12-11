@@ -123,20 +123,9 @@ public sealed class MountCollectionPanel
     }
     private void Row(MountEntry mount, MountCharacterSnapshot character)
     {
-        ImGui.PushID((int)mount.Id);
-        if (ImGui.BeginTable("mount-row", 2, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.NoSavedSettings))
-        {
-            ImGui.TableSetupColumn("Icon", ImGuiTableColumnFlags.WidthFixed, 36 * ImGuiHelpers.GlobalScale);
-            ImGui.TableSetupColumn("Mount", ImGuiTableColumnFlags.WidthStretch);
-            ImGui.TableNextRow(); ImGui.TableNextColumn();
-            icon(mount.Icon, new Vector2(32) * ImGuiHelpers.GlobalScale);
-            ImGui.TableNextColumn();
-            ImGui.TextWrapped(mount.Name);
-            ImGui.TextWrapped(character.Ownership(mount.Id).ToString());
-            if (ImGui.SmallButton("View details")) selected = mount.Id;
-            ImGui.EndTable();
-        }
-        ImGui.Separator(); ImGui.PopID();
+        if (CollectionListRow.Draw("mount-row", mount.Id, mount.Icon, mount.Name,
+            character.Ownership(mount.Id).ToString(), icon))
+            selected = mount.Id;
     }
     private void Track(MountTrack track, MountCollectionView v)
     {
