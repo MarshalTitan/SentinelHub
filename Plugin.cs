@@ -122,7 +122,8 @@ public sealed class Plugin : IDalamudPlugin
             profilesView:()=>profiles.View,openProfile:profiles.RequestOpen,refreshProfiles:profiles.Refresh,profilesNotice:()=>profiles.Notice,
             dismissInspector:inspector.Clear,treasureView:()=>treasures.View,treasureRequest:treasures.Request,treasureChanged:treasures.Configure,
             deathView:()=>deaths.View,deathRequest:(action,id)=>deaths.Request(action,id),deathChanged:ConfigureDeaths,
-            readinessController: readiness, minionView: () => minions.View, refreshMinions: minions.Refresh);
+            readinessController: readiness, minionView: () => minions.View, refreshMinions: minions.Refresh,
+            crest: new SentinelCore.UI.SentinelPluginCrest(Textures, Path.Combine(Pi.AssemblyLocation.DirectoryName!, "assets", "icon.png")));
         deathWindow=new(settings,()=>deaths.View,(action,id)=>deaths.Request(action,id),ConfigureDeaths,Save,
             ()=>{settings.Page=Configuration.HubPage.DeathRecaps;window.OpenAndExpand();Save();},()=>Pi.UiBuilder.ShouldUseReducedMotion,DrawCollectionIcon);
         deaths.Recorded+=deathWindow.Show;

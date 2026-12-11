@@ -12,11 +12,12 @@ public static class Catalog
         new("SentinelProfiles", "Sentinel Profiles", "/sprofiles", "Manual three-state plugin profiles."),
         new("SentinelRelay", "Sentinel Relay", "/srelay", "Discord/FFXIV chat bridge."),
         new("SentinelTrain", "Sentinel Train", "/strain config", "Hunt train riding and regional A-rank reports."),
+        new("SentinelLeves", "Sentinel Leves", "/sentinelleves", "Selected kill-enemies battleleves."),
         new("SentinelHub", "Sentinel Hub", "/shub", "Optional ecosystem control center."),
     ];
     public static readonly Dependency[] Dependencies =
     [
-        new("vnavmesh", "vnavmesh", ["vnavmesh"], "S Rank Sentinel", "Movement for enabled automation; not globally required.", "vnavmesh.Nav.IsReady"),
+        new("vnavmesh", "vnavmesh", ["vnavmesh"], "S Rank Sentinel, Sentinel Train, Sentinel Leves", "Movement for enabled automation; not globally required.", "vnavmesh.Nav.IsReady"),
         new("Lifestream", "Lifestream", ["Lifestream"], "S Rank Sentinel", "Optional SRank travel companion alongside native world travel.", "Lifestream.IsBusy"),
         new("Splatoon", "Splatoon", ["Splatoon"], "Sentinel HUD", "Optional visual danger integration; response does not prove geometry availability.", "Splatoon.IsLoaded"),
         new("HuntAlerts", "HuntAlerts", ["HuntAlerts"], "S Rank Sentinel", "Optional report provider. Current public SRank keeps direct Faloop dormant."),

@@ -50,12 +50,17 @@ public sealed class MainWindow : Window, IDisposable
     private readonly Func<string?> profilesNotice;
     private readonly Dictionary<(PluginStatus,bool),PluginPresentation> pluginPresentations=new();
     private HubSnapshot? presentationSnapshot;
+    private SentinelHub.Health.HealthView? presentationHealth;
+    private readonly Func<SentinelHub.Health.HealthView> healthView;
+    private readonly SentinelPluginCrest? crest;
+    private SentinelWindowOpacity Opacity => new(config.WindowOpacity, value => config.WindowOpacity = value, save);
+    private static float HeaderHeight => SentinelModernAppLayoutOptions.Compact.HeaderHeight;
     private PlayerIdentification? identification;
     private readonly SentinelModernStyleScope style = new();
     private readonly SentinelModernAppShellState shell = new();
     private readonly SentinelModernNavItem[] navigation;
-    private static readonly HubPage[] PageOrder = [HubPage.Dashboard, HubPage.Plugins, HubPage.Profiles, HubPage.Dependencies,
-        HubPage.Utilities, HubPage.TreasureMaps, HubPage.DeathRecaps, HubPage.Readiness, HubPage.Mounts, HubPage.Fashion, HubPage.PlayerInspector, HubPage.RecentActivity, HubPage.Diagnostics, HubPage.Appearance, HubPage.About];
+    private static readonly HubPage[] PageOrder = [HubPage.Dashboard, HubPage.Plugins, HubPage.Profiles,
+        HubPage.Utilities, HubPage.TreasureMaps, HubPage.DeathRecaps, HubPage.Readiness, HubPage.Mounts, HubPage.Fashion, HubPage.PlayerInspector, HubPage.RecentActivity, HubPage.Dependencies, HubPage.Diagnostics, HubPage.Appearance, HubPage.About];
     private static readonly string[] PageNames=PageOrder.Select(PageTitle).ToArray();
     private Vector2 frameSize;
     private Vector2? pendingSize;
@@ -72,14 +77,17 @@ public sealed class MainWindow : Window, IDisposable
         Func<ProfilesView>? profilesView=null,Action<string>? openProfile=null,Action? refreshProfiles=null,Func<string?>? profilesNotice=null,
         Action? dismissInspector=null, Func<TreasureView>? treasureView=null, Action<TreasureRequest>? treasureRequest=null, Action? treasureChanged=null,
         Func<DeathView>? deathView=null, Action<string, Guid>? deathRequest=null, Action? deathChanged=null,
-        ReadinessController? readinessController = null, Func<CollectionView>? minionView = null, Action? refreshMinions = null) : base(WindowId)
+        ReadinessController? readinessController = null, Func<CollectionView>? minionView = null, Action? refreshMinions = null,
+        SentinelPluginCrest? crest = null) : base(WindowId)
     {
         this.antiAfkView = antiAfkView ?? (() => AntiAfkView.Off);
         this.questView = questView ?? (() => QuestConvenienceView.Off);
         this.latencyView = latencyView ?? (() => LatencyView.Off);
         this.profilesView=profilesView??(()=>ProfilesView.Unavailable);this.openProfile=openProfile??(_=>{});
         this.refreshProfiles=refreshProfiles??(()=>{});this.profilesNotice=profilesNotice??(()=>null);
-        health=new(healthView??(()=>SentinelHub.Health.HealthView.Empty),refreshHealth??(()=>{}),publicVersions??(()=>{}));
+        this.crest = crest;
+        this.healthView = healthView ?? (() => SentinelHub.Health.HealthView.Empty);
+        health = new(this.healthView, refreshHealth ?? (() => {}), publicVersions ?? (() => {}));
         activity=new(activityEntries??(()=>[]),clearActivity??(()=>{}));
         treasures=new(config.TreasureMaps,treasureView??(()=>TreasureView.Empty),treasureRequest??(_=>{}),treasureChanged??(()=>{}),save,iconFont);
         deaths=new(config.DeathRecaps,deathView??(()=>DeathView.Empty),deathRequest??((_,_)=>{}),deathChanged??(()=>{}),save,mountIcon);
@@ -109,7 +117,7 @@ public sealed class MainWindow : Window, IDisposable
         HubPage.Appearance => FontAwesomeIcon.Palette, HubPage.Mounts => FontAwesomeIcon.Horse, HubPage.Fashion => FontAwesomeIcon.Umbrella,
         HubPage.Readiness => FontAwesomeIcon.Check, _ => FontAwesomeIcon.InfoCircle,
     };
-    public static string PageTitle(HubPage p) => p == HubPage.DeathRecaps ? "Death Recaps" : p == HubPage.TreasureMaps ? "Treasure Maps" : p == HubPage.Mounts ? "Mount Collection" : p == HubPage.Fashion ? "Fashion Accessories" : p == HubPage.Dependencies ? "Health" : p==HubPage.PlayerInspector?"Player Inspector":p==HubPage.RecentActivity?"Recent Activity":p.ToString();
+    public static string PageTitle(HubPage p) => p == HubPage.DeathRecaps ? "Death Recaps" : p == HubPage.TreasureMaps ? "Treasure Maps" : p == HubPage.Mounts ? "Mounts / Minions" : p == HubPage.Fashion ? "Fashion Accessories" : p == HubPage.Dependencies ? "Health" : p==HubPage.PlayerInspector?"Player Inspector":p==HubPage.RecentActivity?"Recent Activity":p.ToString();
     public override void PreDraw()
     {
         style.Pop();
@@ -117,10 +125,11 @@ public sealed class MainWindow : Window, IDisposable
         var scale = ImGuiHelpers.GlobalScale;
         Flags = modern ? SentinelModernWindowChrome.UseCustomHeader(ImGuiWindowFlags.None) : ImGuiWindowFlags.None;
         if (modern) style.PushAppShell(scale);
+        SentinelWindowOpacity.Prepare(config.WindowOpacity, modern);
         SizeConstraints = new WindowSizeConstraints
         {
-            MinimumSize = new Vector2(Minimum.X, modern && config.Collapsed ? 56 : Minimum.Y) * scale,
-            MaximumSize = new(float.MaxValue, modern && config.Collapsed ? 56 * scale : float.MaxValue),
+            MinimumSize = new Vector2(Minimum.X, modern && config.Collapsed ? HeaderHeight : Minimum.Y),
+            MaximumSize = new(float.MaxValue, modern && config.Collapsed ? HeaderHeight : float.MaxValue),
         };
         if (modern) ImGui.SetNextWindowCollapsed(false, ImGuiCond.Always);
         if (pendingSize is { } next) { Size = next; SizeCondition = ImGuiCond.Always; pendingSize = null; }
@@ -135,18 +144,21 @@ public sealed class MainWindow : Window, IDisposable
             SentinelModernAppShell.Draw(new("SentinelHub.Modern", "Sentinel Hub", NavigationPage.ToString())
             {
                 Scale = ImGuiHelpers.GlobalScale, DeltaTime = ImGui.GetIO().DeltaTime,
-                Layout = SentinelModernAppLayoutOptions.Default with { RailButtonSize = Math.Clamp((frameSize.Y / ImGuiHelpers.GlobalScale - 108) / PageOrder.Length - 8,20,42) },
+                Layout = SentinelModernAppLayoutOptions.Compact with { RailButtonSize = Math.Clamp((frameSize.Y / ImGuiHelpers.GlobalScale - 108) / PageOrder.Length - 8,20,42) },
                 ContextLabel = PageTitle(config.Page),
                 ReducedMotion = config.ReducedMotion || systemReducedMotion(),
                 EnableWindowDragging = true,
                 RequestCollapse = ToggleCollapse, CollapseTooltip = config.Collapsed ? "Expand" : "Minimize", IsCollapsed = config.Collapsed,
                 RequestClose = () => IsOpen = false,
-                DrawPluginIcon = c => DrawIcon(FontAwesomeIcon.ShieldAlt, c.DrawList, c.Minimum, c.Maximum, SentinelModernPalette.Text),
+                CanvasOpacity = SentinelWindowOpacity.Normalize(config.WindowOpacity),
+                WindowOpacity = Opacity,
+                DrawPluginIcon = DrawCrest,
             }, shell, navigation, id => { config.Page = Enum.Parse<HubPage>(id); save(); },
             () => { if (!config.Collapsed) DrawPage(); });
         }
         else
         {
+            Opacity.DrawClassic(ImGuiHelpers.GlobalScale);
             ImGui.SetNextItemWidth(-1);
             var page = Array.IndexOf(PageOrder, NavigationPage);
             var names = PageNames;
@@ -154,6 +166,15 @@ public sealed class MainWindow : Window, IDisposable
             DrawPage();
         }
     }
+    private void DrawCrest(SentinelModernIconDrawContext context)
+    {
+        if (crest is null) DrawDefaultCrest(context);
+        else crest.Draw(context, DrawDefaultCrest);
+    }
+
+    private void DrawDefaultCrest(SentinelModernIconDrawContext context)
+        => DrawIcon(FontAwesomeIcon.ShieldAlt, context.DrawList, context.Minimum, context.Maximum, SentinelModernPalette.Text);
+
     private HubPage NavigationPage => config.Page == HubPage.Minions ? HubPage.Mounts : config.Page;
 
     private void CollectionTab(string label, HubPage target)
@@ -209,14 +230,14 @@ public sealed class MainWindow : Window, IDisposable
         {
             config.Collapsed = false;
             var width = frameSize.X > 0 ? frameSize.X / scale : config.ExpandedWidth;
-            pendingSize = new Vector2(Math.Max(Minimum.X, width), config.ExpandedHeight) * scale;
+            pendingSize = new Vector2(Math.Max(Minimum.X, width), config.ExpandedHeight);
         }
         else
         {
             config.ExpandedWidth = Math.Max(Minimum.X, frameSize.X / scale);
             config.ExpandedHeight = Math.Max(Minimum.Y, frameSize.Y / scale);
             config.Collapsed = true;
-            pendingSize = new(config.ExpandedWidth * scale, 56 * scale);
+            pendingSize = new(config.ExpandedWidth, HeaderHeight);
         }
         save();
     }
@@ -270,40 +291,65 @@ public sealed class MainWindow : Window, IDisposable
         ImGui.TextWrapped("Update availability: not queried. Use Dalamud's plugin installer.");
         foreach (var p in snapshot().Plugins) PluginCard(p, true);
     }
-    private void PluginCard(PluginStatus p, bool detail)
+    private void PluginCard(PluginStatus plugin, bool detailed)
     {
-        var current=snapshot();
-        if(!ReferenceEquals(presentationSnapshot,current)){presentationSnapshot=current;pluginPresentations.Clear();}
-        if(!pluginPresentations.TryGetValue((p,detail),out var presentation)){
-        var lines = new List<string> { p.Component.Name, StatusPolicy.PresenceText(p.State), "Installed version: " + p.Version };
-        if (p.State != Presence.Missing && p.State != Presence.Unknown)
-            lines.Add(p.IsDev ? "Installation: development (no live installation found)" : "Installation: live");
-        if (detail) lines.Add(p.Component.Purpose);
-        if (detail)
+        var current = snapshot();
+        var observedHealth = healthView();
+        if (!ReferenceEquals(presentationSnapshot, current) || !ReferenceEquals(presentationHealth, observedHealth))
         {
-            var deps = Catalog.Dependencies.Where(d => d.Uses.Contains(p.Component.Name, StringComparison.Ordinal)).Select(d => d.Name);
-            lines.Add("Dependencies: " + (deps.Any() ? string.Join(", ", deps) : "None required by Hub."));
+            presentationSnapshot = current;
+            presentationHealth = observedHealth;
+            pluginPresentations.Clear();
         }
-        var actions = new List<(string Label, bool Enabled, Action Click)>
+
+        if (!pluginPresentations.TryGetValue((plugin, detailed), out var presentation))
         {
-            ("Open settings", p.State == Presence.Loaded, () => Open(p.Component.Id, false)),
-        };
-        if (detail && p.Component.DiagnosticsCommand is not null)
-            actions.Add(("Open diagnostics", p.State == Presence.Loaded, () => Open(p.Component.Id, true)));
-        presentation=new(lines.ToArray(),actions.ToArray());pluginPresentations[(p,detail)]=presentation;
+            var details = new List<string> { StatusPolicy.PresenceText(plugin.State) };
+            if (plugin.State is not (Presence.Missing or Presence.Unknown))
+            {
+                details.Add("Installed version: " + plugin.Version);
+                details.Add(plugin.IsDev ? "Installation: development" : "Installation: live");
+            }
+            var deps = Catalog.Dependencies.Where(d => d.Uses.Contains(plugin.Component.Name, StringComparison.Ordinal))
+                .Select(d => d.Name);
+            details.Add("Tracked dependencies: " + (deps.Any() ? string.Join(", ", deps) : "None"));
+            var check = observedHealth.Checks.FirstOrDefault(c => c.Id == plugin.Component.Id);
+            if (observedHealth.Available && check is not null)
+            {
+                details.Add(check.Explanation);
+                if (check.PublicVersion != "Unknown")
+                    details.Add("Public catalog version: " + check.PublicVersion);
+            }
+
+            var status = plugin.State switch
+            {
+                Presence.Loaded => "LOADED",
+                Presence.Disabled => "DISABLED",
+                Presence.Missing => "NOT INSTALLED",
+                Presence.Degraded => "RESTRICTED",
+                _ => "UNKNOWN",
+            };
+            var tone = plugin.State switch
+            {
+                Presence.Loaded => SentinelCardTone.Enabled,
+                Presence.Degraded => SentinelCardTone.Error,
+                _ => SentinelCardTone.Neutral,
+            };
+            SentinelCardAction settings = new("Open settings", plugin.State == Presence.Loaded,
+                () => Open(plugin.Component.Id, false));
+            SentinelCardAction? diagnostics = detailed && plugin.Component.DiagnosticsCommand is not null
+                ? new("Open diagnostics", plugin.State == Presence.Loaded, () => Open(plugin.Component.Id, true)) : null;
+            presentation = new(status, tone, details.ToArray(), settings, diagnostics);
+            pluginPresentations[(plugin, detailed)] = presentation;
         }
-        Card(p.Component.Id, p.State.ToString().ToUpperInvariant(), Tone(p.State), presentation.Lines, presentation.Actions, actionsOnRight: true);
+
+        SentinelStatusCard.Draw(plugin.Component.Id, plugin.Component.Name, presentation.Status, presentation.Tone,
+            ImGuiHelpers.GlobalScale, plugin.Component.Purpose, presentation.Details, presentation.Settings, presentation.Diagnostics);
     }
-    private sealed record PluginPresentation(string[] Lines,(string Label,bool Enabled,Action Click)[] Actions);
-    private void DrawDependencies()
-    {
-        ImGui.TextWrapped("Dependencies are feature-specific. Missing optional companions do not make the whole ecosystem unhealthy.");
-        foreach (var d in snapshot().Dependencies)
-            Card(d.Dependency.Id, d.Response == Response.Unknown ? d.State.ToString().ToUpperInvariant() : d.Response.ToString().ToUpperInvariant(),
-                d.Response switch { Response.Ready => SentinelModernPillTone.Ready, Response.NotReady or Response.Unavailable => SentinelModernPillTone.Warning, _ => Tone(d.State) },
-                [d.Dependency.Name, StatusPolicy.DependencyText(d), "Installed version: " + d.Version, "Used by: " + d.Dependency.Uses, d.Dependency.Purpose,
-                 d.Dependency.Probe is null ? "No safe readiness probe is exposed here." : "Read-only status; no movement or combat calls."]);
-    }
+
+    private sealed record PluginPresentation(string Status, SentinelCardTone Tone, string[] Details,
+        SentinelCardAction Settings, SentinelCardAction? Diagnostics);
+
     private void DrawProfiles()
     {
         var p = snapshot().Plugins.Single(x => x.Component.Id == "SentinelProfiles");
@@ -317,17 +363,30 @@ public sealed class MainWindow : Window, IDisposable
             if(Button("Refresh Profiles"))refreshProfiles();
             return;
         }
-        Card("profiles-current",v.Applying?"APPLYING":v.Match=="NoProfileApplied"?"NONE APPLIED":v.Match.ToUpperInvariant(),v.Match=="Matched"?SentinelModernPillTone.Ready:SentinelModernPillTone.Neutral,
-            ["Current Profile","Selected profile: "+v.Selected,"Last applied profile: "+v.LastApplied,
-                "Match / drift: "+(v.Match=="NoProfileApplied"?"No profile applied":v.Match),v.Applying?"A profile application is in progress.":"Hub only opens Profiles; it does not apply or edit profile rules."]);
+        var currentTone = v.Applying ? SentinelCardTone.Neutral : v.Match switch
+        {
+            "Matched" when v.LastAppliedId is not null => SentinelCardTone.Enabled,
+            "Drifted" => SentinelCardTone.Warning,
+            _ => SentinelCardTone.Neutral,
+        };
+        var currentStatus = v.Applying ? "APPLYING" : v.Match == "NoProfileApplied" ? "NONE APPLIED" : v.Match.ToUpperInvariant();
+        SentinelStatusCard.Draw("profiles-current", "Current Profile", currentStatus, currentTone, ImGuiHelpers.GlobalScale,
+            "Last applied: " + v.LastApplied, ["Selected: " + v.Selected, "Last applied: " + v.LastApplied, "Match / drift: " + currentStatus]);
         ImGui.TextWrapped("Available Profiles");
         if(Button("Refresh Profiles"))refreshProfiles();
         if(v.Profiles.Length==0)ImGui.TextWrapped("No profiles have been created. Open Sentinel Profiles to create one.");
         foreach(var profile in v.Profiles)
         {
-            var status=profile.Id==v.SelectedId&&profile.Id==v.LastAppliedId?"SELECTED / LAST APPLIED":profile.Id==v.SelectedId?"SELECTED":profile.Id==v.LastAppliedId?"LAST APPLIED":"SAVED";
-            Card("profile-"+profile.Id,status,SentinelModernPillTone.Neutral,[profile.Name],
-                [("Open in Profiles",!v.Applying,()=>openProfile(profile.Id))],actionsOnRight:true);
+            var selected = profile.Id == v.SelectedId;
+            var lastApplied = profile.Id == v.LastAppliedId;
+            var matching = !v.Applying && lastApplied && v.Match == "Matched";
+            var drifted = !v.Applying && lastApplied && v.Match == "Drifted";
+            var status = matching ? "MATCHED" : drifted ? "DRIFTED" : lastApplied ? "LAST APPLIED" : selected ? "SELECTED" : "SAVED";
+            SentinelStatusCard.Draw("profile-" + profile.Id, profile.Name, status,
+                matching ? SentinelCardTone.Enabled : drifted ? SentinelCardTone.Warning : SentinelCardTone.Neutral,
+                ImGuiHelpers.GlobalScale, details: [selected ? "Selected in Sentinel Profiles" : "Saved in Sentinel Profiles",
+                    lastApplied ? "Last applied profile. Match: " + v.Match : "Previous application status is not tracked."],
+                primary: new("Open in Profiles", !v.Applying, () => openProfile(profile.Id)));
         }
         if(profilesNotice() is {} notice)ImGui.TextWrapped(notice);
     }
@@ -437,10 +496,6 @@ public sealed class MainWindow : Window, IDisposable
     {
         Notice = open(id, diagnostics) ? "Settings command sent." : "Settings unavailable. Refresh inventory or use the owning plugin command.";
     }
-    private static SentinelModernPillTone Tone(Presence p) => p switch
-    {
-        Presence.Loaded => SentinelModernPillTone.Enabled, Presence.Degraded => SentinelModernPillTone.Warning, _ => SentinelModernPillTone.Neutral,
-    };
     private static bool Button(string text) => ImGui.Button(text, new Vector2(-1, 28 * ImGuiHelpers.GlobalScale));
     private void Card(string id, string status, SentinelModernPillTone tone, IEnumerable<string> lines,
         IReadOnlyList<(string Label, bool Enabled, Action Click)>? actions = null, bool actionsOnRight = false)
