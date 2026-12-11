@@ -6,9 +6,14 @@ $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path $PackagePath))
 try {
  $entries = @($archive.Entries)
  $names = @($entries | ForEach-Object { $_.FullName.Replace('\','/') })
- foreach ($name in @('SentinelHub.dll','SentinelHub.json','SentinelHub.deps.json','SentinelCore.dll','SentinelCore.UI.dll','assets/icon.png')) {
+ foreach ($name in @('SentinelHub.dll','SentinelHub.json','SentinelHub.deps.json','SentinelCore.dll','SentinelCore.UI.dll','assets/icon.png','assets/leves-crest.png')) {
   if ($names -notcontains $name) { throw "Package missing $name" }
  }
+ $crest = ($entries | Where-Object { $_.FullName.Replace('\','/') -eq 'assets/leves-crest.png' }).Open()
+ try {
+  $includedCrest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($crest))
+  if ($includedCrest -ne (Get-FileHash 'assets/leves-crest.png' -Algorithm SHA256).Hash) { throw 'Bundled Leves crest does not match its source asset' }
+ } finally { $crest.Dispose() }
  if (@($names | Select-Object -Unique).Count -ne $names.Count) { throw 'Duplicate archive paths' }
  if ($names | Where-Object { $_ -match '(^|/)(obj|bin)/|\.nupkg$|\.cs$|(^|/)\.\./' }) { throw 'Unexpected build/source content in package' }
  $manifest = $entries | Where-Object FullName -eq 'SentinelHub.json' | Select-Object -First 1

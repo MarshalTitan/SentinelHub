@@ -1,3 +1,9 @@
+# Sentinel Hub 0.10.0.3 - Sentinel Leves crest
+
+- Shows the same bundled Leves quest crest on its Dashboard and Plugins cards as the Dalamud installer and Leves header.
+
+---
+
 # Sentinel Hub 0.10.0.2 - Compact ecosystem overview
 
 - Compacts Dashboard, Plugins, Profiles, and Health cards. Tooltips retain version, installation, readiness and dependency details where available.
