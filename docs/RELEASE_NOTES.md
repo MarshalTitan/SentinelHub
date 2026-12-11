@@ -1,3 +1,12 @@
+# Sentinel Hub 0.10.0.2 - Compact ecosystem overview
+
+- Compacts Dashboard, Plugins, Profiles, and Health cards. Tooltips retain version, installation, readiness and dependency details where available.
+- Highlights a saved Profiles entry when its applied configuration is confirmed to match.
+- Adds the Hub crest and saved background opacity to its main window. The floating windows retain their own controls.
+- Aligns View accessory to the right, labels the combined Mounts / Minions page, and moves Health immediately above Diagnostics.
+
+---
+
 # Sentinel Hub 0.10.0.1 - Compact collection lists
 
 - Tightens Mounts and Minions list rows, aligns View details at the right, and keeps icons, ownership, and minion acquisition categories visible.
@@ -19,7 +28,7 @@
 
 - Removes the floating window's outer border and reduces its Modern 2 header from 56 to 42 logical pixels. Minimize, close, dragging and saved geometry remain intact.
 - Removes standalone reorder arrows and routine action notices from the floating queue. Drag links or use the More menu to reorder; Undo Complete remains available. The full Hub page retains its arrows and feedback.
-- Adds a separate persisted floating map card opacity control (20–100%, 85% default). Links, buttons, popup menus and outlines retain their styling.
+- Adds a separate persisted floating map card opacity control (20-100%, 85% default). Links, buttons, popup menus and outlines retain their styling.
 - Preserves saved entries, sharing, map detection, PvP capture filtering and existing Core pins. Native UI and idle regressions cover the new presentation.
 
 ---
@@ -27,12 +36,12 @@
 # Sentinel Hub 0.9.0.9 - Compact queue rows and adjustable background
 
 - Places Next Map beside the queue heading and blue location links beside player names in both queue views when space allows. Narrow widths wrap controls and metadata without clipping or losing drag/drop.
-- Adds a persisted floating queue background opacity slider (20–100%, existing appearance by default), using the opt-in Core 0.4.1.5 canvas opacity. Cards, text, icons and buttons retain their styling.
+- Adds a persisted floating queue background opacity slider (20-100%, existing appearance by default), using the opt-in Core 0.4.1.5 canvas opacity. Cards, text, icons and buttons retain their styling.
 - No changes to map detection, chat sharing/capture, queue storage, actions or framework scheduling. Native layout, opacity, persistence, action and idle regressions passed; visual acceptance in FFXIV remains separate.
 
 ---
 
-# Sentinel Hub 0.9.0.8 — Compact floating Treasure Queue
+# Sentinel Hub 0.9.0.8 - Compact floating Treasure Queue
 
 - Removes the redundant single-page navigation rail from the floating Treasure Maps window. The list uses the full body width beneath the shared header, reclaiming 64 logical pixels at every UI scale.
 - Preserves the Modern 2 background, map cards, flag links, action controls, More menus, drag ordering, scrolling, saved geometry, minimize/expand and X/Show/Hide behavior. The main Hub navigation remains unchanged.
@@ -42,7 +51,7 @@ Native automated shell/layout and existing queue action regressions cover respon
 
 ---
 
-# Sentinel Hub 0.9.0.7 — Treasure Maps fixes
+# Sentinel Hub 0.9.0.7 - Treasure Maps fixes
 
 - Reject all automatic chat-map capture in PvP, including ordinary Party-classified links and pending messages from a previous PvP state. Preserve existing entries and independent Party/CrossParty/Alliance preferences.
 - Share now restores the exact selected flag independently of Open Flag and submits the fixed Party command `/p <flag>` on an explicit click, without opening the map. Checks party membership, PvP, loading, chat readiness and flag readback. A shared cooldown and bounded local-echo suppression prevent accidental duplicate posts/queue entries. Manual-send preparation is available if the flag was restored but the native submission binding is unavailable.

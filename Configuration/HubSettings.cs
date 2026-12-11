@@ -10,6 +10,7 @@ public class HubSettings
     public SentinelHub.Collections.CollectionPreferences Minions { get; set; } = new();
     public int Version { get; set; } = 1;
     public int Theme { get; set; } = 1;
+    public float WindowOpacity { get; set; } = 1f;
     public HubPage Page { get; set; }
     public LatencyMode LatencyMode { get; set; } // Additive preference; new installs/upgrades stay Off.
     public bool AntiAfkEnabled { get; set; } // New installs and upgrades default OFF.

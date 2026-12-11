@@ -101,8 +101,8 @@ internal static class Program
                         settings.Page = HubPage.Dashboard;
                         for (var i = 0; i < 3; i++) Frame(w, new(width, 800), scale);
                         w.ToggleCollapse();
-                        for (var i = 0; i < 3; i++) Frame(w, new(width, 56), scale);
-                        Check(settings.Collapsed && Math.Abs(Find(MainWindow.WindowId).Size.Y - 56 * scale) < 1, "Minimize wrong height");
+                        for (var i = 0; i < 3; i++) Frame(w, new(width, SentinelModernAppLayoutOptions.Compact.HeaderHeight), scale);
+                        Check(settings.Collapsed && Math.Abs(Find(MainWindow.WindowId).Size.Y - SentinelModernAppLayoutOptions.Compact.HeaderHeight * scale) < 1, "Minimize wrong height");
                         w.OpenAndExpand();
                         for (var i = 0; i < 3; i++) Frame(w, new(width, settings.ExpandedHeight), scale);
                         Check(!settings.Collapsed && Find(MainWindow.WindowId).Size.Y >= 800 * scale - 1, "Restore lost expanded size");
@@ -243,41 +243,33 @@ internal static class Program
                     {
                         for(var i=0;i<12;i++)Frame(plugins,new(width,680),scale);
                         var root=Find(MainWindow.WindowId);
-                        var card=Find(MainWindow.WindowId,cardId);
+                        var content=theme==1 ? Find(MainWindow.WindowId, "##Modern2Page") : root;
+                        var card=FirstStatusCard(content.Pos, content.Size, loaded: true);
                         Check((root.Flags&ImGuiWindowFlags.NoResize)==0,"Hub cannot be resized");
-                        Check(card.ContentSize.X<=card.Size.X+1&&!card.ScrollbarX,"Plugin card overflows horizontally after resize");
-                        Check(card.ContentSize.Y+2*card.WindowPadding.Y<=card.Size.Y+1,$"Plugin actions are clipped after resize: theme={theme} scale={scale} width={width} content={card.ContentSize} padding={card.WindowPadding} size={card.Size} scroll={root.Scroll}");
-                        var unusedHeight=card.Size.Y-card.ContentSize.Y-2*card.WindowPadding.Y;
-                        // Fractional font scaling rounds each row separately; keep only a small rounding allowance.
-                        Check(unusedHeight<=6*scale+1,$"Excess plugin card bottom space: theme={theme} page={pluginPage} scale={scale} width={width} unused={unusedHeight}");
-                        if(width==480){if(narrowHeight>0)Check(Math.Abs(narrowHeight-card.Size.Y)<1,"Narrow fallback changed after resize");narrowHeight=card.Size.Y;}
-                        else
+                        Check(content.ContentSize.X<=content.Size.X+1&&!content.ScrollbarX,"Plugin page overflows horizontally after resize");
+                        Check(card.Height<=120*scale,"Compact plugin card is oversized");
+                        if(width==480)
                         {
-                            // Classic can already fit side actions at the minimum width.
-                            Check(card.Size.Y<=narrowHeight+1,"Wider plugin card increased its height");
-                            if(theme==1)Check(card.Size.Y<narrowHeight,"Wide Modern actions did not reduce card height");
+                            if(narrowHeight>0)Check(Math.Abs(narrowHeight-card.Height)<1,"Narrow fallback changed after resize");
+                            narrowHeight=card.Height;
                         }
+                        else Check(card.Height<=narrowHeight+1,"Wider plugin card increased its height");
                         Check(JsonSerializer.Serialize(settings)==saved,"Resizing changed saved feature settings");
                     }
-                    void ClickSettings()
+                    void ClickSettings(bool loaded)
                     {
                         for(var i=0;i<12;i++)Frame(plugins,new(860,680),scale);
-                        var card=Find(MainWindow.WindowId,cardId);
-                        if(pluginPage==HubPage.Profiles)
-                        {
-                            var status=Find(MainWindow.WindowId,"profiles-contract");
-                            var spare=status.Size.Y-status.ContentSize.Y-2*status.WindowPadding.Y;
-                            Check(spare>=-1&&spare<=6*scale+1,$"Profile status card clipping/excess bottom space: theme={theme} scale={scale} spare={spare}");
-                        }
-                        io.AddMousePosEvent(card.Pos.X+card.Size.X-card.WindowPadding.X-70*scale,
-                            card.Pos.Y+card.WindowPadding.Y+ImGui.GetStyle().CellPadding.Y+14*scale);
+                        var content=theme==1 ? Find(MainWindow.WindowId, "##Modern2Page") : Find(MainWindow.WindowId);
+                        var card=FirstStatusCard(content.Pos, content.Size, loaded);
+                        io.AddMousePosEvent(card.Right-40*scale,card.Top+11*scale);
+                        Frame(plugins,new(860,680),scale);
                         io.AddMouseButtonEvent(0,true);Frame(plugins,new(860,680),scale);
                         io.AddMouseButtonEvent(0,false);Frame(plugins,new(860,680),scale);
                         io.AddMousePosEvent(-100,-100);Frame(plugins,new(860,680),scale);
                     }
-                    ClickSettings();
+                    ClickSettings(true);
                     Check(opened.SequenceEqual(new[]{(cardId,false)}),"Right-side settings action did not open its owning plugin");
-                    pluginData=fixtures[0];ClickSettings();
+                    pluginData=fixtures[0];ClickSettings(false);
                     Check(opened.Count==1,"Unavailable right-side action was clickable");
                     Check(JsonSerializer.Serialize(settings)==saved,"Plugin action changed feature preferences");
                     pluginResizeCases++;
@@ -534,6 +526,35 @@ internal static class Program
         }
         throw new Exception("Window missing " + parent + "/" + child);
     }
+    private readonly record struct CardBounds(float Top, float Right, float Height);
+
+    private static unsafe CardBounds FirstStatusCard(Vector2 position, Vector2 size, bool loaded)
+    {
+        var tint = new Vector4(0.40f, 0.80f, 0.57f, 1f);
+        var background = loaded ? Vector4.Lerp(SentinelModernPalette.Surface, tint, 0.13f) : SentinelModernPalette.Surface;
+        var target = ImGui.ColorConvertFloat4ToU32(background);
+        var data = ImGui.GetDrawData();
+        for (var listIndex = 0; listIndex < data.CmdListsCount; listIndex++)
+        {
+            var vertices = new ImDrawListPtr(data.CmdLists[listIndex]).VtxBuffer;
+            var min = new Vector2(float.MaxValue);
+            var max = Vector2.Zero;
+            for (var i = 0; i < vertices.Size; i++)
+            {
+                var v = vertices[i];
+                if (v.Col == target && v.Pos.X >= position.X && v.Pos.Y >= position.Y
+                    && v.Pos.X <= position.X + size.X && v.Pos.Y <= position.Y + size.Y)
+                {
+                    min = Vector2.Min(min, v.Pos);
+                    max = Vector2.Max(max, v.Pos);
+                }
+                else if (max.X - min.X > 150f && max.Y - min.Y > 5f)
+                    return new(min.Y, max.X, max.Y - min.Y);
+            }
+        }
+        throw new Exception("Status card background was not rendered.");
+    }
+
     static void Frame(MainWindow w, Vector2 logicalSize, float scale)
     {
         ImGui.NewFrame();

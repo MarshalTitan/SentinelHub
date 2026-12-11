@@ -76,15 +76,9 @@ public sealed class FashionAccessoriesPanel
         ImGui.BeginDisabled(page>=pages-1);if(Button("Next accessories"))page++;ImGui.EndDisabled();
         if(rows.Length==0)ImGui.TextWrapped("No accessories match these filters.");
         foreach(var row in rows.Skip(page*20).Take(20)){
-            ImGui.PushID((int)row.Id);
-            if(ImGui.BeginTable("fashion-row",2,ImGuiTableFlags.SizingFixedFit|ImGuiTableFlags.NoSavedSettings)){
-                ImGui.TableSetupColumn("Icon",ImGuiTableColumnFlags.WidthFixed,36*ImGuiHelpers.GlobalScale);ImGui.TableSetupColumn("Accessory",ImGuiTableColumnFlags.WidthStretch);
-                ImGui.TableNextRow();ImGui.TableNextColumn();icon(row.Icon,new Vector2(32)*ImGuiHelpers.GlobalScale);ImGui.TableNextColumn();
-                ImGui.TextWrapped(row.Name);ImGui.TextWrapped(v.Character.Ownership(row.Id).ToString());
-                if(ImGui.SmallButton("View accessory"))selected=row.Id;
-                ImGui.EndTable();
-            }
-            ImGui.Separator();ImGui.PopID();
+            if (CollectionListRow.Draw("fashion-row", row.Id, row.Icon, row.Name,
+                    v.Character.Ownership(row.Id).ToString(), icon, buttonLabel: "View accessory"))
+                selected = row.Id;
         }
     }
     private void Details(FashionEntry e,FashionView v)
