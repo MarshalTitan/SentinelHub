@@ -14,7 +14,7 @@ public sealed class HealthPanel(Func<HealthView> view,Action refresh,Action publ
         ImGui.TextWrapped("Loaded, responding and ready are different observations. Optional dependencies apply only to their owning features.");
         if(ImGui.Button("Refresh health"))refresh();
         if(ImGui.Button("Fetch public catalog versions"))publicVersions();
-        ImGui.TextWrapped(v.CatalogStatus+(v.CatalogAt is {} at?" - "+at.ToLocalTime().ToString("g"):""));
+        ImGui.TextWrapped(v.CatalogStatus+(v.CatalogAt is {} at?" — "+at.ToLocalTime().ToString("g"):""));
         if(!v.Available)ImGui.TextWrapped("Current inventory unavailable. No cached state is presented as current.");
         foreach (var check in v.Checks)
         {
