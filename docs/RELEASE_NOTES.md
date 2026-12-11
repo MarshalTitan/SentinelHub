@@ -1,3 +1,13 @@
+# Sentinel Hub 0.10.0.0 - Readiness and Minions
+
+- Adds opt-in character readiness checks for repair, food, tank stance, materia extraction, inventory, armoury space and job stones.
+- Adds grouped notifications with duration, colour, opacity, scale, sound, preview, snooze, and duty/login suppression.
+- Adds the optional local Party Readiness window with food, time and stance indicators, duty and preparation triggers, and visibility controls.
+- Adds a Minions tab beside Mounts with native character ownership, favourites, filters, confirmed progress, native acquisition records and cached FFXIV Collect facts.
+- See [Readiness and Minions](READINESS_COLLECTIONS.md) for settings, coverage and supervised in-game checks.
+
+---
+
 # Sentinel Hub 0.9.0.10 - Cleaner floating map queue
 
 - Removes the floating window's outer border and reduces its Modern 2 header from 56 to 42 logical pixels. Minimize, close, dragging and saved geometry remain intact.

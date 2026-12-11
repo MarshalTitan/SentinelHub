@@ -2,6 +2,10 @@
 
 Optional ecosystem control center for MarshalTitan Sentinel plugins. Open with `/shub`; export sanitized diagnostics with `/shub export`.
 
+## Readiness and Minions
+
+Enable individual character reminders or the optional Party Readiness overlay under **Readiness**. Browse native minion ownership and acquisition details from **Mount Collection → Minions**. See [settings, data sources and in-game checks](docs/READINESS_COLLECTIONS.md).
+
 ## Treasure Maps - 0.9.0.10
 
 Adds an optional Treasure Maps page and independent floating queue: deciphered-map location detection, Party/CrossParty flags (Alliance opt-in, automatic capture blocked in PvP), exact saved map variants, Open/Next, explicit one-click Party flag sharing, Complete with brief Undo, Delete/reorder and character-scoped unfinished queues. Enable the module in Treasure Maps; upgrades leave it Off. Share restores the selected flag without opening the world map and submits `/p <flag>` through the native chat box; if submission binding is unavailable after flag restoration, Hub prepares the command for manual sending. No teleport/navigation, external service or additional plugin is needed. See [implementation, performance, API/license audit and live checks](docs/TREASURE_MAPS.md). Native detection and real chat/map behavior remain pending supervised validation; automated tests do not certify them.
