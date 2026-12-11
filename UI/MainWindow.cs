@@ -15,6 +15,8 @@ using SentinelHub.Identification;
 using SentinelHub.Profiles;
 using SentinelHub.TreasureMaps;
 using SentinelHub.DeathRecaps;
+using SentinelHub.Readiness;
+using SentinelHub.Collections;
 namespace SentinelHub.UI;
 public sealed class MainWindow : Window, IDisposable
 {
@@ -33,6 +35,8 @@ public sealed class MainWindow : Window, IDisposable
     private readonly Func<QuestConvenienceView> questView;
     private readonly Func<LatencyView> latencyView;
     private readonly MountCollectionPanel mounts;
+    private readonly CollectionBrowserPanel minions;
+    private readonly ReadinessPanel readiness;
     private readonly FashionAccessoriesPanel fashion;
     private readonly HealthPanel health;
     private readonly CompatibilityPanel compatibility;
@@ -51,7 +55,7 @@ public sealed class MainWindow : Window, IDisposable
     private readonly SentinelModernAppShellState shell = new();
     private readonly SentinelModernNavItem[] navigation;
     private static readonly HubPage[] PageOrder = [HubPage.Dashboard, HubPage.Plugins, HubPage.Profiles, HubPage.Dependencies,
-        HubPage.Utilities, HubPage.TreasureMaps, HubPage.DeathRecaps, HubPage.Mounts, HubPage.Fashion, HubPage.PlayerInspector, HubPage.RecentActivity, HubPage.Diagnostics, HubPage.Appearance, HubPage.About];
+        HubPage.Utilities, HubPage.TreasureMaps, HubPage.DeathRecaps, HubPage.Readiness, HubPage.Mounts, HubPage.Fashion, HubPage.PlayerInspector, HubPage.RecentActivity, HubPage.Diagnostics, HubPage.Appearance, HubPage.About];
     private static readonly string[] PageNames=PageOrder.Select(PageTitle).ToArray();
     private Vector2 frameSize;
     private Vector2? pendingSize;
@@ -67,7 +71,8 @@ public sealed class MainWindow : Window, IDisposable
         Func<SentinelHub.Activity.ActivityEntry[]>? activityEntries=null, Action? clearActivity=null,
         Func<ProfilesView>? profilesView=null,Action<string>? openProfile=null,Action? refreshProfiles=null,Func<string?>? profilesNotice=null,
         Action? dismissInspector=null, Func<TreasureView>? treasureView=null, Action<TreasureRequest>? treasureRequest=null, Action? treasureChanged=null,
-        Func<DeathView>? deathView=null, Action<string, Guid>? deathRequest=null, Action? deathChanged=null) : base(WindowId)
+        Func<DeathView>? deathView=null, Action<string, Guid>? deathRequest=null, Action? deathChanged=null,
+        ReadinessController? readinessController = null, Func<CollectionView>? minionView = null, Action? refreshMinions = null) : base(WindowId)
     {
         this.antiAfkView = antiAfkView ?? (() => AntiAfkView.Off);
         this.questView = questView ?? (() => QuestConvenienceView.Off);
@@ -82,6 +87,8 @@ public sealed class MainWindow : Window, IDisposable
         inspector=new(config,save,inspectorView??(()=>SentinelHub.Inspection.InspectorView.Empty),OpenMount,OpenFashion,mountIcon,dismissInspector);
         mounts = new(config, mountView ?? (() => MountCollectionView.Empty), save,
             refreshMounts ?? (() => {}), retryMounts ?? (() => {}), mountIcon);
+        minions = new(config.Minions, minionView ?? (() => CollectionView.Empty), refreshMinions ?? (() => {}), save, mountIcon);
+        readiness = new(config.Readiness, readinessController, save);
         fashion = new(config, fashionView ?? (() => FashionView.Empty), save, refreshFashion ?? (() => {}), retryFashion ?? (() => {}), mountIcon);
         this.config = config; this.snapshot = snapshot; this.faults = faults;
         this.save = save; this.refresh = refresh; this.open = open; this.export = export;
@@ -99,7 +106,8 @@ public sealed class MainWindow : Window, IDisposable
         HubPage.Dashboard => FontAwesomeIcon.Home, HubPage.Plugins => FontAwesomeIcon.Cubes,
         HubPage.Profiles => FontAwesomeIcon.Users, HubPage.Dependencies => FontAwesomeIcon.Link, HubPage.PlayerInspector=>FontAwesomeIcon.Search, HubPage.RecentActivity=>FontAwesomeIcon.Bell,
         HubPage.Utilities => FontAwesomeIcon.Tools, HubPage.TreasureMaps => FontAwesomeIcon.Map, HubPage.DeathRecaps => FontAwesomeIcon.Heartbeat, HubPage.Diagnostics => FontAwesomeIcon.Heartbeat,
-        HubPage.Appearance => FontAwesomeIcon.Palette, HubPage.Mounts => FontAwesomeIcon.Horse, HubPage.Fashion => FontAwesomeIcon.Umbrella, _ => FontAwesomeIcon.InfoCircle,
+        HubPage.Appearance => FontAwesomeIcon.Palette, HubPage.Mounts => FontAwesomeIcon.Horse, HubPage.Fashion => FontAwesomeIcon.Umbrella,
+        HubPage.Readiness => FontAwesomeIcon.Check, _ => FontAwesomeIcon.InfoCircle,
     };
     public static string PageTitle(HubPage p) => p == HubPage.DeathRecaps ? "Death Recaps" : p == HubPage.TreasureMaps ? "Treasure Maps" : p == HubPage.Mounts ? "Mount Collection" : p == HubPage.Fashion ? "Fashion Accessories" : p == HubPage.Dependencies ? "Health" : p==HubPage.PlayerInspector?"Player Inspector":p==HubPage.RecentActivity?"Recent Activity":p.ToString();
     public override void PreDraw()
@@ -124,10 +132,11 @@ public sealed class MainWindow : Window, IDisposable
         frameSize = ImGui.GetWindowSize();
         if (modern)
         {
-            SentinelModernAppShell.Draw(new("SentinelHub.Modern", "Sentinel Hub", config.Page.ToString())
+            SentinelModernAppShell.Draw(new("SentinelHub.Modern", "Sentinel Hub", NavigationPage.ToString())
             {
                 Scale = ImGuiHelpers.GlobalScale, DeltaTime = ImGui.GetIO().DeltaTime,
-                Layout = SentinelModernAppLayoutOptions.Default with { RailButtonSize = Math.Clamp((frameSize.Y / ImGuiHelpers.GlobalScale - 108) / PageOrder.Length - 8,22,42) },
+                Layout = SentinelModernAppLayoutOptions.Default with { RailButtonSize = Math.Clamp((frameSize.Y / ImGuiHelpers.GlobalScale - 108) / PageOrder.Length - 8,20,42) },
+                ContextLabel = PageTitle(config.Page),
                 ReducedMotion = config.ReducedMotion || systemReducedMotion(),
                 EnableWindowDragging = true,
                 RequestCollapse = ToggleCollapse, CollapseTooltip = config.Collapsed ? "Expand" : "Minimize", IsCollapsed = config.Collapsed,
@@ -139,11 +148,20 @@ public sealed class MainWindow : Window, IDisposable
         else
         {
             ImGui.SetNextItemWidth(-1);
-            var page = Array.IndexOf(PageOrder, config.Page);
+            var page = Array.IndexOf(PageOrder, NavigationPage);
             var names = PageNames;
             if (ImGui.Combo("##Page", ref page, names, names.Length)) { config.Page = PageOrder[page]; save(); }
             DrawPage();
         }
+    }
+    private HubPage NavigationPage => config.Page == HubPage.Minions ? HubPage.Mounts : config.Page;
+
+    private void CollectionTab(string label, HubPage target)
+    {
+        var selected = config.Page == target;
+        if (selected) ImGui.PushStyleColor(ImGuiCol.Button, ImGui.GetStyle().Colors[(int)ImGuiCol.ButtonActive]);
+        if (ImGui.SmallButton(label) && !selected) { config.Page = target; save(); }
+        if (selected) ImGui.PopStyleColor();
     }
     public void OpenMount(uint id)
     {
@@ -209,6 +227,13 @@ public sealed class MainWindow : Window, IDisposable
             ImGui.TextWrapped(PageTitle(config.Page));
             ImGui.Separator(); ImGui.Spacing();
         }
+        if (config.Page is HubPage.Mounts or HubPage.Minions)
+        {
+            CollectionTab("Mounts", HubPage.Mounts);
+            ImGui.SameLine();
+            CollectionTab("Minions", HubPage.Minions);
+            ImGui.Separator();
+        }
         if (config.Page is HubPage.Mounts or HubPage.Fashion) DrawIdentification();
         switch (config.Page)
         {
@@ -221,6 +246,8 @@ public sealed class MainWindow : Window, IDisposable
             case HubPage.Appearance: DrawAppearance(); break;
             case HubPage.About: DrawAbout(); break;
             case HubPage.Mounts: mounts.Draw(); break;
+            case HubPage.Minions: minions.Draw(); break;
+            case HubPage.Readiness: readiness.Draw(); break;
             case HubPage.Fashion: fashion.Draw(); break;
             case HubPage.PlayerInspector: inspector.Draw(); break;
             case HubPage.RecentActivity: activity.Draw(); break;

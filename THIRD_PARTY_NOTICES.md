@@ -1,5 +1,9 @@
 # Mount acquisition data acknowledgments
 
+## Minion acquisition data
+
+Sentinel Hub can fetch public, non-commercial minion acquisition facts from [FFXIV Collect](https://ffxivcollect.com/api/docs) by Sera Fae / Raelys (Matt Antonelli) and its community contributors, under the same API data reuse invitation referenced below. Hub requests the public catalogue without an account or character identifier. The reduced local cache includes minion identity, patch, market eligibility, acquisition facts and a release-evidence flag. Images, descriptions, raw ownership statistics and user profiles are excluded. Ownership and icons come from the local game client.
+
 ## Treasure Maps interoperability references
 
 Treasure Maps is independently implemented. Globetrotter, MapLinker, SimpleMapTracker and MapPartyAssist were inspected for behavior and interoperability only; none of their source, signatures, resources, databases or synchronization implementations are incorporated. Missing license files are not treated as permission. MapPartyAssist identifies MIT licensing, but no source is imported. Current public Dalamud/Lumina APIs and the current FFXIVClientStructs map-call-site definition were consulted as dependency/API documentation. Existing dependency license obligations remain applicable. Exact source revisions and boundaries are recorded in [TREASURE_MAPS.md](docs/TREASURE_MAPS.md).

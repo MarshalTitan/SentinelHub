@@ -20,6 +20,8 @@ using SentinelHub.Activity;
 using SentinelHub.Profiles;
 using SentinelHub.TreasureMaps;
 using SentinelHub.DeathRecaps;
+using SentinelHub.Readiness;
+using SentinelHub.Collections;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 namespace SentinelHub;
@@ -44,6 +46,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IGameInventory Inventory { get; private set; } = null!;
     [PluginService] internal static ISigScanner SigScanner { get; private set; } = null!;
     [PluginService] internal static IPartyList Party { get; private set; } = null!;
+    [PluginService] internal static IDutyState Duties { get; private set; } = null!;
     private readonly MountController mounts;
     private readonly PlayerIdentificationMenu identifyMenu;
     private readonly FashionController fashion;
@@ -67,6 +70,9 @@ public sealed class Plugin : IDalamudPlugin
     private readonly TreasureQueueWindow treasureWindow;
     private readonly DeathController deaths;
     private readonly DeathRecapWindow deathWindow;
+    private readonly ReadinessController readiness;
+    private readonly ReadinessWindow notificationWindow, partyReadinessWindow;
+    private readonly MinionController minions;
     private readonly FrameworkProfiler performance=new();
     private volatile bool sessionInvalidated;
     private bool wasExpanded;
@@ -90,6 +96,11 @@ public sealed class Plugin : IDalamudPlugin
             o=>compatibility.View.Effective(o),ReadInventory,AddonLifecycle,()=>compatibility.View);
         latency = new(Pi, Interop, Data, Client, Condition, Objects, settings, faults,()=>compatibility.View.Blocks(CompatibilityFeature.Latency),compatibility.LatencyReadiness);
         mounts = new(Data, Unlocks, Client, Player, Objects, Condition, faults);
+        minions = new(Data, Unlocks, Client, Player, Objects, Condition, settings.Minions, Pi.GetPluginConfigDirectory());
+        readiness = new(settings.Readiness, Client, Player, Condition, Objects, Party, Duties, Data, Unlocks, Inventory,
+            () => faults.Record(FaultCode.ReadinessUnavailable));
+        notificationWindow = new(settings, readiness, false, Save, DrawCollectionIcon);
+        partyReadinessWindow = new(settings, readiness, true, Save, DrawCollectionIcon);
         fashion = new(Data, Unlocks, Client, Player, Objects, Condition, faults);
         inspector=new(Objects,Player,Client,Framework,settings,()=>mounts.Ready&&fashion.Ready,
             new InspectionGameData(Data,Unlocks,()=>mounts.Ready&&fashion.Ready),()=>Targets.Target?.GameObjectId??0);
@@ -110,7 +121,8 @@ public sealed class Plugin : IDalamudPlugin
             activityEntries:()=>activity.Journal.Snapshot(DateTimeOffset.UtcNow),clearActivity:activity.Journal.Clear,
             profilesView:()=>profiles.View,openProfile:profiles.RequestOpen,refreshProfiles:profiles.Refresh,profilesNotice:()=>profiles.Notice,
             dismissInspector:inspector.Clear,treasureView:()=>treasures.View,treasureRequest:treasures.Request,treasureChanged:treasures.Configure,
-            deathView:()=>deaths.View,deathRequest:(action,id)=>deaths.Request(action,id),deathChanged:ConfigureDeaths);
+            deathView:()=>deaths.View,deathRequest:(action,id)=>deaths.Request(action,id),deathChanged:ConfigureDeaths,
+            readinessController: readiness, minionView: () => minions.View, refreshMinions: minions.Refresh);
         deathWindow=new(settings,()=>deaths.View,(action,id)=>deaths.Request(action,id),ConfigureDeaths,Save,
             ()=>{settings.Page=Configuration.HubPage.DeathRecaps;window.OpenAndExpand();Save();},()=>Pi.UiBuilder.ShouldUseReducedMotion,DrawCollectionIcon);
         deaths.Recorded+=deathWindow.Show;
@@ -119,6 +131,8 @@ public sealed class Plugin : IDalamudPlugin
         windows.AddWindow(window);
         windows.AddWindow(treasureWindow);
         windows.AddWindow(deathWindow);
+        windows.AddWindow(notificationWindow);
+        windows.AddWindow(partyReadinessWindow);
         Commands.AddHandler("/shub", new CommandInfo(OnCommand) { HelpMessage = "Open Sentinel Hub. /shub export saves a sanitized Sentinel diagnostics ZIP." });
         Pi.UiBuilder.Draw += Draw;
         Pi.UiBuilder.OpenConfigUi += Open;
@@ -139,12 +153,14 @@ public sealed class Plugin : IDalamudPlugin
         if(value&&(flag is Dalamud.Game.ClientState.Conditions.ConditionFlag.BetweenAreas or Dalamud.Game.ClientState.Conditions.ConditionFlag.BetweenAreas51))InvalidateSession();
     }
     private void ConfigureDeaths(){deaths.Configure();deathWindow.RefreshSettings();}
-    private void Draw(){performance.Context(window.IsOpen || treasureWindow.IsOpen || deathWindow.IsOpen);using var timing=performance.Measure(HubService.Draw);windows.Draw();}
+    private bool HasOpenWindow => window.IsOpen || treasureWindow.IsOpen || deathWindow.IsOpen
+        || notificationWindow.IsOpen || partyReadinessWindow.IsOpen;
+    private void Draw(){performance.Context(HasOpenWindow);using var timing=performance.Measure(HubService.Draw);windows.Draw();}
     private void Update(IFramework _)
     {
         if(disposed)return;
-        performance.Context(window.IsOpen || treasureWindow.IsOpen || deathWindow.IsOpen);using var updateTiming=performance.Measure(HubService.Update);
-        if(sessionInvalidated){sessionInvalidated=false;mounts.Invalidate();fashion.Invalidate();identifyMenu.Invalidate();inspector.Clear();quest.Invalidate();}
+        performance.Context(HasOpenWindow);using var updateTiming=performance.Measure(HubService.Update);
+        if(sessionInvalidated){sessionInvalidated=false;mounts.Invalidate();minions.Invalidate();fashion.Invalidate();identifyMenu.Invalidate();inspector.Clear();quest.Invalidate();}
         var expanded=window.IsOpen&&!settings.Collapsed;
         var forceHealth=healthRefreshRequested;healthRefreshRequested=false;
         var opened=expanded&&!wasExpanded;wasExpanded=expanded;
@@ -157,6 +173,7 @@ public sealed class Plugin : IDalamudPlugin
         using(performance.Measure(HubService.Latency))latency.Tick();
         if(healthChanged||compatibilityChanged)using(performance.Measure(HubService.Activity))activity.Observe(health.View,compatibility.View);
         using(performance.Measure(HubService.Mounts))mounts.Tick(expanded&&settings.Page==Configuration.HubPage.Mounts);
+        using(performance.Measure(HubService.Minions))minions.Tick(expanded&&settings.Page==Configuration.HubPage.Minions);
         using(performance.Measure(HubService.Fashion))fashion.Tick(expanded&&settings.Page==Configuration.HubPage.Fashion);
         using(performance.Measure(HubService.Menu))identifyMenu.Tick();
         // The menu may have opened/restored Hub during this tick; evaluate visibility after consuming it.
@@ -164,6 +181,7 @@ public sealed class Plugin : IDalamudPlugin
         using(performance.Measure(HubService.Profiles))profiles.Tick(expanded&&settings.Page==Configuration.HubPage.Profiles);
         using(performance.Measure(HubService.TreasureMaps))treasures.Tick();
         using(performance.Measure(HubService.DeathRecaps))deaths.Tick();
+        using(performance.Measure(HubService.Readiness))readiness.Tick();
         if(exportRequested){exportRequested=false;using(performance.Measure(HubService.Export))WriteExport();}
     }
     private void DrawCollectionIcon(uint id, Vector2 size)
@@ -223,6 +241,7 @@ public sealed class Plugin : IDalamudPlugin
         Condition.ConditionChange-=OnCondition;
         performance.Stop();profiles.Dispose();
         deaths.Recorded-=deathWindow.Show;deaths.Dispose();deathWindow.Dispose();
+        readiness.Dispose();notificationWindow.Dispose();partyReadinessWindow.Dispose();
         treasures.Dispose(); treasureWindow.Dispose();
         identifyMenu.Dispose();
         inspector.Clear();
@@ -233,6 +252,7 @@ public sealed class Plugin : IDalamudPlugin
         publicCatalog.Dispose();
         fashion.Dispose();
         mounts.Dispose();
+        minions.Dispose();
         Pi.UiBuilder.Draw -= Draw;
         Pi.UiBuilder.OpenConfigUi -= Open;
         Pi.UiBuilder.OpenMainUi -= Open;
