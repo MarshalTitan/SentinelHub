@@ -53,7 +53,7 @@ public sealed class MainWindow : Window, IDisposable
     private SentinelHub.Health.HealthView? presentationHealth;
     private readonly Func<SentinelHub.Health.HealthView> healthView;
     private readonly SentinelPluginCrest? crest;
-    private readonly SentinelPluginCrest? levesCrest;
+    private SentinelWindowOpacity.ForegroundScope classicOpacity;
     private SentinelWindowOpacity Opacity => new(config.WindowOpacity, value => config.WindowOpacity = value, save);
     private static float HeaderHeight => SentinelModernAppLayoutOptions.Compact.HeaderHeight;
     private PlayerIdentification? identification;
@@ -79,7 +79,7 @@ public sealed class MainWindow : Window, IDisposable
         Action? dismissInspector=null, Func<TreasureView>? treasureView=null, Action<TreasureRequest>? treasureRequest=null, Action? treasureChanged=null,
         Func<DeathView>? deathView=null, Action<string, Guid>? deathRequest=null, Action? deathChanged=null,
         ReadinessController? readinessController = null, Func<CollectionView>? minionView = null, Action? refreshMinions = null,
-        SentinelPluginCrest? crest = null, SentinelPluginCrest? levesCrest = null) : base(WindowId)
+        SentinelPluginCrest? crest = null) : base(WindowId)
     {
         this.antiAfkView = antiAfkView ?? (() => AntiAfkView.Off);
         this.questView = questView ?? (() => QuestConvenienceView.Off);
@@ -87,7 +87,6 @@ public sealed class MainWindow : Window, IDisposable
         this.profilesView=profilesView??(()=>ProfilesView.Unavailable);this.openProfile=openProfile??(_=>{});
         this.refreshProfiles=refreshProfiles??(()=>{});this.profilesNotice=profilesNotice??(()=>null);
         this.crest = crest;
-        this.levesCrest = levesCrest;
         this.healthView = healthView ?? (() => SentinelHub.Health.HealthView.Empty);
         health = new(this.healthView, refreshHealth ?? (() => {}), publicVersions ?? (() => {}));
         activity=new(activityEntries??(()=>[]),clearActivity??(()=>{}));
@@ -136,8 +135,13 @@ public sealed class MainWindow : Window, IDisposable
         if (modern) ImGui.SetNextWindowCollapsed(false, ImGuiCond.Always);
         if (pendingSize is { } next) { Size = next; SizeCondition = ImGuiCond.Always; pendingSize = null; }
         else SizeCondition = ImGuiCond.FirstUseEver;
+        classicOpacity = modern ? default : SentinelWindowOpacity.PushForeground(config.WindowOpacity);
     }
-    public override void PostDraw() => style.Pop();
+    public override void PostDraw()
+    {
+        classicOpacity.Dispose();
+        style.Pop();
+    }
     public override void Draw()
     {
         frameSize = ImGui.GetWindowSize();
@@ -345,24 +349,8 @@ public sealed class MainWindow : Window, IDisposable
             pluginPresentations[(plugin, detailed)] = presentation;
         }
 
-        var scale = ImGuiHelpers.GlobalScale;
-        var showCrest = plugin.Component.Id == "SentinelLeves" && levesCrest is not null;
-        var inset = 32f * scale;
-        if (showCrest)
-        {
-            var corner = ImGui.GetCursorScreenPos() + new Vector2(2f, 4f) * scale;
-            levesCrest!.Draw(new(ImGui.GetWindowDrawList(), corner, corner + new Vector2(27f * scale), scale), DrawDefaultCrest);
-            ImGui.Indent(inset);
-        }
-        try
-        {
-            SentinelStatusCard.Draw(plugin.Component.Id, plugin.Component.Name, presentation.Status, presentation.Tone,
-                scale, plugin.Component.Purpose, presentation.Details, presentation.Settings, presentation.Diagnostics);
-        }
-        finally
-        {
-            if (showCrest) ImGui.Unindent(inset);
-        }
+        SentinelStatusCard.Draw(plugin.Component.Id, plugin.Component.Name, presentation.Status, presentation.Tone,
+            ImGuiHelpers.GlobalScale, plugin.Component.Purpose, presentation.Details, presentation.Settings, presentation.Diagnostics);
     }
 
     private sealed record PluginPresentation(string Status, SentinelCardTone Tone, string[] Details,
@@ -586,7 +574,7 @@ public sealed class MainWindow : Window, IDisposable
         {
             var text = icon.ToIconString();
             var size = ImGui.CalcTextSize(text);
-            draw.AddText(min + (max - min - size) / 2, ImGui.ColorConvertFloat4ToU32(colour), text);
+            draw.AddText(min + (max - min - size) / 2, ImGui.GetColorU32(colour), text);
         }
         finally { ImGui.PopFont(); }
     }

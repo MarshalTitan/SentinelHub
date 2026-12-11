@@ -129,8 +129,8 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
             var draw = ImGui.GetWindowDrawList();
             var hovered = ImGui.IsWindowHovered() && ImGui.IsMouseHoveringRect(start, end);
             var fill = hovered ? TreasureQueuePalette.CardHover : TreasureQueuePalette.Card;
-            draw.AddRectFilled(start, end, ImGui.ColorConvertFloat4ToU32(fill with { W = fill.W * cardOpacity }), 7 * ImGuiHelpers.GlobalScale);
-            draw.AddRect(start, end, ImGui.ColorConvertFloat4ToU32(i == 0 ? TreasureQueuePalette.Accent with { W = .55f } : TreasureQueuePalette.Border), 7 * ImGuiHelpers.GlobalScale);
+            draw.AddRectFilled(start, end, ImGui.GetColorU32(fill with { W = fill.W * cardOpacity }), 7 * ImGuiHelpers.GlobalScale);
+            draw.AddRect(start, end, ImGui.GetColorU32(i == 0 ? TreasureQueuePalette.Accent with { W = .55f } : TreasureQueuePalette.Border), 7 * ImGuiHelpers.GlobalScale);
             var pad = 12 * ImGuiHelpers.GlobalScale;
             ImGui.SetCursorScreenPos(start + new Vector2(pad, pad));
             EntryLink(entry, i, v.Available, layout.LinkWidth, card.Owner, card.Location, layout.Metadata);
@@ -155,7 +155,7 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
             var pad = 12 * ImGuiHelpers.GlobalScale;
             const string empty = "No unfinished maps. Party flags appear here when capture is enabled.";
             var height = ImGui.CalcTextSize(empty, false, Math.Max(1, width - 2 * pad)).Y + 2 * pad;
-            ImGui.GetWindowDrawList().AddRectFilled(start, start + new Vector2(width, height), ImGui.ColorConvertFloat4ToU32(TreasureQueuePalette.Card with { W = cardOpacity }), 7 * ImGuiHelpers.GlobalScale);
+            ImGui.GetWindowDrawList().AddRectFilled(start, start + new Vector2(width, height), ImGui.GetColorU32(TreasureQueuePalette.Card with { W = cardOpacity }), 7 * ImGuiHelpers.GlobalScale);
             ImGui.SetCursorScreenPos(start + new Vector2(pad));
             ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + width - 2 * pad); ImGui.TextUnformatted(empty); ImGui.PopTextWrapPos();
             ImGui.SetCursorScreenPos(new(start.X, start.Y + height)); ImGui.Dummy(Vector2.Zero);
@@ -408,7 +408,7 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
         if (underline && ImGui.GetItemRectSize().Y <= ImGui.GetTextLineHeight() + 1)
         {
             var min = ImGui.GetItemRectMin(); var max = ImGui.GetItemRectMax();
-            ImGui.GetWindowDrawList().AddLine(new(min.X, max.Y - 1), new(max.X, max.Y - 1), ImGui.ColorConvertFloat4ToU32(colour));
+            ImGui.GetWindowDrawList().AddLine(new(min.X, max.Y - 1), new(max.X, max.Y - 1), ImGui.GetColorU32(colour));
         }
         ImGui.EndGroup();
     }
