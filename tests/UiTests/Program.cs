@@ -75,7 +75,7 @@ internal static class Program
                     io.FontGlobalScale = scale;
                     var settings = new HubSettings { Theme = theme };
                     using var w = new MainWindow(settings, () => data, new FaultJournal(), () => {}, () => {},
-                        (_, _) => true, () => {}, () => true, () => font);
+                        (_, _) => true, () => {}, () => true, () => font, levesCrest: new SentinelPluginCrest(null, string.Empty));
                     foreach (var page in Enum.GetValues<HubPage>())
                     {
                         settings.Page = page;

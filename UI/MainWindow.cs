@@ -53,6 +53,7 @@ public sealed class MainWindow : Window, IDisposable
     private SentinelHub.Health.HealthView? presentationHealth;
     private readonly Func<SentinelHub.Health.HealthView> healthView;
     private readonly SentinelPluginCrest? crest;
+    private readonly SentinelPluginCrest? levesCrest;
     private SentinelWindowOpacity Opacity => new(config.WindowOpacity, value => config.WindowOpacity = value, save);
     private static float HeaderHeight => SentinelModernAppLayoutOptions.Compact.HeaderHeight;
     private PlayerIdentification? identification;
@@ -78,7 +79,7 @@ public sealed class MainWindow : Window, IDisposable
         Action? dismissInspector=null, Func<TreasureView>? treasureView=null, Action<TreasureRequest>? treasureRequest=null, Action? treasureChanged=null,
         Func<DeathView>? deathView=null, Action<string, Guid>? deathRequest=null, Action? deathChanged=null,
         ReadinessController? readinessController = null, Func<CollectionView>? minionView = null, Action? refreshMinions = null,
-        SentinelPluginCrest? crest = null) : base(WindowId)
+        SentinelPluginCrest? crest = null, SentinelPluginCrest? levesCrest = null) : base(WindowId)
     {
         this.antiAfkView = antiAfkView ?? (() => AntiAfkView.Off);
         this.questView = questView ?? (() => QuestConvenienceView.Off);
@@ -86,6 +87,7 @@ public sealed class MainWindow : Window, IDisposable
         this.profilesView=profilesView??(()=>ProfilesView.Unavailable);this.openProfile=openProfile??(_=>{});
         this.refreshProfiles=refreshProfiles??(()=>{});this.profilesNotice=profilesNotice??(()=>null);
         this.crest = crest;
+        this.levesCrest = levesCrest;
         this.healthView = healthView ?? (() => SentinelHub.Health.HealthView.Empty);
         health = new(this.healthView, refreshHealth ?? (() => {}), publicVersions ?? (() => {}));
         activity=new(activityEntries??(()=>[]),clearActivity??(()=>{}));
@@ -343,8 +345,24 @@ public sealed class MainWindow : Window, IDisposable
             pluginPresentations[(plugin, detailed)] = presentation;
         }
 
-        SentinelStatusCard.Draw(plugin.Component.Id, plugin.Component.Name, presentation.Status, presentation.Tone,
-            ImGuiHelpers.GlobalScale, plugin.Component.Purpose, presentation.Details, presentation.Settings, presentation.Diagnostics);
+        var scale = ImGuiHelpers.GlobalScale;
+        var showCrest = plugin.Component.Id == "SentinelLeves" && levesCrest is not null;
+        var inset = 32f * scale;
+        if (showCrest)
+        {
+            var corner = ImGui.GetCursorScreenPos() + new Vector2(2f, 4f) * scale;
+            levesCrest!.Draw(new(ImGui.GetWindowDrawList(), corner, corner + new Vector2(27f * scale), scale), DrawDefaultCrest);
+            ImGui.Indent(inset);
+        }
+        try
+        {
+            SentinelStatusCard.Draw(plugin.Component.Id, plugin.Component.Name, presentation.Status, presentation.Tone,
+                scale, plugin.Component.Purpose, presentation.Details, presentation.Settings, presentation.Diagnostics);
+        }
+        finally
+        {
+            if (showCrest) ImGui.Unindent(inset);
+        }
     }
 
     private sealed record PluginPresentation(string Status, SentinelCardTone Tone, string[] Details,
