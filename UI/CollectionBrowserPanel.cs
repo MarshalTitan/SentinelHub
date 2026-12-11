@@ -117,23 +117,11 @@ internal sealed class CollectionBrowserPanel(CollectionPreferences settings, Fun
 
     private void Row(CollectionEntry entry, CollectionView current)
     {
-        ImGui.PushID((int)entry.Id);
-        if (ImGui.BeginTable("minion-row", 2, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.NoSavedSettings))
-        {
-            ImGui.TableSetupColumn("Icon", ImGuiTableColumnFlags.WidthFixed, 36 * ImGuiHelpers.GlobalScale);
-            ImGui.TableSetupColumn("Minion", ImGuiTableColumnFlags.WidthStretch);
-            ImGui.TableNextRow();
-            ImGui.TableNextColumn();
-            DrawIcon(entry.Icon, 32);
-            ImGui.TableNextColumn();
-            ImGui.TextWrapped(entry.Name);
-            Ownership(entry, current);
-            ImGui.TextWrapped(entry.Sources.FirstOrDefault()?.Category ?? "Source unavailable");
-            if (ImGui.SmallButton("View details")) selected = entry.Id;
-            ImGui.EndTable();
-        }
-        ImGui.Separator();
-        ImGui.PopID();
+        var ownership = OwnershipLabel(entry, current);
+        var category = entry.Sources.FirstOrDefault()?.Category ?? "Source unavailable";
+        if (CollectionListRow.Draw("minion-row", entry.Id, entry.Icon, entry.Name,
+            $"{ownership} · {category}", icon, OwnershipColor(ownership)))
+            selected = entry.Id;
     }
 
     private void Details(CollectionEntry entry, CollectionView current)
@@ -168,12 +156,18 @@ internal sealed class CollectionBrowserPanel(CollectionPreferences settings, Fun
 
     private static void Ownership(CollectionEntry entry, CollectionView current)
     {
-        var label = current.Owned is null ? "Ownership unavailable" : current.Owned.Contains(entry.Id) ? "Owned"
-            : entry.ReleaseConfirmed ? "Missing" : "Release unconfirmed";
-        ImGui.PushStyleColor(ImGuiCol.Text, label == "Owned" ? SentinelModernPalette.Teal : SentinelModernPalette.Muted);
+        var label = OwnershipLabel(entry, current);
+        ImGui.PushStyleColor(ImGuiCol.Text, OwnershipColor(label));
         ImGui.TextWrapped(label);
         ImGui.PopStyleColor();
     }
+
+    private static string OwnershipLabel(CollectionEntry entry, CollectionView current) =>
+        current.Owned is null ? "Ownership unavailable" : current.Owned.Contains(entry.Id) ? "Owned"
+            : entry.ReleaseConfirmed ? "Missing" : "Release unconfirmed";
+
+    private static Vector4 OwnershipColor(string label) =>
+        label == "Owned" ? SentinelModernPalette.Teal : SentinelModernPalette.Muted;
 
     private void DrawIcon(uint id, float pixels)
     {
