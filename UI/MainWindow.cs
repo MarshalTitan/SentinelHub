@@ -435,14 +435,27 @@ public sealed class MainWindow : Window, IDisposable
     {
         var view = questView();
         ImGui.TextWrapped("Quest Convenience");
-        ImGui.TextWrapped("Default Off. Hub can advance ordinary dialogue, skip cutscenes and select quest rewards. Your dialogue choices remain manual.");
         var enabled = config.QuestConvenienceEnabled;
         if (QuestToggle("quest-enable", "Enable Quest Convenience", ref enabled)) { config.QuestConvenienceEnabled = enabled; save(); }
         ImGui.TextWrapped(view.Description);
+        ImGui.TextUnformatted("Dialogue");
         var dialogue = config.QuestDialogue;
         if (QuestToggle("quest-dialogue", "Skip ordinary dialogue", ref dialogue)) { config.QuestDialogue = dialogue; save(); }
+        ImGui.TextWrapped(view.Dialogue);
+        ImGui.Spacing();
+
+        ImGui.TextUnformatted("Standard Cutscene Skipping");
         var cutscenes = config.QuestCutscenes;
-        if (QuestToggle("quest-cutscenes", "Skip cutscenes", ref cutscenes)) { config.QuestCutscenes = cutscenes; save(); }
+        if (QuestToggle("quest-cutscenes", "Request supported cutscene skips", ref cutscenes)) { config.QuestCutscenes = cutscenes; save(); }
+        var autoConfirm = config.QuestAutoConfirmCutscenes;
+        ImGui.BeginDisabled(!cutscenes);
+        if (QuestToggle("quest-confirm-cutscenes", "Automatically confirm skip dialogs", ref autoConfirm))
+        { config.QuestAutoConfirmCutscenes = autoConfirm; save(); }
+        ImGui.EndDisabled();
+        ImGui.TextWrapped(view.Cutscene);
+        ImGui.TextWrapped("Forced MSQ Roulette cutscenes are outside standard skipping. See Compatibility for conflicts.");
+        ImGui.Spacing();
+
         ImGui.TextWrapped("Reward selection");
         var reward = (int)config.QuestRewardMode;
         ImGui.SetNextItemWidth(-1);
@@ -450,10 +463,7 @@ public sealed class MainWindow : Window, IDisposable
             new[] { "Manual", "First reward", "Current job (otherwise first)", "Allagan piece (otherwise first)" }, 4))
         { config.QuestRewardMode = (QuestRewardSelectionMode)reward; save(); }
         ImGui.TextWrapped("Automatic reward modes select a choose-one reward and press Complete when ready. Guaranteed rewards are left unchanged.");
-        ImGui.TextWrapped("Turning Quest Convenience off stops its dialogue, cutscene and reward actions.");
-        ImGui.TextWrapped("Dialogue: " + view.Dialogue);
-        ImGui.TextWrapped("Cutscenes: " + view.Cutscene);
-        ImGui.TextWrapped("Rewards: " + view.Reward);
+        ImGui.TextWrapped(view.Reward);
     }
     private bool QuestToggle(string id, string label, ref bool value) => modern
         ? SentinelModernSwitch.Draw(id, label, ref value, shell.Motion, ImGuiHelpers.GlobalScale)

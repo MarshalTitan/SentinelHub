@@ -270,6 +270,25 @@ Test("Quest cutscene prompt identity, cancellation and deadline preserve the sub
  state=CutsceneSkipConfirmationState.Begin(0,5000);Check(CutsceneSkipConfirmationPolicy.Evaluate(ref state,5000,true,true)==CutsceneSkipConfirmationDecision.TimedOut);
  state=default;Check(CutsceneSkipConfirmationPolicy.Evaluate(ref state,100,true,true)==CutsceneSkipConfirmationDecision.Wait);
 });
+Test("Standard cutscene manual confirmation never adopts an existing game prompt", () => {
+ var manual=CutsceneSkipConfirmationState.Begin(0,5000,autoConfirm:false);
+ Check(!manual.Pending);
+ Check(CutsceneSkipConfirmationPolicy.Evaluate(ref manual,1,true,true)==CutsceneSkipConfirmationDecision.Wait);
+ var pending=CutsceneSkipConfirmationState.Begin(0,5000);
+ Check(CutsceneSkipConfirmationPolicy.Evaluate(ref pending,1,true,true,autoConfirm:false)==CutsceneSkipConfirmationDecision.LeaveToPlayer);
+ Check(!pending.Pending);
+ Check(CutsceneSkipConfirmationPolicy.Evaluate(ref pending,2,true,true)==CutsceneSkipConfirmationDecision.Wait);
+});
+Test("Standard cutscene confirmation setting survives reload and keeps legacy HUD preferences intact", () => {
+ var legacy=JsonSerializer.Deserialize<HubSettings>("""{"QuestConvenienceEnabled":true,"QuestCutscenes":true}""")!;
+ Check(legacy.QuestAutoConfirmCutscenes && legacy.QuestCutscenes);
+ legacy.QuestAutoConfirmCutscenes=false;
+ var reloaded=JsonSerializer.Deserialize<HubSettings>(JsonSerializer.Serialize(legacy))!;
+ Check(!reloaded.QuestAutoConfirmCutscenes && reloaded.QuestCutscenes && reloaded.QuestConvenienceEnabled);
+ var packed=SentinelHUD.Core.QuestConvenienceHandoff.Encode(true,true,3);
+ reloaded.ImportQuestPreferences(packed);
+ Check(!reloaded.QuestAutoConfirmCutscenes && QuestPreferenceCodec.Encode(reloaded.QuestOptions())==packed);
+});
 Test("Quest reward policy preserves manual, job specificity, vendor quantity and first fallback", () => {
  var list=new[]{
   new QuestRewardCandidate(0,1,1,"FIRST",false,0,1,false,1),

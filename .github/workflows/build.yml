@@ -48,6 +48,9 @@ jobs:
         run: dotnet restore SentinelHub.csproj --locked-mode
       - name: Policy tests
         run: dotnet run --project tests/SentinelHub.Tests.csproj -c Release
+      - name: Check Quest Convenience for outbound networking
+        shell: pwsh
+        run: ./.github/scripts/Test-QuestPrivacy.ps1
       - name: Build plugin
         run: dotnet build SentinelHub.csproj -c Release --no-restore
       - name: Render native UI regression tests

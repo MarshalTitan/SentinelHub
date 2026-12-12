@@ -18,6 +18,7 @@ public class HubSettings
     public bool QuestConvenienceEnabled { get; set; }
     public bool QuestDialogue { get; set; }
     public bool QuestCutscenes { get; set; }
+    public bool QuestAutoConfirmCutscenes { get; set; } = true;
     public QuestRewardSelectionMode QuestRewardMode { get; set; }
     public bool QuestPreferenceImported { get; set; }
     public QuestConvenienceOptions QuestOptions() => new() { SkipDialogue = QuestDialogue, SkipCutscenes = QuestCutscenes, QuestRewardSelection = QuestRewardMode };

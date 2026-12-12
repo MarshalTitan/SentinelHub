@@ -40,7 +40,8 @@ public sealed class QuestConvenienceController : IDisposable
         this.effectiveVersion=effectiveVersion;
         monitor=new(gui,condition,lifecycle);
         engine = new(gui, condition, objects, data, new DiagnosticBuffer(64));
-        session = new(options => engine.Update(options, true, client.TerritoryType), engine.Dispose);
+        session = new(options => engine.Update(options, true, client.TerritoryType, settings.QuestAutoConfirmCutscenes),
+            engine.Dispose);
         requested = pi.GetIpcProvider<bool>("SentinelHub.Quest.Enabled");
         requested.RegisterFunc(() => !disposed && settings.QuestConvenienceEnabled);
     }

@@ -2,7 +2,7 @@ using SentinelHub.Utilities.Quest;
 namespace SentinelHub.Compatibility;
 public enum OverlapKind { Information, Possible, Definite }
 public enum CompatibilityFeature { Latency, Dialogue, Cutscene, Rewards, AntiAfk }
-public enum OverlapProvider { NoClippy, XivAlexander, TextAdvance, YesAlready, SimpleTweaks, PandorasBox, DailyRoutines }
+public enum OverlapProvider { NoClippy, XivAlexander, TextAdvance, YesAlready, SimpleTweaks, PandorasBox, DailyRoutines, Skippy }
 public sealed record Overlap(OverlapProvider Provider,CompatibilityFeature Feature,OverlapKind Kind,bool SuspendHub,string Explanation);
 public sealed record CompatibilityView(Overlap[] Findings)
 {

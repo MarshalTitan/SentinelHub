@@ -1,0 +1,111 @@
+diff --git a/Utilities/Quest/CutsceneSkipConfirmationPolicy.cs b/Utilities/Quest/CutsceneSkipConfirmationPolicy.cs
+index 16a4198..dbbc6e0 100644
+--- a/Utilities/Quest/CutsceneSkipConfirmationPolicy.cs
++++ b/Utilities/Quest/CutsceneSkipConfirmationPolicy.cs
+@@ -7,4 +7,5 @@ public enum CutsceneSkipConfirmationDecision
+     Dismissed,
+     TimedOut,
++    LeaveToPlayer,
+ }
+ 
+@@ -51,6 +52,9 @@ public readonly record struct CutsceneSkipConfirmationState(
+     long DeadlineTick)
+ {
+-    public static CutsceneSkipConfirmationState Begin(long now, long timeoutMilliseconds)
++    public static CutsceneSkipConfirmationState Begin(long now, long timeoutMilliseconds, bool autoConfirm = true)
+     {
++        if (!autoConfirm)
++            return default;
++
+         if (timeoutMilliseconds <= 0)
+             throw new ArgumentOutOfRangeException(nameof(timeoutMilliseconds));
+@@ -66,9 +70,16 @@ public static class CutsceneSkipConfirmationPolicy
+         long now,
+         bool promptVisible,
+-        bool confirmationAvailable)
++        bool confirmationAvailable,
++        bool autoConfirm = true)
+     {
+         if (!state.Pending)
+             return CutsceneSkipConfirmationDecision.Wait;
+ 
++        if (!autoConfirm)
++        {
++            state = default;
++            return CutsceneSkipConfirmationDecision.LeaveToPlayer;
++        }
++
+         if (now >= state.DeadlineTick)
+             return CutsceneSkipConfirmationDecision.TimedOut;
+diff --git a/Utilities/Quest/QuestConvenienceService.cs b/Utilities/Quest/QuestConvenienceService.cs
+index 89105b4..a220f2c 100644
+--- a/Utilities/Quest/QuestConvenienceService.cs
++++ b/Utilities/Quest/QuestConvenienceService.cs
+@@ -92,5 +92,5 @@ public sealed unsafe class QuestConvenienceService : IDisposable
+     public string LastSelectionReason { get; private set; } = "None";
+ 
+-    public void Update(QuestConvenienceOptions configuration, bool isLoggedIn, uint territoryId)
++    public void Update(QuestConvenienceOptions configuration, bool isLoggedIn, uint territoryId, bool autoConfirm = true)
+     {
+         ArgumentNullException.ThrowIfNull(configuration);
+@@ -103,5 +103,5 @@ public sealed unsafe class QuestConvenienceService : IDisposable
+         lastTerritoryId = territoryId;
+         UpdateDialogue(configuration.SkipDialogue, isLoggedIn, now);
+-        UpdateCutscene(configuration.SkipCutscenes, isLoggedIn, now);
++        UpdateCutscene(configuration.SkipCutscenes, autoConfirm, isLoggedIn, now);
+         UpdateRewards(configuration.QuestRewardSelection, isLoggedIn, now);
+     }
+@@ -156,5 +156,5 @@ public sealed unsafe class QuestConvenienceService : IDisposable
+     }
+ 
+-    private void UpdateCutscene(bool enabled, bool isLoggedIn, long now)
++    private void UpdateCutscene(bool enabled, bool autoConfirm, bool isLoggedIn, long now)
+     {
+         if (!enabled)
+@@ -206,7 +206,11 @@ public sealed unsafe class QuestConvenienceService : IDisposable
+ 
+             var decision = CutsceneSkipConfirmationPolicy.Evaluate(
+-                ref cutsceneConfirmation, now, promptVisible, confirmationAvailable);
++                ref cutsceneConfirmation, now, promptVisible, confirmationAvailable, autoConfirm);
+             switch (decision)
+             {
++                case CutsceneSkipConfirmationDecision.LeaveToPlayer:
++                    LeaveCutscenePromptToPlayer();
++                    return;
++
+                 case CutsceneSkipConfirmationDecision.Confirm:
+                     if (now < nextCutsceneConfirmationTick)
+@@ -309,12 +313,17 @@ public sealed unsafe class QuestConvenienceService : IDisposable
+         {
+             cutsceneConfirmation = CutsceneSkipConfirmationState.Begin(
+-                now, CutsceneConfirmationTimeoutMilliseconds);
++                now, CutsceneConfirmationTimeoutMilliseconds, autoConfirm);
+             nextCutsceneConfirmationTick = 0;
+             CutsceneDetectedAddon = agent->SkipDialogAddonId == 0
+                 ? "Pending game-provided cutscene addon"
+                 : $"AgentCutscene skip addon #{agent->SkipDialogAddonId}";
+-            CutsceneState = "Skip requested; waiting for the dedicated confirmation addon";
+-            CutsceneLastResult = "Skip requested";
+-            diagnostics.Information("Quest convenience requested FFXIV's normal cutscene skip dialog; awaiting contextual confirmation.");
++            if (cutsceneConfirmation.Pending)
++            {
++                CutsceneState = "Skip requested; waiting for the dedicated confirmation addon";
++                CutsceneLastResult = "Skip requested";
++                diagnostics.Information("Quest convenience requested FFXIV's normal cutscene skip dialog; awaiting contextual confirmation.");
++            }
++            else
++                LeaveCutscenePromptToPlayer();
+         }
+         else
+@@ -324,4 +333,11 @@ public sealed unsafe class QuestConvenienceService : IDisposable
+     }
+ 
++    private void LeaveCutscenePromptToPlayer()
++    {
++        cutsceneAttemptFinished = true;
++        CutsceneState = "Use the game dialog to confirm or cancel";
++        CutsceneLastResult = "Skip dialog left for manual confirmation";
++    }
++
+     private bool TryResolveCutsceneSkipPrompt(
+         AgentCutscene* agent,

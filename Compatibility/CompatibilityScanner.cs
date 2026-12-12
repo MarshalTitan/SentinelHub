@@ -56,6 +56,9 @@ public sealed class CompatibilityScanner
             }
             if(nativeFinding is not null)findings.Add(latencyEnabled?nativeFinding:nativeFinding with{Explanation="Cached native conflict observation; latency is Off. A fresh check is required before activation."});
             if(Loaded("TextAdvance"))findings.AddRange(CompatibilityPolicy.TextAdvance(true,Read("TextAdvance.IsEnabled"),Read("TextAdvance.IsPaused"),Read("TextAdvance.GetEnableTalkSkip"),Either("TextAdvance.GetEnableCutsceneEsc","TextAdvance.GetEnableCutsceneSkipConfirm"),Read("TextAdvance.GetEnableRewardPick")));
+            if (Loaded("Skippy"))
+                findings.Add(new(OverlapProvider.Skippy, CompatibilityFeature.Cutscene, OverlapKind.Possible, true,
+                    "Skippy is loaded. Hub pauses its cutscene actions to avoid overlapping skip handling."));
             if(Loaded("YesAlready"))findings.Add(new(OverlapProvider.YesAlready,CompatibilityFeature.Dialogue,Read("YesAlready.IsPluginEnabled")==false?OverlapKind.Information:OverlapKind.Possible,false,"YesAlready's individual features are not reliably mapped. Review overlapping options; Hub does not modify YesAlready."));
             foreach(var (id,provider) in Multipurpose)
                 if(Loaded(id))findings.Add(new(provider,CompatibilityFeature.AntiAfk,OverlapKind.Information,false,"Loaded multipurpose plugin; active modules are not exposed by a reviewed contract. Installation alone does not establish a conflict."));
