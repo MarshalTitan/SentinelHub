@@ -5,8 +5,10 @@ $baseline = '758068f68a76d72660fb6e2740f22d592130fdd7'
 $acceptedFiles = @('QuestConvenienceService','CutsceneSkipConfirmationPolicy','QuestRewardSelectionPolicy')
 $expectedRoot = Join-Path $env:RUNNER_TEMP "hub-quest-baseline-$([Guid]::NewGuid().ToString('N'))"
 $expectedQuest = Join-Path $expectedRoot 'Utilities/Quest'
-$reviewedPatch = (Resolve-Path '.github/fixtures/quest-manual-confirmation.patch').Path
+$patchSource = (Get-Content '.github/fixtures/quest-manual-confirmation.patch' -Raw).Replace("`r`n","`n")
+$reviewedPatch = Join-Path $expectedRoot 'quest-manual-confirmation.patch'
 New-Item -ItemType Directory -Path $expectedQuest -Force | Out-Null
+[IO.File]::WriteAllText($reviewedPatch, $patchSource)
 foreach ($name in $acceptedFiles) {
  $sourcePath = if ($name -eq 'QuestConvenienceService') { 'src/SentinelHUD/Services' } else { 'src/SentinelHUD.Core' }
  $target = Join-Path $expectedQuest "$name.cs"
