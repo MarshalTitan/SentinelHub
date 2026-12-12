@@ -102,6 +102,22 @@ internal static class ServiceSchedulingTests
         scanner.Tick(force:true);Check(scans==1&&scanner.View.Blocks(CompatibilityFeature.Latency),"Off discarded cached protection or scanned modules.");
         all=[new("NoClippy",true,"1.0.0.0")];scanner.Tick();
         Check(scanner.View.Findings.Any(f=>f.Provider==OverlapProvider.NoClippy&&f.SuspendHub),"Plugin notification missed NoClippy.");
+        var questOptions = new QuestConvenienceOptions
+        {
+            SkipDialogue = true,
+            SkipCutscenes = true,
+            QuestRewardSelection = QuestRewardSelectionMode.AllaganPiece,
+        };
+        all = [new("skippy", true, "2.3.0.0")];
+        scanner.Tick(questEnabled: true);
+        var effective = scanner.View.Effective(questOptions);
+        Check(questOptions.SkipCutscenes && !effective.SkipCutscenes && effective.SkipDialogue
+            && effective.QuestRewardSelection == QuestRewardSelectionMode.AllaganPiece
+            && scanner.View.Findings.Any(f => f.Provider == OverlapProvider.Skippy && f.SuspendHub),
+            "A loaded Skippy did not pause only the overlapping cutscene action.");
+        all = [new("Skippy", false, "2.3.0.0")];
+        scanner.Tick(questEnabled: true);
+        Check(scanner.View.Effective(questOptions).SkipCutscenes, "An unloaded Skippy still blocked cutscenes.");
         available=false;scanner.Tick();Check(scanner.View.Blocks(CompatibilityFeature.Latency)&&scanner.View.Blocks(CompatibilityFeature.Dialogue),"Unavailable inventory failed open.");
         all=[];available=true;
         var actual=new CompatibilityScanner(pi,()=>all,()=>available);

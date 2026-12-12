@@ -1,3 +1,11 @@
+# Sentinel Hub 0.10.0.5 - Standard cutscene controls
+
+- Separates requesting a supported cutscene skip from automatically confirming it. Existing installations retain their confirmation behaviour until the setting is changed.
+- Organizes Dialogue, Standard Cutscene Skipping, and quest reward settings. Hub pauses its cutscene actions while Skippy is loaded, with the reason shown in Compatibility.
+- Keeps Quest Convenience local. Forced MSQ Roulette skipping and premade activation require further client validation. See the [Skippy source audit](SKIPPY_AUDIT.md).
+
+---
+
 # Sentinel Hub 0.10.0.3 - Sentinel Leves crest
 
 - Shows the same bundled Leves quest crest on its Dashboard and Plugins cards as the Dalamud installer and Leves header.

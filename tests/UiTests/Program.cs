@@ -293,15 +293,19 @@ internal static class Program
                 foreach(var state in Enum.GetValues<QuestConvenienceState>())
                 foreach(var preference in new int?[]{null,15})
                 foreach(var mode in Enum.GetValues<SentinelHub.Utilities.Quest.QuestRewardSelectionMode>())
+                foreach (var (cutscenes, autoConfirm) in new[] { (false, true), (true, false), (true, true) })
                 {
                     io.FontGlobalScale=scale;
-                    var config=new HubSettings { Theme=theme,Page=HubPage.Utilities,QuestConvenienceEnabled=true,QuestRewardMode=mode };
+                    var config=new HubSettings { Theme=theme,Page=HubPage.Utilities,QuestConvenienceEnabled=true,QuestRewardMode=mode,
+                        QuestCutscenes=cutscenes, QuestAutoConfirmCutscenes=autoConfirm };
                     using var utility=new MainWindow(config,()=>HubSnapshot.Unknown,new FaultJournal(),()=>{},()=>{},(_,_)=>false,()=>{},()=>true,
                         ()=>font,questView:()=>new(state,preference,"Paused for a player choice","Skip requested; waiting for the dedicated confirmation addon","Selected reward; waiting for Complete"));
                     for(var i=0;i<12;i++)Frame(utility,new(480,500),scale);
                     var content=theme==1?Find(MainWindow.WindowId,"##Modern2Page"):Find(MainWindow.WindowId);
                     Check(content.ContentSize.X<=content.Size.X+1&&!content.ScrollbarX,"Quest state overflow");
                     Check(content.ScrollMax.Y>0,"Quest page cannot scroll to all controls");
+                    Check(config.QuestCutscenes==cutscenes && config.QuestAutoConfirmCutscenes==autoConfirm,
+                        "Drawing the Quest controls changed cutscene preferences.");
                 }
                 foreach(var theme in new[]{0,1})
                 foreach(var scale in new[]{1f,1.5f,2f})
@@ -492,7 +496,7 @@ internal static class Program
                 Console.WriteLine($"PASS {identifyCases} shared mount/fashion identification result cases.");
 
                 Console.WriteLine("PASS 198 native Latency mode/state/theme/scale cases.");
-                Console.WriteLine("PASS "+(Enum.GetValues<QuestConvenienceState>().Length*48)+" native Quest state/import/mode/theme/scale cases.");
+                Console.WriteLine("PASS "+(Enum.GetValues<QuestConvenienceState>().Length*144)+" native Quest state/import/mode/cutscene setting/theme/scale cases.");
                 Console.WriteLine("PASS "+(Enum.GetValues<AntiAfkState>().Length*6)+" native Anti-AFK state/theme/scale cases.");
                 Console.WriteLine($"PASS {pages} native rendered page/state/width/theme/scale cases; collapse/restore and balanced stacks.");
                 // Exercise actual Hub appearance switch via native keyboard/gamepad activation.

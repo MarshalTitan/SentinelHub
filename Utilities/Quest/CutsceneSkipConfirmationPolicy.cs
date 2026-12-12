@@ -6,6 +6,7 @@ public enum CutsceneSkipConfirmationDecision
     Confirm,
     Dismissed,
     TimedOut,
+    LeaveToPlayer,
 }
 
 public enum CutsceneSkipPromptKind
@@ -50,8 +51,11 @@ public readonly record struct CutsceneSkipConfirmationState(
     bool PromptObserved,
     long DeadlineTick)
 {
-    public static CutsceneSkipConfirmationState Begin(long now, long timeoutMilliseconds)
+    public static CutsceneSkipConfirmationState Begin(long now, long timeoutMilliseconds, bool autoConfirm = true)
     {
+        if (!autoConfirm)
+            return default;
+
         if (timeoutMilliseconds <= 0)
             throw new ArgumentOutOfRangeException(nameof(timeoutMilliseconds));
 
@@ -65,10 +69,17 @@ public static class CutsceneSkipConfirmationPolicy
         ref CutsceneSkipConfirmationState state,
         long now,
         bool promptVisible,
-        bool confirmationAvailable)
+        bool confirmationAvailable,
+        bool autoConfirm = true)
     {
         if (!state.Pending)
             return CutsceneSkipConfirmationDecision.Wait;
+
+        if (!autoConfirm)
+        {
+            state = default;
+            return CutsceneSkipConfirmationDecision.LeaveToPlayer;
+        }
 
         if (now >= state.DeadlineTick)
             return CutsceneSkipConfirmationDecision.TimedOut;
