@@ -1,3 +1,13 @@
+# Sentinel Hub 0.11.0.0 - Optional Readiness actions
+
+- Adds automatic equipped Repair All at the warning or critical threshold with Grade 8 Dark Matter and crafting-level checks.
+- Adds extraction for fully spiritbonded gear in equipment, inventory and the armoury. Optional saddlebag checks open storage once after login or enabling the setting. Transfers need two free inventory slots.
+- Adds an inventory meal picker with quality selection. Auto Food waits until out of combat and Well Fed is missing or below two minutes.
+- Restores tank stance when Auto Tank Stance and Main Tank are both selected, including after eligible level syncs.
+- All actions start disabled. See [Readiness settings and in-game checks](READINESS_COLLECTIONS.md) for operating limits.
+
+---
+
 # Sentinel Hub 0.10.0.5 - Standard cutscene controls
 
 - Separates requesting a supported cutscene skip from automatically confirming it. Existing installations retain their confirmation behaviour until the setting is changed.

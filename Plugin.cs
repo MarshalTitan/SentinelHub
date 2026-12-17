@@ -98,7 +98,7 @@ public sealed class Plugin : IDalamudPlugin
         mounts = new(Data, Unlocks, Client, Player, Objects, Condition, faults);
         minions = new(Data, Unlocks, Client, Player, Objects, Condition, settings.Minions, Pi.GetPluginConfigDirectory());
         readiness = new(settings.Readiness, Client, Player, Condition, Objects, Party, Duties, Data, Unlocks, Inventory,
-            () => faults.Record(FaultCode.ReadinessUnavailable));
+            () => faults.Record(FaultCode.ReadinessUnavailable), GameGui);
         notificationWindow = new(settings, readiness, false, Save, DrawCollectionIcon);
         partyReadinessWindow = new(settings, readiness, true, Save, DrawCollectionIcon);
         fashion = new(Data, Unlocks, Client, Player, Objects, Condition, faults);

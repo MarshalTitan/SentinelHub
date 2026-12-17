@@ -1,6 +1,8 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Plugin.Services;
+using FFXIVClientStructs.FFXIV.Client.Game;
+using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using SentinelHub.Collections;
 using SentinelHub.Configuration;
 using SentinelHub.Readiness;
@@ -10,6 +12,7 @@ internal static class ReadinessUiTests
 {
     public static unsafe void Run()
     {
+        ExtractionFixture();
         var io = ImGui.GetIO();
         var oldDisplay = io.DisplaySize;
         var oldScale = io.FontGlobalScale;
@@ -20,6 +23,7 @@ internal static class ReadinessUiTests
             return IdlePerformanceTests.Default(method.ReturnType);
         });
         var condition = (ICondition)IdlePerformanceTests.Proxy(typeof(ICondition));
+        InventoryLifecycle(client, condition);
         try
         {
             io.DisplaySize = new(1900, 1100);
@@ -80,6 +84,31 @@ internal static class ReadinessUiTests
                 io.AddMousePosEvent(-100, -100);
                 Check(!controller.Preview && !window.IsOpen, "Preview close did not return the notification window to idle.");
             }
+            var auto = new ReadinessSettings
+            {
+                AutoRepair = true, AutoExtract = true, ExtractSaddlebags = true, AutoFood = true,
+                AutoStance = true, MainTank = true,
+            };
+            var actions = new ReadinessPanel(auto, null, () => { });
+            foreach (var scale in new[] { .85f, 1.35f })
+            for (var i = 0; i < 3; i++)
+            {
+                io.FontGlobalScale = scale;
+                ImGui.NewFrame();
+                ImGui.SetNextWindowSize(new(340, 680), ImGuiCond.Always);
+                ImGui.Begin("Readiness automation fixture");
+                foreach (var check in ReadinessPolicy.Checks)
+                {
+                    ImGui.PushID((int)check);
+                    actions.DrawActions(check);
+                    ImGui.PopID();
+                }
+                var root = ImGui.GetCurrentContext().CurrentWindow;
+                if (i == 2) Check(root.ContentSize.X <= root.Size.X + 1 && !root.ScrollbarX, "Readiness actions overflowed.");
+                ImGui.End();
+                ImGui.Render();
+            }
+            io.FontGlobalScale = 1.25f;
             var entries = new[]
             {
                 new CollectionEntry(1, "A localized name that wraps on narrower windows", "Example", 20, true, "7.5", true,
@@ -106,7 +135,83 @@ internal static class ReadinessUiTests
             io.DisplaySize = oldDisplay;
             io.FontGlobalScale = oldScale;
         }
-        Console.WriteLine("PASS readiness preview, lock, opacity, dormant service gate and populated narrow minion browser.");
+        Console.WriteLine("PASS readiness preview, lock, opacity, dormant service gate, automatic action controls, extraction selection and populated narrow minion browser.");
+    }
+
+    private static void InventoryLifecycle(IClientState client, ICondition condition)
+    {
+        var added = 0;
+        var removed = 0;
+        var inventory = IdlePerformanceTests.Fake<IGameInventory>((method, _) =>
+        {
+            if (method.Name == "add_InventoryChangedRaw") added++;
+            else if (method.Name == "remove_InventoryChangedRaw") removed++;
+            else throw new Exception($"Unexpected inventory call during configuration: {method.Name}");
+            return null;
+        });
+        var settings = new ReadinessSettings();
+        using (var controller = new ReadinessController(settings, client, null!, condition, null!, null!,
+            null!, null!, null!, inventory))
+        {
+            settings.AutoStance = settings.MainTank = settings.AutoFood = true;
+            controller.Configure();
+            Check(added == 0, "Stance and empty meal selection must not watch inventory.");
+            settings.FoodItemId = 123;
+            controller.Configure();
+            settings.AutoRepair = settings.AutoExtract = true;
+            controller.Configure();
+            controller.Configure();
+            Check(added == 1 && removed == 0, "Repeated settings changes duplicated the inventory listener.");
+            settings.FoodItemId = 0;
+            settings.AutoRepair = false;
+            controller.Configure();
+            Check(removed == 0, "Extraction lost its inventory listener.");
+            settings.AutoExtract = false;
+            controller.Configure();
+            Check(removed == 1, "Inventory listener remained active when only stance was enabled.");
+            settings.AutoRepair = true;
+            controller.Configure();
+        }
+        Check(added == 2 && removed == 2, "Controller disposal leaked the inventory listener.");
+        Console.WriteLine("PASS readiness inventory listener opt-in, sharing, disable and disposal.");
+    }
+
+    private static unsafe void ExtractionFixture()
+    {
+        Check(ReadinessController.ExtractionCategory(InventoryType.EquippedItems) == 0, "Equipped filter.");
+        Check(ReadinessController.ExtractionCategory(InventoryType.ArmoryMainHand) == 1, "Weapons filter.");
+        Check(ReadinessController.ExtractionCategory(InventoryType.ArmoryHands) == 2, "Body filter.");
+        Check(ReadinessController.ExtractionCategory(InventoryType.ArmoryLegs) == 3, "Legs filter.");
+        Check(ReadinessController.ExtractionCategory(InventoryType.ArmoryNeck) == 4, "Neck filter.");
+        Check(ReadinessController.ExtractionCategory(InventoryType.ArmoryRings) == 5, "Rings filter.");
+        Check(ReadinessController.ExtractionCategory(InventoryType.Inventory4) == 6, "Inventory filter.");
+        Check(ReadinessController.ExtractionCategory(InventoryType.SaddleBag1) < 0, "No direct extraction from storage.");
+
+        var gear = new InventoryItem { ItemId = 72, Quantity = 1, SpiritbondOrCollectability = 10000 };
+        gear.Materia[4] = 22;
+        gear.Stains[1] = 14;
+        var snapshot = ReadinessController.Gear.Read(&gear);
+        gear.SpiritbondOrCollectability = 100;
+        gear.Container = InventoryType.Inventory2;
+        Check(snapshot.Matches(&gear), "Gear identity lost after transfer and extraction.");
+        var other = gear;
+        other.Materia[4]++;
+        Check(!snapshot.Matches(&other), "Wrong melds accepted.");
+        other = gear;
+        other.Stains[1]++;
+        Check(!snapshot.Matches(&other), "Wrong dye accepted.");
+        var rows = stackalloc AgentMaterialize.MaterializeEntry[2];
+        rows[0] = new() { Item = &gear };
+        rows[1] = new() { Item = &other };
+        var sorted = stackalloc AgentMaterialize.MaterializeEntry*[2];
+        sorted[0] = rows + 1;
+        sorted[1] = rows;
+        var agent = new AgentMaterialize { ItemArray = rows, ItemArraySorted = sorted, ItemCount = 2 };
+        Check(ReadinessController.ExtractionIndex(&agent, &gear) == 1, "Extraction ignored the display order.");
+        sorted[1] = null;
+        Check(ReadinessController.ExtractionIndex(&agent, &gear) == -1, "Selection fell back to another item.");
+        agent.ItemCount = 141;
+        Check(ReadinessController.ExtractionIndex(&agent, &other) == -1, "Out-of-bounds item count accepted.");
     }
 
     private static void Check(bool condition, string message)

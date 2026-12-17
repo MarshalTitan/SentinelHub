@@ -27,6 +27,7 @@ internal sealed class ReadinessPanel(ReadinessSettings settings, ReadinessContro
                 var label = ReadinessPolicy.Label(check);
                 if (ImGui.TreeNode(label))
                 {
+                    DrawActions(check);
                     if (Toggle("Enable reminder", rule.Enabled, out var enabled)) { rule.Enabled = enabled; Changed(); }
                     if (Toggle("Suppress notifications during combat", rule.QuietInCombat, out var quiet))
                     { rule.QuietInCombat = quiet; Changed(); }
@@ -52,6 +53,77 @@ internal sealed class ReadinessPanel(ReadinessSettings settings, ReadinessContro
             ImGui.TextWrapped("Sound follows your system notification volume.");
         }
         if (ImGui.CollapsingHeader("Party Readiness", ImGuiTreeNodeFlags.DefaultOpen)) DrawParty();
+    }
+
+    internal void DrawActions(ReadinessCheck check)
+    {
+        switch (check)
+        {
+            case ReadinessCheck.Repair:
+                Set("Auto Repair All · equipped gear", settings.AutoRepair, v => settings.AutoRepair = v);
+                if (settings.AutoRepair)
+                {
+                    var trigger = settings.RepairAtCritical ? 1 : 0;
+                    ImGui.TextWrapped("Repair when a piece reaches");
+                    ImGui.SetNextItemWidth(-1);
+                    if (ImGui.Combo("##RepairTrigger", ref trigger,
+                        [$"Warning ({settings.RepairWarning}%)", $"Critical ({settings.RepairCritical}%)"], 2))
+                    { settings.RepairAtCritical = trigger == 1; Changed(); }
+                    ImGui.TextWrapped("Out of combat. Carry one Grade 8 Dark Matter per damaged piece you can repair.");
+                }
+                break;
+            case ReadinessCheck.Materia:
+                Set("Auto Extract Materia", settings.AutoExtract, v => settings.AutoExtract = v);
+                if (settings.AutoExtract)
+                {
+                    ImGui.TextWrapped("At 100% spiritbond, out of combat. Checks equipped gear, inventory and armoury.");
+                    Set("Include saddlebags", settings.ExtractSaddlebags, v => settings.ExtractSaddlebags = v);
+                    if (settings.ExtractSaddlebags)
+                        ImGui.TextWrapped("Hub opens the saddlebag once after login or enabling this option, outside duties. It also checks when you open it. Leave two slots free and keep it open while gear moves out and back.");
+                }
+                break;
+            case ReadinessCheck.Food:
+                Set("Auto Food", settings.AutoFood, v => settings.AutoFood = v);
+                if (settings.AutoFood)
+                {
+                    ImGui.TextWrapped("Eat anywhere outside combat when Well Fed is missing or under two minutes.");
+                    ImGui.SetNextItemWidth(-1);
+                    if (ImGui.BeginCombo("##Meal", controller?.MealName() ?? "Choose food from inventory"))
+                    {
+                        if (ImGui.Selectable("None", settings.FoodItemId == 0))
+                        { settings.FoodItemId = 0; Changed(); }
+                        var meals = controller?.Meals() ?? [];
+                        if (meals.Length == 0) ImGui.TextWrapped("No meals available.");
+                        foreach (var meal in meals)
+                            if (ImGui.Selectable(meal.Label, meal.Id == settings.FoodItemId && meal.Hq == settings.FoodHq))
+                            { settings.FoodItemId = meal.Id; settings.FoodHq = meal.Hq; Changed(); }
+                        ImGui.EndCombo();
+                    }
+                }
+                break;
+            case ReadinessCheck.Stance:
+                Set("Auto Tank Stance", settings.AutoStance, v => settings.AutoStance = v);
+                if (settings.AutoStance)
+                {
+                    Set("I am the main tank", settings.MainTank, v =>
+                    {
+                        settings.MainTank = v;
+                        if (v) settings.StanceOffTank = false;
+                    });
+                    ImGui.TextWrapped(settings.MainTank
+                        ? "Restores stance even after sync or in combat. Other-tank and content filters apply to reminders only."
+                        : "Paused until you select Main Tank.");
+                }
+                break;
+            default: return;
+        }
+        if (controller?.ActionNote(check) is { } status)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, SentinelModernPalette.Teal);
+            ImGui.TextWrapped(status);
+            ImGui.PopStyleColor();
+        }
+        ImGui.Separator();
     }
 
     private void DrawReading(ReadinessCheck check)
@@ -131,7 +203,7 @@ internal sealed class ReadinessPanel(ReadinessSettings settings, ReadinessContro
 
     private void Content(ReadinessContent current, Action<ReadinessContent> set)
     {
-        if (!ImGui.TreeNode("Content types")) return;
+        if (!ImGui.TreeNode("Reminder content types")) return;
         foreach (var (flag, label) in Contents)
             if (Toggle(label, (current & flag) != 0, out var selected))
             {

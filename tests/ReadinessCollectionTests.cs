@@ -2,11 +2,162 @@ using System.Text.Json;
 using SentinelHub.Collections;
 using SentinelHub.Configuration;
 using SentinelHub.Readiness;
+using static SentinelHub.Readiness.ReadinessActionPolicy;
 
 internal static class ReadinessCollectionTests
 {
     public static void Run(Action<string, Action> test)
     {
+        test("Automatic actions are opt-in and persist independently of reminders", () =>
+        {
+            var s = JsonSerializer.Deserialize<ReadinessSettings>("{\"RepairWarning\":32}")!;
+            s.Normalize();
+            Check(!Enabled(s) && s.RepairWarning == 32 && !s.ExtractSaddlebags);
+            s.MainTank = s.AutoStance = s.AutoFood = s.AutoRepair = s.AutoExtract = true;
+            s.ExtractSaddlebags = s.RepairAtCritical = s.FoodHq = true;
+            s.FoodItemId = 123;
+            var saved = JsonSerializer.Deserialize<ReadinessSettings>(JsonSerializer.Serialize(s))!;
+            saved.Normalize();
+            Check(Enabled(saved) && MainTank(saved) && saved.AutoRepair && saved.AutoExtract && saved.ExtractSaddlebags);
+            Check(FoodId(saved) == 1000123 && saved.RepairAtCritical && !saved.Reminders.Values.Any(x => x.Enabled));
+            saved.StanceOffTank = true;
+            saved.FoodItemId = 1000123;
+            saved.Normalize();
+            Check(!saved.MainTank && FoodId(saved) == 0 && !saved.FoodHq);
+        });
+        test("Self-repair uses selected condition, crafter level and enough Grade 8 Dark Matter", () =>
+        {
+            var s = new ReadinessSettings();
+            Check(!RequiresRepair(s, 0) && GradeEight == 33916);
+            s.AutoRepair = true;
+            Check(!RequiresRepair(s, 7800) && RequiresRepair(s, 7500));
+            s.RepairAtCritical = true;
+            Check(!RequiresRepair(s, 3300) && RequiresRepair(s, 3000) && RequiresRepair(s, 0));
+            s.RepairCritical = 100;
+            Check(!RequiresRepair(s, 30000) && !RequiresRepair(s, 40500));
+            Check(CanSelfRepair(90, 100) && !CanSelfRepair(89, 100) && !CanSelfRepair(0, 1));
+            Check(!EnoughDarkMatter(0, 1) && !EnoughDarkMatter(1, 2) && EnoughDarkMatter(2, 2));
+        });
+        test("Meal quality, missing buff, strict two-minute boundary, combat and unknown data", () =>
+        {
+            var s = new ReadinessSettings { AutoFood = true };
+            var local = new PartyFoodMember(1, "", 19, true, FoodState.Missing, null, false);
+            Check(!NeedsMeal(s, local, false));
+            s.FoodItemId = 92;
+            Check(FoodId(s) == 92 && NeedsMeal(s, local, false) && !NeedsMeal(s, local, true));
+            s.FoodHq = true;
+            Check(FoodId(s) == 1000092 && !NeedsMeal(s, local with { Local = false }, false));
+            Check(!NeedsMeal(s, local with { Food = FoodState.Unknown }, false));
+            Check(!NeedsMeal(s, local with { Food = FoodState.Active }, false));
+            local = local with { Food = FoodState.Expiring, Seconds = 120 };
+            Check(!NeedsMeal(s, local, false));
+            local = local with { Seconds = 119, Food = FoodState.Active };
+            Check(NeedsMeal(s, local, false) && !NeedsMeal(s, local, true));
+        });
+        test("Food selection watches inventory only with a meal and prevents repeat consumption while status lags", () =>
+        {
+            var s = new ReadinessSettings { AutoFood = true };
+            Check(!NeedsInventory(s) && !Enabled(s));
+            s.FoodItemId = 123;
+            Check(NeedsInventory(s) && Enabled(s));
+            var receipt = new MealReceipt();
+            Check(!receipt.AwaitingBuff(123, 0) && !receipt.AwaitingBuff(123, 4));
+            receipt.Submitted(123, 4);
+            Check(!receipt.AwaitingBuff(123, 4));
+            Check(receipt.AwaitingBuff(123, 3) && receipt.AwaitingBuff(123, 5));
+            Check(!receipt.AwaitingBuff(1000123, 7));
+            receipt.Clear();
+            Check(!receipt.AwaitingBuff(123, 3));
+            receipt.Submitted(1000123, 1);
+            Check(receipt.AwaitingBuff(1000123, 0));
+            receipt.Clear();
+            Check(!receipt.AwaitingBuff(1000123, 10));
+            s.AutoFood = false;
+            s.AutoStance = s.MainTank = true;
+            Check(Enabled(s) && !NeedsInventory(s));
+        });
+        test("Auto stance requires Main Tank, positive sync and unlock, never uses release stance", () =>
+        {
+            var s = new ReadinessSettings { AutoStance = true };
+            foreach (var (job, action) in new[] { (19u, 28u), (21u, 48u), (32u, 3629u), (37u, 16142u) })
+            {
+                var local = new PartyFoodMember(1, "", job, true, FoodState.Missing, null, false);
+                s.MainTank = false;
+                Check(!CanEnableStance(s, local, 10, 10, true, action));
+                s.MainTank = true;
+                Check(CanEnableStance(s, local, 10, 10, true, action));
+                Check(!CanEnableStance(s, local, 9, 10, true, action));
+                Check(!CanEnableStance(s, local, 10, 10, false, action));
+                Check(!CanEnableStance(s, local, 10, 10, true, action + 1));
+                Check(!CanEnableStance(s, local with { Stance = true }, 10, 10, true, action));
+                Check(!CanEnableStance(s, local with { Stance = null }, 10, 10, true, action));
+            }
+            s.StanceOffTank = true;
+            Check(!MainTank(s));
+        });
+        test("Extraction needs eligible gear, confirmed selection, room and verified saddlebag slots", () =>
+        {
+            Check(Extractable(10000, false, 1, true) && !Extractable(9999, false, 1, true));
+            Check(!Extractable(10000, true, 1, true) && !Extractable(10000, false, 0, true));
+            Check(!Extractable(10000, false, 1, false));
+            var s = new ReadinessSettings { AutoExtract = true };
+            Check(!CanTransfer(s, false, true, 2, true));
+            s.ExtractSaddlebags = true;
+            Check(CanTransfer(s, false, true, 2, true) && !CanTransfer(s, true, true, 2, true));
+            Check(!CanTransfer(s, false, false, 2, true) && !CanTransfer(s, false, true, 1, true));
+            Check(!CanTransfer(s, false, true, 2, false));
+            Check(CanConfirm(true, true, true, true, true, false, true));
+            for (var i = 0; i < 7; i++)
+                Check(!CanConfirm(i != 0, i != 1, i != 2, i != 3, i != 4, i == 5, i != 6));
+            Check(CanReturn(true, true, true, false, true, false));
+            for (var i = 0; i < 6; i++)
+                Check(!CanReturn(i != 0, i != 1, i != 2, i == 3, i != 4, i == 5));
+        });
+        test("Saddlebag checks respect opt-in, storage access, movement, free slots and window ownership", () =>
+        {
+            var s = new ReadinessSettings { AutoExtract = true };
+            Check(!CanOpenSaddle(s, false, false, true, 2));
+            s.ExtractSaddlebags = true;
+            Check(CanOpenSaddle(s, false, false, true, 2));
+            Check(!CanOpenSaddle(s, true, false, true, 2) && !CanOpenSaddle(s, false, true, true, 2));
+            Check(!CanOpenSaddle(s, false, false, false, 2) && !CanOpenSaddle(s, false, false, true, 1));
+            s.AutoExtract = false;
+            Check(!CanOpenSaddle(s, false, false, true, 2));
+            var visit = new SaddleVisit();
+            Check(!visit.Checked && !visit.Owns(0));
+            visit.Observe(70, 100);
+            Check(visit.Checked && !visit.Owns(70));
+            visit.Clear(newVisit: true);
+            visit.Requested(1000);
+            visit.Observe(0, 1500);
+            Check(visit.Checked && visit.Opening(1500));
+            visit.Observe(42, 2500);
+            Check(visit.Owns(42) && !visit.Opening(2500));
+            visit.Observe(0, 3000);
+            visit.Observe(42, 3500);
+            Check(visit.Checked && !visit.Owns(42));
+            visit.Clear(newVisit: false);
+            Check(visit.Checked);
+            visit.Clear(newVisit: true);
+            Check(!visit.Checked);
+            visit.Requested(5000);
+            visit.Observe(11, 12000);
+            Check(visit.Checked && !visit.Owns(11));
+        });
+        test("Automatic actions wait for stable observations, back off and re-arm when resolved", () =>
+        {
+            var gate = new ReadinessActionGate();
+            Check(!gate.Ready(48, 0) && !gate.Ready(48, 10) && gate.Ready(48, 750));
+            gate.Submitted(750, 6000);
+            Check(!gate.Ready(48, 1500) && gate.Ready(48, 6750));
+            gate.Submitted(6750, 6000);
+            Check(gate.Ready(48, 12750));
+            gate.Submitted(12750, 6000);
+            Check(!gate.Ready(48, 50000) && gate.Paused);
+            Check(!gate.Ready(0, 51000) && !gate.Ready(48, 51750) && gate.Ready(48, 52500));
+            gate.Reset();
+            Check(!gate.Ready(48, 54000) && !gate.Ready(28, 54750) && gate.Ready(28, 55500));
+        });
         test("Readiness thresholds, unknown food, content classification and level-synced tank stance", () =>
         {
             Check(ReadinessPolicy.Repair(26, 25, 10) == ReadinessSeverity.Ready);
