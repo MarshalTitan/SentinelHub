@@ -1,5 +1,9 @@
 using Dalamud.Game.ClientState.Conditions;
+using Dalamud.Game.ClientState.Objects.Enums;
 using Dalamud.Game.Inventory;
+using FFXIVClientStructs.FFXIV.Client.Game.Event;
+using FFXIVClientStructs.FFXIV.Client.UI.Agent;
+using TerritoryInfo = FFXIVClientStructs.FFXIV.Client.Game.UI.TerritoryInfo;
 using Dalamud.Game.Inventory.InventoryEventArgTypes;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game;
@@ -18,6 +22,9 @@ public sealed partial class ReadinessController
     private readonly ReadinessActionGate stanceGate = new(), foodGate = new(), repairGate = new();
     private readonly MealReceipt mealReceipt = new();
     private uint selectedMeal;
+    private readonly ExtractionIdle extractionIdle = new();
+    private volatile bool extractionInterrupted;
+    private string? idleNote;
     private bool watchingBags;
     private volatile bool inventoryChanged;
     private long nextAction, nextRepair, nextExtraction, nextMealCheck, lastGearScan, nextSaddleCheck;
@@ -32,7 +39,8 @@ public sealed partial class ReadinessController
         ReadinessCheck.Repair when options.AutoRepair => repairNote,
         ReadinessCheck.Food when options.AutoFood => mealNote,
         ReadinessCheck.Stance when MainTank(options) => stanceNote,
-        ReadinessCheck.Materia when options.AutoExtract => extractionNote,
+        ReadinessCheck.Materia when options.AutoExtract => extractionPaused || extraction != null || transfer != null
+            ? extractionNote : idleNote ?? extractionNote,
         _ => null,
     };
 
@@ -47,7 +55,8 @@ public sealed partial class ReadinessController
         }
         if (!options.AutoExtract || disabled || (!options.ExtractSaddlebags && transfer != null))
             StopExtraction(null);
-        if (!options.AutoExtract || !options.ExtractSaddlebags || disabled)
+        if (!options.AutoExtract || disabled) { extractionIdle.Reset(); idleNote = null; }
+        if (!options.AutoExtract || !options.ExtractSaddlebags || !options.AutoOpenSaddlebag || disabled)
             saddle.Clear(newVisit: true);
         if (!options.AutoRepair) { repairGate.Reset(); repairNote = null; }
         if (selectedMeal != FoodId(options) || disabled)
@@ -66,16 +75,17 @@ public sealed partial class ReadinessController
 
     private void ResetActions(bool newSession = false)
     {
-        // Forget pointers and slot plans on transitions. Never replay a storage operation in another zone.
-        if (newSession || (transfer == null && extraction == null && !extractionPaused))
-            StopExtraction(null);
-        else if (transfer != null || extraction != null)
+        // A regular request has no item to return. Resume from a fresh scan after zoning.
+        // Storage transfers must never replay slot operations after a transition.
+        if (!newSession && transfer != null)
         {
-            var stored = transfer != null;
-            StopExtraction(stored ? "Storage interrupted. Check inventory and saddlebag, then toggle Auto to retry."
-                : "Extraction interrupted. Check the item and toggle Auto to retry.");
+            StopExtraction("Storage interrupted. Check inventory and saddlebag, then toggle Auto to retry.");
             extractionPaused = true;
         }
+        else if (newSession || !extractionPaused) StopExtraction(null);
+        extractionIdle.Reset();
+        extractionInterrupted = false;
+        idleNote = null;
         saddle.Clear(newSession);
         if (newSession) mealReceipt.Clear();
         repairGate.Reset();
@@ -86,10 +96,59 @@ public sealed partial class ReadinessController
         repairNote = mealNote = stanceNote = null;
     }
 
-    // Only the Readiness framework sample dispatches actions. A bag event merely marks work due.
+    internal static RodActivity ClassifyRod(FishingState state, bool gathering, bool executing, bool changing, bool mooch)
+    {
+        if (executing || changing) return RodActivity.Busy;
+        return state switch
+        {
+            FishingState.None when !gathering => RodActivity.Clear,
+            FishingState.PoleReady when !mooch => RodActivity.BetweenCasts,
+            _ => RodActivity.Busy,
+        };
+    }
+
+    private unsafe RodActivity ReadRod(uint job)
+    {
+        var active = conditions[ConditionFlag.Fishing] || conditions[ConditionFlag.Gathering];
+        var executing = conditions[ConditionFlag.ExecutingGatheringAction];
+        if (job != 18) return active || executing ? RodActivity.Busy : RodActivity.Clear;
+        var framework = EventFramework.Instance();
+        if (framework == null) return RodActivity.Busy;
+        var rod = framework->EventHandlerModule.FishingEventHandler;
+        if (rod == null) return active || executing ? RodActivity.Busy : RodActivity.Clear;
+        return ClassifyRod(rod->State, active, executing, rod->ChangingPosition,
+            rod->CanMoochPreviousCatch || rod->CanMooch2PreviousCatch);
+    }
+
+    private bool InCombatNow() => combat || conditions[ConditionFlag.InCombat] || client.IsPvP
+        || objects.LocalPlayer is not { } actor || (actor.StatusFlags & StatusFlags.InCombat) != 0;
+
+    private bool DutyQueued() => conditions[ConditionFlag.InDutyQueue] || conditions[ConditionFlag.WaitingForDuty]
+        || conditions[ConditionFlag.WaitingForDutyFinder] || gui!.GetAddonByName("ContentsFinderConfirm").IsVisible;
+
+    private unsafe bool ExtractionAreaClear(RodActivity rod)
+    {
+        var area = TerritoryInfo.Instance();
+        var map = AgentMap.Instance();
+        return CanExtractHere(options, combat || conditions[ConditionFlag.InCombat], client.IsPvP, inDuty,
+            DutyQueued(), area != null && area->InSanctuary, map == null || map->IsPlayerMoving, rod);
+    }
+
+    private void InterruptIdle(string reason)
+    {
+        extractionIdle.Reset();
+        idleNote = reason;
+    }
+
+    // Only the framework sample dispatches actions. Bag events merely schedule a fresh scan.
     private unsafe void RunActions(long now, PartyFoodMember local)
     {
-        if (now < dutyReadyAt || now < nextAction || character == 0 || territory == 0 || gui == null) return;
+        if (character == 0 || territory == 0 || gui == null) return;
+        if (extractionInterrupted)
+        {
+            extractionInterrupted = false;
+            extractionIdle.Reset();
+        }
         if (inventoryChanged)
         {
             inventoryChanged = false;
@@ -98,86 +157,143 @@ public sealed partial class ReadinessController
             nextExtraction = Math.Min(nextExtraction, lastGearScan + 3000);
         }
 
-        if (extraction != null && (combat || now >= extraction.Deadline))
+        // Observe the result even during a subsequent activity. This never issues an action.
+        if (extraction != null)
         {
-            AbortExtraction(now, "Extraction interrupted. Check the item and toggle Auto to retry.");
-            return;
+            if (objects.LocalPlayer is { } owner && ExtractionAreaClear(ReadRod(owner.ClassJob.RowId)))
+                extractionIdle.KeepBatch(now);
+            else extractionIdle.Reset();
+            ObserveExtraction(now);
         }
-        var repairDue = options.AutoRepair && now >= nextRepair;
-        var extractionDue = options.AutoExtract && !extractionPaused && (now >= nextExtraction
-            || (options.ExtractSaddlebags && !inDuty && now >= nextSaddleCheck));
         var needStance = MainTank(options) && local.Stance == false;
-        var needMeal = NeedsMeal(options, local, combat);
-        if (local.Food is FoodState.Active or FoodState.Expiring && local.Seconds >= 120)
-            mealReceipt.Clear();
         if (!needStance)
         {
-            stanceGate.Ready(0, now);
-            stanceNote = local.Stance == true ? "Stance active." : null;
+            stanceGate.Reset();
+            stanceNote = local.Stance == true ? "Stance active."
+                : ReadinessPolicy.Stance(local.Job).Action == 0 ? "Waiting for a tank job." : "Waiting for stance status.";
         }
-        if (!needMeal && !combat)
+        else if (now < dutyReadyAt) stanceNote = "Waiting for the area to load.";
+        if (now < dutyReadyAt) return;
+
+        var fighting = InCombatNow();
+        var needMeal = NeedsMeal(options, local, fighting);
+        if (local.Food is FoodState.Active or FoodState.Expiring && local.Seconds >= 120)
+            mealReceipt.Clear();
+        if (!needMeal && !fighting)
         {
             foodGate.Ready(0, now);
             mealNote = null;
         }
-        if (extraction == null && !needStance && (combat || (transfer == null && !repairDue && !extractionDue
-            && (!needMeal || now < nextMealCheck)))) return;
-        if (!conditions[ConditionFlag.NormalConditions] || conditions[ConditionFlag.Unconscious]
-            || conditions[ConditionFlag.BetweenAreas] || conditions[ConditionFlag.BetweenAreas51]
-            || conditions[ConditionFlag.LoggingOut] || conditions[ConditionFlag.Mounted]
-            || conditions[ConditionFlag.Mounting] || conditions[ConditionFlag.Jumping]
-            || conditions[ConditionFlag.Casting] || conditions[ConditionFlag.Crafting] || conditions[ConditionFlag.Fishing]
+        if (fighting) InterruptIdle("Waiting for combat to end.");
+        var repairDue = options.AutoRepair && now >= nextRepair;
+        var checkIdle = options.AutoExtract && (!extractionPaused || transfer != null);
+        if (!needStance && (fighting || (!checkIdle && !repairDue && (!needMeal || now < nextMealCheck)))) return;
+        if (conditions[ConditionFlag.Unconscious] || conditions[ConditionFlag.BetweenAreas]
+            || conditions[ConditionFlag.BetweenAreas51] || conditions[ConditionFlag.LoggingOut]
+            || conditions[ConditionFlag.Mounted] || conditions[ConditionFlag.Mounting] || conditions[ConditionFlag.Jumping]
+            || conditions[ConditionFlag.Casting] || conditions[ConditionFlag.Casting87] || conditions[ConditionFlag.Crafting]
             || conditions[ConditionFlag.Mounting71] || conditions[ConditionFlag.PreparingToCraft]
-            || conditions[ConditionFlag.Gathering] || conditions[ConditionFlag.MeldingMateria]
-            || conditions[ConditionFlag.Occupied] || conditions[ConditionFlag.OccupiedInEvent]
+            || conditions[ConditionFlag.MeldingMateria] || conditions[ConditionFlag.Occupied] || conditions[ConditionFlag.OccupiedInEvent]
             || conditions[ConditionFlag.OccupiedInQuestEvent] || conditions[ConditionFlag.TradeOpen]
             || conditions[ConditionFlag.OccupiedInCutSceneEvent] || conditions[ConditionFlag.OccupiedSummoningBell]
             || conditions[ConditionFlag.WatchingCutscene] || conditions[ConditionFlag.WatchingCutscene78]
             || conditions[ConditionFlag.RolePlaying] || conditions[ConditionFlag.DutyRecorderPlayback]
-            || objects.LocalPlayer is not { CurrentHp: > 0, IsCasting: false } actor) return;
+            || objects.LocalPlayer is not { CurrentHp: > 0, IsCasting: false, IsDead: false } actor)
+        {
+            InterruptIdle("Waiting for the current activity to finish.");
+            if (needStance) stanceNote = "Waiting for a living, unmounted player able to act.";
+            return;
+        }
+        var rod = ReadRod(actor.ClassJob.RowId);
+        var betweenCasts = rod == RodActivity.BetweenCasts;
+        if (rod != RodActivity.Clear) InterruptIdle("Waiting for fishing or gathering to finish.");
+        if (rod == RodActivity.Busy || (!conditions[ConditionFlag.NormalConditions] && !betweenCasts))
+        {
+            if (needStance) stanceNote = "Waiting for normal player control.";
+            InterruptIdle("Waiting for fishing, gathering or another activity to finish.");
+            return;
+        }
 
         var actions = ActionManager.Instance();
-        if (actions == null || actions->AnimationLock > 0 || actions->ActionQueued) return;
-        if (extraction != null)
+        if (actions == null || actions->AnimationLock > 0 || actions->ActionQueued || conditions[ConditionFlag.Occupied39])
         {
-            if (!StorageBusy()) AdvanceExtraction(now);
+            if (needStance) stanceNote = "Waiting for an action or animation to finish.";
+            if (extraction == null) InterruptIdle("Waiting for an action or animation to finish.");
             return;
         }
-        if (needStance && TryStance(now, local, actions)) return;
-        if (combat || conditions[ConditionFlag.InCombat] || conditions[ConditionFlag.Occupied39]) return;
-        if (transfer != null)
+
+        if (needStance && !betweenCasts && TryStance(now, local, actions, actor.GameObjectId)) return;
+        if (fighting || now < nextAction || extraction != null) return;
+        if (!needMeal && !repairDue && !checkIdle) return;
+        if (betweenCasts && !repairDue) return;
+
+        var blocked = StorageBusy() || gui.GetAddonByName("Materialize").IsVisible
+            || gui.GetAddonByName("MaterializeDialog").IsVisible || gui.GetAddonByName("MateriaRetrieveDialog").IsVisible;
+        if (blocked)
         {
-            if (!StorageBusy()) AdvanceTransfer(now, actions);
+            InterruptIdle("Waiting for an inventory action or dialog to finish.");
             return;
         }
-        if (needMeal && now >= nextMealCheck && TryFood(now, actions)) return;
-        if (!repairDue && !extractionDue) return;
-        if (actor.IsDead || StorageBusy() || gui.GetAddonByName("Materialize").IsVisible
-            || gui.GetAddonByName("MaterializeDialog").IsVisible) return;
-        if (repairDue && TryRepair(now)) return;
-        if (extractionDue) CheckExtraction(now, actions);
+        if (repairDue && TryRepair(now, betweenCasts)) { extractionIdle.Reset(); return; }
+        if (betweenCasts) return;
+        if (needMeal && now >= nextMealCheck && TryFood(now, actions)) { extractionIdle.Reset(); return; }
+        if (!checkIdle) return;
+        if (!ExtractionAreaClear(rod))
+        {
+            InterruptIdle(inDuty || DutyQueued() ? "Paused during duties and queues."
+                : options.ExtractSanctuaryOnly ? "Stand still in a sanctuary to extract." : "Waiting for movement to stop.");
+            return;
+        }
+        if (!extractionIdle.Ready(now, options.ExtractIdleSeconds))
+        {
+            idleNote = "Waiting for the idle delay.";
+            return;
+        }
+        idleNote = null;
+        if (transfer != null) { AdvanceTransfer(now, actions); return; }
+        if (now >= nextExtraction || (options.ExtractSaddlebags && now >= nextSaddleCheck))
+            CheckExtraction(now, actions);
     }
 
-    private unsafe bool TryStance(long now, PartyFoodMember local, ActionManager* actions)
+    private unsafe bool TryStance(long now, PartyFoodMember local, ActionManager* actions, ulong self)
     {
-        var id = ReadinessPolicy.Stance(local.Job).Action;
-        if (!stanceGate.Ready(id, now))
+        var (id, status) = ReadinessPolicy.Stance(local.Job);
+        if (id == 0 || self == 0 || objects.LocalPlayer is not { } actor || actor.ClassJob.RowId != local.Job
+            || data.GetExcelSheet<Lumina.Excel.Sheets.Action>().GetRowOrDefault(id) is not { } action)
         {
-            if (stanceGate.Paused) stanceNote = "Stance not confirmed. Toggle Auto to retry.";
+            stanceNote = "Waiting for the current tank job.";
             return false;
         }
-        if (data.GetExcelSheet<Lumina.Excel.Sheets.Action>().GetRowOrDefault(id) is not { } action
-            || !CanEnableStance(options, local, player.EffectiveLevel, action.ClassJobLevel,
-                unlocks.IsActionUnlocked(action), actions->GetAdjustedActionId(id))
-            || actions->GetActionStatus(ActionType.Action, id) != 0)
+        var level = player.EffectiveLevel;
+        if (level <= 0 || level < action.ClassJobLevel)
         {
-            stanceNote = "Waiting for stance to be available at this level.";
+            stanceNote = $"Stance requires level {action.ClassJobLevel} after sync.";
             return false;
         }
-        // Base action only. Its adjusted replacement can be the action that turns stance OFF.
+        var unlocked = HasStanceUnlock(action);
+        var adjusted = actions->GetAdjustedActionId(id);
+        if (!CanEnableStance(options, local, level, action.ClassJobLevel, unlocked, adjusted))
+        {
+            stanceNote = !unlocked ? "Stance has not been unlocked." : "Waiting for the stance activation action.";
+            return false;
+        }
+        if (!stanceGate.Ready(id, now, resume: true))
+        {
+            stanceNote = stanceGate.Paused ? "Stance not confirmed. Retrying after a short pause." : "Checking stance.";
+            return false;
+        }
+        var result = actions->GetActionStatus(ActionType.Action, id, self);
+        if (result != 0)
+        {
+            stanceNote = $"Waiting for stance availability (game status {result}).";
+            return false;
+        }
+        // The adjusted action becomes the release action when stance is on. Check both live signals again.
+        var statuses = (StatusManager*)actor.StatusList.Address;
+        if (statuses == null || statuses->HasStatus(status) || actions->GetAdjustedActionId(id) != id) return false;
         stanceGate.Submitted(now, 6000);
         nextAction = now + 1500;
-        stanceNote = actions->UseAction(ActionType.Action, id, mode: ActionManager.UseActionMode.Macro)
+        stanceNote = actions->UseAction(ActionType.Action, id, self, mode: ActionManager.UseActionMode.Macro)
             ? "Waiting for stance." : "Stance action unavailable.";
         return true;
     }
@@ -266,24 +382,29 @@ public sealed partial class ReadinessController
         return true;
     }
 
-    private unsafe bool TryRepair(long now)
+    private unsafe bool TryRepair(long now, bool betweenCasts)
     {
         nextRepair = now + 4000;
         lastGearScan = now;
         var damaged = 0;
         uint trigger = 0;
         var low = false;
+        var critical = false;
         var sheet = data.GetExcelSheet<Item>();
         foreach (var slot in bags.GetInventoryItems(GameInventoryType.EquippedItems))
         {
             if (slot.IsEmpty || slot.Condition >= 30_000 || sheet.GetRowOrDefault(slot.BaseItemId) is not { } item
                 || item.ClassJobRepair.RowId == 0) continue;
-            var due = RequiresRepair(options, slot.Condition);
+            var due = RequiresRepair(options, slot.Condition, betweenCasts);
             low |= due;
             if (item.ItemRepair.RowId is 0 or > 8 || !item.ClassJobRepair.IsValid
                 || !CanSelfRepair(player.GetClassJobLevel(item.ClassJobRepair.Value), item.LevelEquip)) continue;
             damaged++;
-            if (due) trigger = slot.BaseItemId;
+            if (due)
+            {
+                trigger = slot.BaseItemId;
+                critical |= ConditionPercent(slot.Condition) <= options.RepairCritical;
+            }
         }
         var ready = repairGate.Ready(trigger, now);
         if (trigger == 0)
@@ -300,10 +421,17 @@ public sealed partial class ReadinessController
         if (!ready)
         {
             if (repairGate.Paused) repairNote = "Repair not confirmed. Toggle Auto to retry.";
+            else if (critical)
+            {
+                nextRepair = now + 650;
+                repairNote = "Checking critical equipment.";
+                return true;
+            }
             return false;
         }
         var repair = RepairManager.Instance();
-        if (repair == null || conditions[ConditionFlag.InCombat]) return false;
+        if (repair == null || objects.LocalPlayer is not { IsCasting: false } actor
+            || !RepairAllowed(InCombatNow(), ReadRod(actor.ClassJob.RowId), critical)) return false;
         repairGate.Submitted(now, 15000);
         nextAction = now + 2250;
         repairNote = repair->RepairEquipped(false) ? "Waiting for equipment condition to update." : "Self-repair unavailable.";

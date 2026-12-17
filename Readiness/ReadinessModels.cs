@@ -81,7 +81,10 @@ public sealed class ReadinessSettings
     public bool AutoRepair { get; set; }
     public bool RepairAtCritical { get; set; }
     public bool AutoExtract { get; set; }
+    public bool ExtractSanctuaryOnly { get; set; } = true;
+    public int ExtractIdleSeconds { get; set; } = 10;
     public bool ExtractSaddlebags { get; set; }
+    public bool AutoOpenSaddlebag { get; set; }
     public bool AutoFood { get; set; }
     public uint FoodItemId { get; set; }
     public bool FoodHq { get; set; }
@@ -125,6 +128,7 @@ public sealed class ReadinessSettings
         foreach (var check in Reminders.Keys.Where(check => !Enum.IsDefined(check)).ToArray()) Reminders.Remove(check);
         RepairWarning = Math.Clamp(RepairWarning, 1, 100);
         RepairCritical = Math.Clamp(RepairCritical, 1, RepairWarning);
+        ExtractIdleSeconds = Math.Clamp(ExtractIdleSeconds, 2, 120);
         if (StanceOffTank) MainTank = false;
         if (FoodItemId >= 500_000) FoodItemId = 0;
         if (FoodItemId == 0) FoodHq = false;

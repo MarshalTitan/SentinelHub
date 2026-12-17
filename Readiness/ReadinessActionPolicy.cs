@@ -10,8 +10,12 @@ internal static class ReadinessActionPolicy
     public static bool NeedsStatus(ReadinessSettings s) => FoodId(s) != 0 || MainTank(s);
     public static bool MainTank(ReadinessSettings s) => s.AutoStance && s.MainTank && !s.StanceOffTank;
     public static int ConditionPercent(uint raw) => raw == 0 ? 0 : (int)Math.Clamp(raw / 300, 1u, 100u);
-    public static bool RequiresRepair(ReadinessSettings s, uint raw) => s.AutoRepair && raw < 30_000
-        && ConditionPercent(raw) <= (s.RepairAtCritical ? s.RepairCritical : s.RepairWarning);
+    public static bool RequiresRepair(ReadinessSettings s, uint raw, bool betweenCasts = false)
+        => s.AutoRepair && raw < 30_000
+            && ConditionPercent(raw) <= (betweenCasts || s.RepairAtCritical ? s.RepairCritical : s.RepairWarning);
+
+    public static bool RepairAllowed(bool fighting, RodActivity rod, bool critical)
+        => !fighting && (rod == RodActivity.Clear || (critical && rod == RodActivity.BetweenCasts));
     public static bool CanSelfRepair(int level, int required) => level >= Math.Max(1, required - 10);
     public static bool EnoughDarkMatter(int count, int damaged) => damaged > 0 && count >= damaged;
 
@@ -21,6 +25,9 @@ internal static class ReadinessActionPolicy
     public static bool NeedsMeal(ReadinessSettings s, PartyFoodMember local, bool fighting)
         => FoodId(s) != 0 && !fighting && local.Local && (local.Food == FoodState.Missing
             || (local.Food is FoodState.Active or FoodState.Expiring && local.Seconds is > 0 and < 120));
+
+    // All four PvE stance actions are granted by level. Link zero means there is no separate unlock.
+    public static bool StanceUnlocked(uint link, bool linkUnlocked) => link == 0 || linkUnlocked;
 
     public static bool CanEnableStance(ReadinessSettings s, PartyFoodMember local, int level, int required,
         bool unlocked, uint adjustedAction) => MainTank(s) && local.Local && local.Stance == false
@@ -34,13 +41,38 @@ internal static class ReadinessActionPolicy
         => s.AutoExtract && s.ExtractSaddlebags && !inDuty && open && free >= 2 && destinationEmpty;
 
     public static bool CanOpenSaddle(ReadinessSettings s, bool inDuty, bool moving, bool unlocked, int free)
-        => s.AutoExtract && s.ExtractSaddlebags && !inDuty && !moving && unlocked && free >= 2;
+        => s.AutoExtract && s.ExtractSaddlebags && s.AutoOpenSaddlebag && !inDuty && !moving && unlocked && free >= 2;
 
-    public static bool CanConfirm(bool ownWindow, bool sameItem, bool selected, bool yesEnabled, bool fullBond,
-        bool fighting, bool bagSpace) => ownWindow && sameItem && selected && yesEnabled && fullBond && !fighting && bagSpace;
+    public static bool CanExtractHere(ReadinessSettings s, bool combat, bool pvp, bool duty, bool queued,
+        bool sanctuary, bool moving, RodActivity rod)
+        => s.AutoExtract && !combat && !pvp && !duty && !queued && !moving && rod == RodActivity.Clear
+            && (!s.ExtractSanctuaryOnly || sanctuary);
 
     public static bool CanReturn(bool confirmedMove, bool sameItem, bool destinationEmpty, bool extractionPending,
         bool open, bool inDuty) => confirmedMove && sameItem && destinationEmpty && !extractionPending && open && !inDuty;
+}
+
+internal enum RodActivity { Clear, BetweenCasts, Busy }
+
+// An interruption restarts the quiet period. A long gap in observations cannot count as verified idle time.
+internal sealed class ExtractionIdle
+{
+    private long since = -1, last = -1;
+
+    public bool Ready(long now, int seconds)
+    {
+        if (since < 0 || now < last || now - last > 2000) since = now;
+        last = now;
+        return now - since >= Math.Clamp(seconds, 2, 120) * 1000L;
+    }
+
+    // A request that we are still observing is part of the same batch.
+    public void KeepBatch(long now)
+    {
+        if (since >= 0 && now >= last && now - last <= 2000) last = now;
+    }
+
+    public void Reset() => since = last = -1;
 }
 
 // One automatic storage check per login or explicit opt-in. A manual open also satisfies it.
@@ -109,8 +141,9 @@ internal sealed class ReadinessActionGate
     private long observedAt, retryAt;
     private int attempts;
 
-    public bool Ready(uint id, long now)
+    public bool Ready(uint id, long now, bool resume = false)
     {
+        if (resume && Paused && now >= retryAt + 30000) Reset();
         if (id == 0 || id != candidate)
         {
             candidate = id;

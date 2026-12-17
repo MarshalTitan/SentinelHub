@@ -101,6 +101,11 @@ public sealed partial class ReadinessController : IDisposable
     private void OnTerritory(uint _) => dutyDirty = true;
     private void OnCondition(ConditionFlag flag, bool value)
     {
+        if (value && options.AutoExtract && flag is ConditionFlag.InCombat or ConditionFlag.Casting
+            or ConditionFlag.Crafting or ConditionFlag.Gathering or ConditionFlag.ExecutingGatheringAction
+            or ConditionFlag.Fishing or ConditionFlag.InDutyQueue or ConditionFlag.WaitingForDutyFinder
+            or ConditionFlag.Mounted or ConditionFlag.Jumping or ConditionFlag.OccupiedInEvent)
+            extractionInterrupted = true;
         if (!value && flag is ConditionFlag.BoundByDuty or ConditionFlag.BoundByDuty56 or ConditionFlag.BoundByDuty95
             && !conditions[ConditionFlag.BoundByDuty] && !conditions[ConditionFlag.BoundByDuty56]
             && !conditions[ConditionFlag.BoundByDuty95]) dutyDirty = true;
@@ -281,6 +286,12 @@ public sealed partial class ReadinessController : IDisposable
 
     public static string Duration(int? seconds) => seconds is int value ? $"{value / 60}:{value % 60:00}" : "time unavailable";
 
+    private bool HasStanceUnlock(Lumina.Excel.Sheets.Action action)
+    {
+        var link = action.UnlockLink.RowId;
+        return ReadinessActionPolicy.StanceUnlocked(link, link != 0 && unlocks.IsActionUnlocked(action));
+    }
+
     private CheckReading StanceReading(PartyFoodMember local, PartyFoodMember[] members, ContentFinderCondition? condition, out bool eligible)
     {
         eligible = false;
@@ -290,7 +301,7 @@ public sealed partial class ReadinessController : IDisposable
             return ReadinessInventory.Unavailable(ReadinessCheck.Stance);
         var name = action.Name.ToString();
         var level = player.EffectiveLevel;
-        var unlocked = unlocks.IsActionUnlocked(action);
+        var unlocked = HasStanceUnlock(action);
         if (level <= 0) return ReadinessInventory.Unavailable(ReadinessCheck.Stance);
         if (!unlocked || level < action.ClassJobLevel)
             return new(ReadinessCheck.Stance, ReadinessSeverity.Ready, $"{name} unavailable at your current level or unlock state", action.Icon);
@@ -350,8 +361,17 @@ public sealed partial class ReadinessController : IDisposable
         if (actor is null) return new(id, name, job, local, FoodState.Unknown, null, null);
         var statuses = actor.StatusList;
         var length = statuses.Address == 0 ? -1 : statuses.Length;
-        if (length is <= 0 or > 60) return new(id, name, job, local, FoodState.Unknown, null, null);
         var stanceId = ReadinessPolicy.Stance(job).Status;
+        if (length is <= 0 or > 60)
+        {
+            // Zero slots on a loaded, unbuffed tank must not block checking stance. Retain unknown for food and peers.
+            bool? active = null;
+            if (local && length == 0 && stanceId != 0 && ReadinessActionPolicy.MainTank(options))
+            {
+                unsafe { active = ((FFXIVClientStructs.FFXIV.Client.Game.StatusManager*)statuses.Address)->HasStatus(stanceId); }
+            }
+            return new(id, name, job, local, FoodState.Unknown, null, active);
+        }
         var food = false;
         var stance = false;
         int? seconds = null;
