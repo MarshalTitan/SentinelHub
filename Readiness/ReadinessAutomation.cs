@@ -16,6 +16,8 @@ public sealed partial class ReadinessController
     private readonly IGameInventory bags;
     private readonly IGameGui? gui;
     private readonly ReadinessActionGate stanceGate = new(), foodGate = new(), repairGate = new();
+    private readonly MealReceipt mealReceipt = new();
+    private uint selectedMeal;
     private bool watchingBags;
     private volatile bool inventoryChanged;
     private long nextAction, nextRepair, nextExtraction, nextMealCheck, lastGearScan, nextSaddleCheck;
@@ -36,7 +38,7 @@ public sealed partial class ReadinessController
 
     private void ConfigureActions()
     {
-        var watch = !disabled && bags != null && (options.AutoRepair || options.AutoExtract || options.AutoFood);
+        var watch = !disabled && bags != null && NeedsInventory(options);
         if (watch != watchingBags)
         {
             if (watch) bags!.InventoryChangedRaw += OnBagChange;
@@ -45,17 +47,37 @@ public sealed partial class ReadinessController
         }
         if (!options.AutoExtract || disabled || (!options.ExtractSaddlebags && transfer != null))
             StopExtraction(null);
+        if (!options.AutoExtract || !options.ExtractSaddlebags || disabled)
+            saddle.Clear(newVisit: true);
         if (!options.AutoRepair) { repairGate.Reset(); repairNote = null; }
-        if (!options.AutoFood) { foodGate.Reset(); mealNote = null; }
+        if (selectedMeal != FoodId(options) || disabled)
+        {
+            selectedMeal = FoodId(options);
+            mealReceipt.Clear();
+            foodGate.Reset();
+            nextMealCheck = mealsExpire = 0;
+            mealNote = null;
+        }
         if (!MainTank(options)) { stanceGate.Reset(); stanceNote = null; }
         inventoryChanged = true;
     }
 
     private void OnBagChange(IReadOnlyCollection<InventoryEventArgs> _) => inventoryChanged = true;
 
-    private void ResetActions()
+    private void ResetActions(bool newSession = false)
     {
-        StopExtraction(null);
+        // Forget pointers and slot plans on transitions. Never replay a storage operation in another zone.
+        if (newSession || (transfer == null && extraction == null && !extractionPaused))
+            StopExtraction(null);
+        else if (transfer != null || extraction != null)
+        {
+            var stored = transfer != null;
+            StopExtraction(stored ? "Storage interrupted. Check inventory and saddlebag, then toggle Auto to retry."
+                : "Extraction interrupted. Check the item and toggle Auto to retry.");
+            extractionPaused = true;
+        }
+        saddle.Clear(newSession);
+        if (newSession) mealReceipt.Clear();
         repairGate.Reset();
         foodGate.Reset();
         stanceGate.Reset();
@@ -77,12 +99,17 @@ public sealed partial class ReadinessController
         }
 
         if (extraction != null && (combat || now >= extraction.Deadline))
+        {
             AbortExtraction(now, "Extraction interrupted. Check the item and toggle Auto to retry.");
+            return;
+        }
         var repairDue = options.AutoRepair && now >= nextRepair;
         var extractionDue = options.AutoExtract && !extractionPaused && (now >= nextExtraction
             || (options.ExtractSaddlebags && !inDuty && now >= nextSaddleCheck));
         var needStance = MainTank(options) && local.Stance == false;
         var needMeal = NeedsMeal(options, local, combat);
+        if (local.Food is FoodState.Active or FoodState.Expiring && local.Seconds >= 120)
+            mealReceipt.Clear();
         if (!needStance)
         {
             stanceGate.Ready(0, now);
@@ -99,7 +126,8 @@ public sealed partial class ReadinessController
             || conditions[ConditionFlag.BetweenAreas] || conditions[ConditionFlag.BetweenAreas51]
             || conditions[ConditionFlag.LoggingOut] || conditions[ConditionFlag.Mounted]
             || conditions[ConditionFlag.Mounting] || conditions[ConditionFlag.Jumping]
-            || conditions[ConditionFlag.Casting] || conditions[ConditionFlag.Crafting]
+            || conditions[ConditionFlag.Casting] || conditions[ConditionFlag.Crafting] || conditions[ConditionFlag.Fishing]
+            || conditions[ConditionFlag.Mounting71] || conditions[ConditionFlag.PreparingToCraft]
             || conditions[ConditionFlag.Gathering] || conditions[ConditionFlag.MeldingMateria]
             || conditions[ConditionFlag.Occupied] || conditions[ConditionFlag.OccupiedInEvent]
             || conditions[ConditionFlag.OccupiedInQuestEvent] || conditions[ConditionFlag.TradeOpen]
@@ -110,14 +138,22 @@ public sealed partial class ReadinessController
 
         var actions = ActionManager.Instance();
         if (actions == null || actions->AnimationLock > 0 || actions->ActionQueued) return;
-        if (extraction != null) { AdvanceExtraction(now); return; }
+        if (extraction != null)
+        {
+            if (!StorageBusy()) AdvanceExtraction(now);
+            return;
+        }
         if (needStance && TryStance(now, local, actions)) return;
         if (combat || conditions[ConditionFlag.InCombat] || conditions[ConditionFlag.Occupied39]) return;
-        if (transfer != null) { AdvanceTransfer(now, actions); return; }
+        if (transfer != null)
+        {
+            if (!StorageBusy()) AdvanceTransfer(now, actions);
+            return;
+        }
         if (needMeal && now >= nextMealCheck && TryFood(now, actions)) return;
         if (!repairDue && !extractionDue) return;
-        if (actor.IsDead || gui.GetAddonByName("SelectYesno").IsVisible || gui.GetAddonByName("Repair").IsVisible
-            || gui.GetAddonByName("Materialize").IsVisible || gui.GetAddonByName("MaterializeDialog").IsVisible) return;
+        if (actor.IsDead || StorageBusy() || gui.GetAddonByName("Materialize").IsVisible
+            || gui.GetAddonByName("MaterializeDialog").IsVisible) return;
         if (repairDue && TryRepair(now)) return;
         if (extractionDue) CheckExtraction(now, actions);
     }
@@ -183,14 +219,19 @@ public sealed partial class ReadinessController
             .OrderBy(x => x.Label, StringComparer.CurrentCultureIgnoreCase).ToArray();
     }
 
-    private bool HasSelectedMeal()
+    private int SelectedMealCount()
     {
-        if (data.GetExcelSheet<Item>().GetRowOrDefault(options.FoodItemId) is not { } item || !Meal(item)) return false;
+        if (data.GetExcelSheet<Item>().GetRowOrDefault(options.FoodItemId) is not { } item || !Meal(item)) return 0;
+        var count = 0;
         foreach (var type in ReadinessInventory.Bags)
-        foreach (var slot in bags.GetInventoryItems(type))
-            if (!slot.IsEmpty && !slot.IsCollectable && slot.BaseItemId == options.FoodItemId
-                && slot.IsHq == options.FoodHq && slot.Quantity > 0) return true;
-        return false;
+        {
+            var items = bags.GetInventoryItems(type);
+            if (items.IsEmpty) return -1;
+            foreach (var slot in items)
+                if (!slot.IsEmpty && !slot.IsCollectable && slot.BaseItemId == options.FoodItemId
+                    && slot.IsHq == options.FoodHq && slot.Quantity > 0) count += slot.Quantity;
+        }
+        return count;
     }
 
     private unsafe bool TryFood(long now, ActionManager* actions)
@@ -201,7 +242,15 @@ public sealed partial class ReadinessController
             if (foodGate.Paused) mealNote = "Well Fed not confirmed. Toggle Auto to retry.";
             return false;
         }
-        if (!HasSelectedMeal())
+        var count = SelectedMealCount();
+        if (count < 0) { nextMealCheck = now + 3000; return false; }
+        if (mealReceipt.AwaitingBuff(id, count))
+        {
+            nextMealCheck = now + 15000;
+            mealNote = "Meal count dropped. Waiting for Well Fed. Toggle Auto to retry.";
+            return false;
+        }
+        if (count == 0)
         {
             nextMealCheck = now + 15000;
             mealNote = "Selected meal or quality is unavailable in inventory.";
@@ -211,8 +260,9 @@ public sealed partial class ReadinessController
         { nextMealCheck = now + 3000; return false; }
         foodGate.Submitted(now, 15000);
         nextAction = now + 2250;
-        mealNote = actions->UseAction(ActionType.Item, id, 0xE000_0000, ushort.MaxValue, ActionManager.UseActionMode.Macro)
-            ? "Waiting for Well Fed." : "Meal could not be used.";
+        var accepted = actions->UseAction(ActionType.Item, id, 0xE000_0000, ushort.MaxValue, ActionManager.UseActionMode.Macro);
+        if (accepted) mealReceipt.Submitted(id, count);
+        mealNote = accepted ? "Waiting for Well Fed." : "Meal could not be used.";
         return true;
     }
 

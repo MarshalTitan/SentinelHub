@@ -12,6 +12,9 @@ namespace SentinelHub.Readiness;
 public sealed partial class ReadinessController
 {
     private const uint ExtractAction = 14;
+    private const uint SaddlebagCommand = 77;
+    private readonly SaddleVisit saddle = new();
+    private long saddleReadyAt;
     private static readonly InventoryType[] SaddleTypes =
         [InventoryType.SaddleBag1, InventoryType.SaddleBag2, InventoryType.PremiumSaddleBag1, InventoryType.PremiumSaddleBag2];
     private readonly record struct Slot(InventoryType Bag, ushort Index);
@@ -53,6 +56,7 @@ public sealed partial class ReadinessController
         public readonly Gear Gear = gear;
         public long Deadline = deadline;
         public TransferStep Step;
+        public bool Withdrawn;
     }
 
     private Extraction? extraction;
@@ -66,6 +70,7 @@ public sealed partial class ReadinessController
         transfer = null;
         extractionNote = reason;
         saddleWasOpen = extractionPaused = false;
+        saddleReadyAt = 0;
     }
 
     private void AbortExtraction(long now, string reason)
@@ -74,16 +79,56 @@ public sealed partial class ReadinessController
         extraction = null;
         extractionNote = reason;
         extractionPaused = true;
-        if (transfer is { } move)
+        if (transfer is not { } move) return;
+        if (!move.Withdrawn || move.Step == TransferStep.Verifying)
         {
-            move.Step = TransferStep.Returning;
-            move.Deadline = now + 30000;
-            nextAction = now + 3000;
+            transfer = null;
+            extractionNote = "Transfer unconfirmed. Check inventory and saddlebag, then toggle Auto to retry.";
+            return;
         }
+        move.Step = TransferStep.Returning;
+        move.Deadline = now + 30000;
+        nextAction = now + 3000;
     }
 
-    private bool SaddleOpen() => options.ExtractSaddlebags && !inDuty && gui != null
-        && (gui.GetAddonByName("InventoryBuddy").IsVisible || gui.GetAddonByName("InventoryBuddy2").IsVisible);
+    private unsafe bool StorageBusy()
+    {
+        var stage = AtkStage.Instance();
+        return stage == null || stage->DragDropManager.IsDragging || stage->DragDropManager.ReclickToDrop
+            || gui!.GetAddonByName("SelectYesno").IsVisible || gui.GetAddonByName("Repair").IsVisible
+            || gui.GetAddonByName("ContextMenu").IsVisible || gui.GetAddonByName("InputNumeric").IsVisible;
+    }
+
+    private unsafe AtkUnitBase* SaddleWindow()
+    {
+        if (!options.ExtractSaddlebags || inDuty || gui == null) return null;
+        var window = gui.GetAddonByName<AtkUnitBase>("InventoryBuddy");
+        return window != null && window->IsVisible && window->IsReady ? window : null;
+    }
+
+    private unsafe void TryOpenSaddle(long now, int free)
+    {
+        if (!options.ExtractSaddlebags || inDuty || saddle.Checked || free < 2) return;
+        var ui = UIModule.Instance();
+        var map = AgentMap.Instance();
+        var agents = AgentModule.Instance();
+        if (ui == null || map == null || agents == null || conditions[ConditionFlag.InCombat]
+            || !CanOpenSaddle(options, inDuty, map->IsPlayerMoving, ui->IsMainCommandUnlocked(SaddlebagCommand), free)) return;
+        var agent = agents->GetAgentByInternalId(AgentId.InventoryBuddy);
+        if (agent == null || agent->IsAgentActive() || gui!.GetAddonByName("InventoryBuddy").IsVisible) return;
+        saddle.Requested(now);
+        nextExtraction = now + 1500;
+        extractionNote = "Checking saddlebags.";
+        ui->ExecuteMainCommand(SaddlebagCommand);
+    }
+
+    private unsafe void FinishSaddleCheck()
+    {
+        var window = SaddleWindow();
+        if (window == null || !saddle.Owns(window->Id)) return;
+        saddle.Clear(newVisit: false);
+        window->Close(true);
+    }
 
     private static unsafe InventoryItem* Resolve(InventoryManager* inventory, Slot slot)
     {
@@ -117,9 +162,18 @@ public sealed partial class ReadinessController
     private unsafe void CheckExtraction(long now, ActionManager* actions)
     {
         nextSaddleCheck = now + 2500;
-        var open = SaddleOpen();
-        if (open && !saddleWasOpen) nextExtraction = 0;
+        var window = SaddleWindow();
+        var open = window != null;
+        saddle.Observe(open ? window->Id : (ushort)0, now);
+        if (open && !saddleWasOpen)
+        {
+            // Wait for inventory data before deciding the bag is empty.
+            saddleReadyAt = now + 1500;
+            nextExtraction = saddleReadyAt;
+        }
         saddleWasOpen = open;
+        if (!open && saddle.Opening(now)) { nextExtraction = now + 1500; return; }
+        if (open && now < saddleReadyAt) return;
         if (now < nextExtraction) return;
         lastGearScan = now;
         nextExtraction = now + 15000;
@@ -131,7 +185,12 @@ public sealed partial class ReadinessController
             return;
         }
         var free = (int)manager->GetEmptySlotsInBag();
-        if (free < 1) { extractionNote = "Free an inventory slot for materia."; return; }
+        if (free < 1)
+        {
+            extractionNote = "Free an inventory slot for materia.";
+            FinishSaddleCheck();
+            return;
+        }
         extractionNote = null;
         Slot? candidate = FindSlot(manager, InventoryType.EquippedItems);
         foreach (var type in ReadinessInventory.Bags)
@@ -144,22 +203,50 @@ public sealed partial class ReadinessController
             if (Eligible(item) && !BeginExtraction(now, actions, slot, Gear.Read(item))) nextExtraction = now + 4000;
             return;
         }
-        if (!open) return;
+        if (!open)
+        {
+            if (options.ExtractSaddlebags && !inDuty && free < 2)
+                extractionNote = "Saddlebag extraction needs two free inventory slots.";
+            else TryOpenSaddle(now, free);
+            return;
+        }
+        var state = FFXIVClientStructs.FFXIV.Client.Game.UI.PlayerState.Instance();
+        if (state == null || !state->IsLoaded) return;
+        var loaded = true;
         foreach (var type in SaddleTypes)
+        {
+            if (!state->HasPremiumSaddlebag && type is InventoryType.PremiumSaddleBag1 or InventoryType.PremiumSaddleBag2)
+                continue;
+            var container = manager->GetInventoryContainer(type);
+            if (container == null || !container->IsLoaded || container->Items == null || container->Size <= 0)
+            { loaded = false; continue; }
             candidate ??= FindSlot(manager, type);
-        if (candidate is not { } stored) return;
+        }
+        if (candidate is not { } stored)
+        {
+            if (!loaded && now < saddleReadyAt + 6000) { nextExtraction = now + 1500; return; }
+            if (!loaded) extractionNote = "Some storage was unavailable. Reopen the saddlebag to check again.";
+            FinishSaddleCheck();
+            return;
+        }
         Slot? destination = null;
         foreach (var bag in ReadinessInventory.Bags)
             destination ??= FindSlot(manager, (InventoryType)bag, empty: true);
         var source = Resolve(manager, stored);
         var target = destination.HasValue ? Resolve(manager, destination.Value) : null;
         if (destination is not { } bagSlot || !Eligible(source)
-            || !CanTransfer(options, inDuty, SaddleOpen(), free, target != null && target->ItemId == 0))
+            || !CanTransfer(options, inDuty, SaddleWindow() != null, free, target != null && target->ItemId == 0))
         {
             extractionNote = "Saddlebag extraction needs two free inventory slots.";
+            FinishSaddleCheck();
             return;
         }
-        if (actions->GetActionStatus(ActionType.GeneralAction, ExtractAction) != 0) return;
+        if (actions->GetActionStatus(ActionType.GeneralAction, ExtractAction) != 0 || conditions[ConditionFlag.InCombat])
+        {
+            extractionNote = "Materia Extraction is unavailable. Reopen the saddlebag to try again.";
+            FinishSaddleCheck();
+            return;
+        }
         var move = new Transfer(stored, bagSlot, Gear.Read(source), now + 10000);
         if (manager->MoveItemSlot(stored.Bag, stored.Index, bagSlot.Bag, bagSlot.Index, true) != 0)
         {
@@ -185,7 +272,12 @@ public sealed partial class ReadinessController
             AbortExtraction(now, "Transfer interrupted. Check the item and toggle Auto to retry.");
             return;
         }
-        if (!SaddleOpen()) { extractionNote = "Reopen the saddlebag to finish the transfer."; return; }
+        if (SaddleWindow() == null)
+        {
+            saddle.Clear(newVisit: false);
+            extractionNote = "Reopen the saddlebag to finish the transfer.";
+            return;
+        }
         var manager = InventoryManager.Instance();
         var origin = Resolve(manager, move.Origin);
         var bag = Resolve(manager, move.Bag);
@@ -200,10 +292,18 @@ public sealed partial class ReadinessController
             }
             return;
         }
-        if (!move.Gear.Matches(bag) || origin->ItemId != 0) return;
+        if (!move.Gear.Matches(bag) || origin->ItemId != 0)
+        {
+            if (!move.Withdrawn) return;
+            transfer = null;
+            AbortExtraction(now, "Slots changed. Check both bags before toggling Auto to retry.");
+            return;
+        }
         if (move.Step == TransferStep.Withdrawing)
         {
-            if (!Eligible(bag) || manager->GetEmptySlotsInBag() == 0)
+            if (!Eligible(bag)) { AbortExtraction(now, "Item changed. Check both bags."); return; }
+            move.Withdrawn = true;
+            if (manager->GetEmptySlotsInBag() == 0)
             {
                 AbortExtraction(now, "Item or inventory changed. Toggle Auto to retry.");
                 return;
@@ -215,8 +315,9 @@ public sealed partial class ReadinessController
             }
             return;
         }
-        if (!CanReturn(move.Step == TransferStep.Returning, move.Gear.Matches(bag), origin->ItemId == 0,
-            extraction != null || gui!.GetAddonByName("MaterializeDialog").IsVisible, SaddleOpen(), inDuty)) return;
+        if (!CanReturn(move.Withdrawn && move.Step == TransferStep.Returning, move.Gear.Matches(bag), origin->ItemId == 0,
+            extraction != null || gui!.GetAddonByName("MaterializeDialog").IsVisible, SaddleWindow() != null, inDuty)
+            || conditions[ConditionFlag.InCombat]) return;
         if (manager->MoveItemSlot(move.Bag.Bag, move.Bag.Index, move.Origin.Bag, move.Origin.Index, true) != 0)
         {
             transfer = null;
@@ -268,7 +369,16 @@ public sealed partial class ReadinessController
         var dialog = gui.GetAddonByName<AddonMaterializeDialog>("MaterializeDialog");
         var visible = window != null && window->IsVisible && window->IsReady;
         var prompt = dialog != null && dialog->AtkUnitBase.IsVisible && dialog->AtkUnitBase.IsReady;
-        if (!run.Gear.Matches(item) || (visible && run.Window != 0 && run.Window != window->Id))
+        if (transfer is { } stored && run.Step != ExtractStep.Submitted)
+        {
+            var origin = Resolve(manager, stored.Origin);
+            if (!stored.Withdrawn || origin == null || origin->ItemId != 0 || SaddleWindow() == null)
+            {
+                AbortExtraction(now, "Storage changed. Check inventory and saddlebag, then toggle Auto to retry.");
+                return;
+            }
+        }
+        if (!run.Gear.Matches(item) || (run.Window != 0 && (visible ? run.Window != window->Id : run.Step != ExtractStep.Submitted)))
         {
             AbortExtraction(now, "Gear or window changed. Toggle Auto to retry.");
             return;
@@ -292,7 +402,8 @@ public sealed partial class ReadinessController
             || manager->GetEmptySlotsInBag() == 0 || conditions[ConditionFlag.InCombat]) return;
         if (run.Step == ExtractStep.Confirming)
         {
-            if (!prompt || dialog->YesButton == null || !dialog->YesButton->IsEnabled) return;
+            if (!prompt || dialog->YesButton == null || dialog->YesButton->AtkComponentBase.OwnerNode == null
+                || !dialog->YesButton->AtkComponentBase.OwnerNode->AtkResNode.IsVisible() || !dialog->YesButton->IsEnabled) return;
             if (!CanConfirm(run.Window == window->Id && agent->Category == category, run.Gear.Matches(item),
                 agent->SelectedItem == item, dialog->YesButton != null && dialog->YesButton->IsEnabled,
                 Eligible(item), conditions[ConditionFlag.InCombat], manager->GetEmptySlotsInBag() > 0))

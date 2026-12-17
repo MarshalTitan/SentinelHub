@@ -77,9 +77,9 @@ internal sealed class ReadinessPanel(ReadinessSettings settings, ReadinessContro
                 if (settings.AutoExtract)
                 {
                     ImGui.TextWrapped("At 100% spiritbond, out of combat. Checks equipped gear, inventory and armoury.");
-                    Set("Include open saddlebags", settings.ExtractSaddlebags, v => settings.ExtractSaddlebags = v);
+                    Set("Include saddlebags", settings.ExtractSaddlebags, v => settings.ExtractSaddlebags = v);
                     if (settings.ExtractSaddlebags)
-                        ImGui.TextWrapped("Keep the saddlebag open and two inventory slots free. Gear moves to inventory temporarily. If interrupted, check both bags.");
+                        ImGui.TextWrapped("Hub opens the saddlebag once after login or enabling this option, outside duties. It also checks when you open it. Leave two slots free and keep it open while gear moves out and back.");
                 }
                 break;
             case ReadinessCheck.Food:

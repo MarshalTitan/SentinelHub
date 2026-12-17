@@ -392,7 +392,7 @@ public sealed partial class ReadinessController : IDisposable
 
     private void ResetSession()
     {
-        ResetActions();
+        ResetActions(newSession: true);
         character = 0;
         duty = 0;
         inDuty = dutyEntryPending = combat = readyCheck = countdown = false;

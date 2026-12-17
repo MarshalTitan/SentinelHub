@@ -54,6 +54,28 @@ internal static class ReadinessCollectionTests
             local = local with { Seconds = 119, Food = FoodState.Active };
             Check(NeedsMeal(s, local, false) && !NeedsMeal(s, local, true));
         });
+        test("Food selection watches inventory only with a meal and prevents repeat consumption while status lags", () =>
+        {
+            var s = new ReadinessSettings { AutoFood = true };
+            Check(!NeedsInventory(s) && !Enabled(s));
+            s.FoodItemId = 123;
+            Check(NeedsInventory(s) && Enabled(s));
+            var receipt = new MealReceipt();
+            Check(!receipt.AwaitingBuff(123, 0) && !receipt.AwaitingBuff(123, 4));
+            receipt.Submitted(123, 4);
+            Check(!receipt.AwaitingBuff(123, 4));
+            Check(receipt.AwaitingBuff(123, 3) && receipt.AwaitingBuff(123, 5));
+            Check(!receipt.AwaitingBuff(1000123, 7));
+            receipt.Clear();
+            Check(!receipt.AwaitingBuff(123, 3));
+            receipt.Submitted(1000123, 1);
+            Check(receipt.AwaitingBuff(1000123, 0));
+            receipt.Clear();
+            Check(!receipt.AwaitingBuff(1000123, 10));
+            s.AutoFood = false;
+            s.AutoStance = s.MainTank = true;
+            Check(Enabled(s) && !NeedsInventory(s));
+        });
         test("Auto stance requires Main Tank, positive sync and unlock, never uses release stance", () =>
         {
             var s = new ReadinessSettings { AutoStance = true };
@@ -90,6 +112,37 @@ internal static class ReadinessCollectionTests
             Check(CanReturn(true, true, true, false, true, false));
             for (var i = 0; i < 6; i++)
                 Check(!CanReturn(i != 0, i != 1, i != 2, i == 3, i != 4, i == 5));
+        });
+        test("Saddlebag checks respect opt-in, storage access, movement, free slots and window ownership", () =>
+        {
+            var s = new ReadinessSettings { AutoExtract = true };
+            Check(!CanOpenSaddle(s, false, false, true, 2));
+            s.ExtractSaddlebags = true;
+            Check(CanOpenSaddle(s, false, false, true, 2));
+            Check(!CanOpenSaddle(s, true, false, true, 2) && !CanOpenSaddle(s, false, true, true, 2));
+            Check(!CanOpenSaddle(s, false, false, false, 2) && !CanOpenSaddle(s, false, false, true, 1));
+            s.AutoExtract = false;
+            Check(!CanOpenSaddle(s, false, false, true, 2));
+            var visit = new SaddleVisit();
+            Check(!visit.Checked && !visit.Owns(0));
+            visit.Observe(70, 100);
+            Check(visit.Checked && !visit.Owns(70));
+            visit.Clear(newVisit: true);
+            visit.Requested(1000);
+            visit.Observe(0, 1500);
+            Check(visit.Checked && visit.Opening(1500));
+            visit.Observe(42, 2500);
+            Check(visit.Owns(42) && !visit.Opening(2500));
+            visit.Observe(0, 3000);
+            visit.Observe(42, 3500);
+            Check(visit.Checked && !visit.Owns(42));
+            visit.Clear(newVisit: false);
+            Check(visit.Checked);
+            visit.Clear(newVisit: true);
+            Check(!visit.Checked);
+            visit.Requested(5000);
+            visit.Observe(11, 12000);
+            Check(visit.Checked && !visit.Owns(11));
         });
         test("Automatic actions wait for stable observations, back off and re-arm when resolved", () =>
         {
