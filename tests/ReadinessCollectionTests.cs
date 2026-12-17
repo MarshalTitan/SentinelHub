@@ -139,6 +139,16 @@ internal static class ReadinessCollectionTests
             Check(!clock.Ready(18500, 10));
             Check(!clock.Ready(30000, 10));
         });
+        test("Critical gear observed during a cast can use a brief safe gap after revalidation", () =>
+        {
+            var gate = new ReadinessActionGate();
+            Check(!gate.Ready(72, 0));
+            Check(gate.Ready(72, 4000) && !RepairAllowed(false, RodActivity.Busy, true));
+            Check(gate.Ready(72, 4750) && RepairAllowed(false, RodActivity.BetweenCasts, true));
+            gate.Submitted(4750, 15000);
+            Check(!gate.Ready(72, 5500) && !gate.Ready(0, 6250));
+            Check(!gate.Ready(72, 13000) && !gate.Ready(73, 13750));
+        });
         test("Only critical repairs may run between casts and never during combat or a catch", () =>
         {
             var s = new ReadinessSettings { AutoRepair = true, RepairWarning = 25, RepairCritical = 10 };

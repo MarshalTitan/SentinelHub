@@ -222,11 +222,15 @@ internal static class ReadinessUiTests
             other.Slot++;
             other.SpiritbondOrCollectability = 100;
             Check(pending.Observe(3000, &other) == ReadinessController.ExtractionResult.Waiting, "Another slot confirmed.");
-            Check(pending.Observe(12000, &other) == ReadinessController.ExtractionResult.Unconfirmed, "Timeout failed.");
             gear.SpiritbondOrCollectability = 100;
             Check(!ReadinessController.SameFullPiece(location, snapshot, &gear), "Double extraction accepted.");
             Check(pending.Observe(4000, &gear) == ReadinessController.ExtractionResult.Complete, "Spiritbond reset missed.");
         }
+        var timeout = new ReadinessController.Extraction(new(gear.Container, (ushort)gear.Slot), snapshot, 12000);
+        gear.SpiritbondOrCollectability = 10000;
+        Check(timeout.Observe(11999, &gear) == ReadinessController.ExtractionResult.Waiting, "Early timeout.");
+        Check(timeout.Observe(12000, &gear) == ReadinessController.ExtractionResult.Unconfirmed, "Unchanged bond at timeout.");
+        Check(timeout.Observe(12000, &other) == ReadinessController.ExtractionResult.Unconfirmed, "Wrong slot at timeout.");
         Console.WriteLine("PASS six per-slot extraction receipts, changing inventory, protected storage and fishing phases.");
     }
 

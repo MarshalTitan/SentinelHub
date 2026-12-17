@@ -27,7 +27,7 @@ public sealed partial class ReadinessController
     private string? idleNote;
     private bool watchingBags;
     private volatile bool inventoryChanged;
-    private long nextAction, nextRepair, nextExtraction, nextMealCheck, lastGearScan, nextSaddleCheck;
+    private long nextAction, nextRepair, nextFishingScan, nextExtraction, nextMealCheck, lastGearScan, nextSaddleCheck;
     private string? repairNote, mealNote, stanceNote;
     private MealChoice[] meals = [];
     private long mealsExpire;
@@ -91,7 +91,7 @@ public sealed partial class ReadinessController
         repairGate.Reset();
         foodGate.Reset();
         stanceGate.Reset();
-        nextAction = nextRepair = nextExtraction = nextMealCheck = lastGearScan = mealsExpire = nextSaddleCheck = 0;
+        nextAction = nextRepair = nextFishingScan = nextExtraction = nextMealCheck = lastGearScan = mealsExpire = nextSaddleCheck = 0;
         meals = [];
         repairNote = mealNote = stanceNote = null;
     }
@@ -207,6 +207,14 @@ public sealed partial class ReadinessController
         var rod = ReadRod(actor.ClassJob.RowId);
         var betweenCasts = rod == RodActivity.BetweenCasts;
         if (rod != RodActivity.Clear) InterruptIdle("Waiting for fishing or gathering to finish.");
+        if (rod == RodActivity.Busy && repairDue && !fighting && actor.ClassJob.RowId == 18 && now >= nextFishingScan)
+        {
+            // Observe only while fishing. Recheck gear, materials and rod at the first usable gap.
+            nextFishingScan = now + 4000;
+            var observed = InspectRepairs(criticalOnly: true);
+            repairGate.Ready(observed.Trigger, now);
+            repairNote = observed.Critical ? "Critical gear. Waiting for a safe gap between casts." : null;
+        }
         if (rod == RodActivity.Busy || (!conditions[ConditionFlag.NormalConditions] && !betweenCasts))
         {
             if (needStance) stanceNote = "Waiting for normal player control.";
@@ -372,7 +380,7 @@ public sealed partial class ReadinessController
             mealNote = "Selected meal or quality is unavailable in inventory.";
             return false;
         }
-        if (actions->GetActionStatus(ActionType.Item, id) != 0 || conditions[ConditionFlag.InCombat])
+        if (actions->GetActionStatus(ActionType.Item, id) != 0 || InCombatNow())
         { nextMealCheck = now + 3000; return false; }
         foodGate.Submitted(now, 15000);
         nextAction = now + 2250;
@@ -382,10 +390,8 @@ public sealed partial class ReadinessController
         return true;
     }
 
-    private unsafe bool TryRepair(long now, bool betweenCasts)
+    private (uint Trigger, int Damaged, bool Low, bool Critical) InspectRepairs(bool criticalOnly)
     {
-        nextRepair = now + 4000;
-        lastGearScan = now;
         var damaged = 0;
         uint trigger = 0;
         var low = false;
@@ -395,7 +401,7 @@ public sealed partial class ReadinessController
         {
             if (slot.IsEmpty || slot.Condition >= 30_000 || sheet.GetRowOrDefault(slot.BaseItemId) is not { } item
                 || item.ClassJobRepair.RowId == 0) continue;
-            var due = RequiresRepair(options, slot.Condition, betweenCasts);
+            var due = RequiresRepair(options, slot.Condition, criticalOnly);
             low |= due;
             if (item.ItemRepair.RowId is 0 or > 8 || !item.ClassJobRepair.IsValid
                 || !CanSelfRepair(player.GetClassJobLevel(item.ClassJobRepair.Value), item.LevelEquip)) continue;
@@ -406,6 +412,14 @@ public sealed partial class ReadinessController
                 critical |= ConditionPercent(slot.Condition) <= options.RepairCritical;
             }
         }
+        return (trigger, damaged, low, critical);
+    }
+
+    private unsafe bool TryRepair(long now, bool betweenCasts)
+    {
+        nextRepair = now + 4000;
+        lastGearScan = now;
+        var (trigger, damaged, low, critical) = InspectRepairs(betweenCasts);
         var ready = repairGate.Ready(trigger, now);
         if (trigger == 0)
         {
