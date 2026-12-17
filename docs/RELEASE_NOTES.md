@@ -1,3 +1,15 @@
+# Sentinel Hub 0.11.0.1 - Readiness fixes
+
+- Auto Extract Materia works through fully bonded gear without opening the extraction list. It verifies each spiritbond reset and defers an unconfirmed slot so other pieces can continue.
+- Extraction defaults to 10 idle seconds in a sanctuary. Change the delay or sanctuary filter under Readiness. Fishing, combat, PvP, duties, queues, crafting and gathering pause extraction.
+- Opening saddlebag storage automatically is now a separate opt-in. Leave two inventory slots free for stored gear.
+- Critical equipped repairs can run outside combat between fishing casts. Hub waits through catches and mooch opportunities and checks Grade 8 Dark Matter before repairing.
+- Auto Tank Stance recognizes level-granted actions for all four tanks in the open world and after sync. Select **I am the main tank** to enable it. The panel shows why an action is waiting.
+
+See [Readiness settings and in-game checks](READINESS_COLLECTIONS.md).
+
+---
+
 # Sentinel Hub 0.11.0.0 - Optional Readiness actions
 
 - Adds automatic equipped Repair All at the warning or critical threshold with Grade 8 Dark Matter and crafting-level checks.

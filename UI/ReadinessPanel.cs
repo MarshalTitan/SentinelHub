@@ -69,17 +69,24 @@ internal sealed class ReadinessPanel(ReadinessSettings settings, ReadinessContro
                     if (ImGui.Combo("##RepairTrigger", ref trigger,
                         [$"Warning ({settings.RepairWarning}%)", $"Critical ({settings.RepairCritical}%)"], 2))
                     { settings.RepairAtCritical = trigger == 1; Changed(); }
-                    ImGui.TextWrapped("Out of combat. Carry one Grade 8 Dark Matter per damaged piece you can repair.");
+                    ImGui.TextWrapped("Carry one Grade 8 Dark Matter per damaged piece you can repair. Out of combat only. Critical repairs can run between casts, outside sanctuaries too.");
                 }
                 break;
             case ReadinessCheck.Materia:
                 Set("Auto Extract Materia", settings.AutoExtract, v => settings.AutoExtract = v);
                 if (settings.AutoExtract)
                 {
-                    ImGui.TextWrapped("At 100% spiritbond, out of combat. Checks equipped gear, inventory and armoury.");
+                    ImGui.TextWrapped("Extracts at 100% spiritbond without the extraction window. Waits through combat, duties, queues, fishing, gathering and crafting.");
+                    Set("Sanctuaries only", settings.ExtractSanctuaryOnly, v => settings.ExtractSanctuaryOnly = v);
+                    SetInt("Idle seconds before extraction", settings.ExtractIdleSeconds, 2, 120, v => settings.ExtractIdleSeconds = v);
                     Set("Include saddlebags", settings.ExtractSaddlebags, v => settings.ExtractSaddlebags = v);
                     if (settings.ExtractSaddlebags)
-                        ImGui.TextWrapped("Hub opens the saddlebag once after login or enabling this option, outside duties. It also checks when you open it. Leave two slots free and keep it open while gear moves out and back.");
+                    {
+                        Set("Open saddlebag automatically", settings.AutoOpenSaddlebag, v => settings.AutoOpenSaddlebag = v);
+                        ImGui.TextWrapped(settings.AutoOpenSaddlebag
+                            ? "Checks storage once after login or enabling this option. Keep two slots free while gear moves out and back."
+                            : "Checks storage when you open it. Leave it open with two free inventory slots until the gear returns.");
+                    }
                 }
                 break;
             case ReadinessCheck.Food:
@@ -111,7 +118,7 @@ internal sealed class ReadinessPanel(ReadinessSettings settings, ReadinessContro
                         if (v) settings.StanceOffTank = false;
                     });
                     ImGui.TextWrapped(settings.MainTank
-                        ? "Restores stance even after sync or in combat. Other-tank and content filters apply to reminders only."
+                        ? "Restores stance in the open world, after level sync and in combat. Content and other-tank filters apply only to reminders."
                         : "Paused until you select Main Tank.");
                 }
                 break;

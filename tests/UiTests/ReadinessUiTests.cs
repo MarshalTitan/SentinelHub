@@ -2,7 +2,7 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game;
-using FFXIVClientStructs.FFXIV.Client.UI.Agent;
+using FFXIVClientStructs.FFXIV.Client.Game.Event;
 using SentinelHub.Collections;
 using SentinelHub.Configuration;
 using SentinelHub.Readiness;
@@ -178,14 +178,22 @@ internal static class ReadinessUiTests
 
     private static unsafe void ExtractionFixture()
     {
-        Check(ReadinessController.ExtractionCategory(InventoryType.EquippedItems) == 0, "Equipped filter.");
-        Check(ReadinessController.ExtractionCategory(InventoryType.ArmoryMainHand) == 1, "Weapons filter.");
-        Check(ReadinessController.ExtractionCategory(InventoryType.ArmoryHands) == 2, "Body filter.");
-        Check(ReadinessController.ExtractionCategory(InventoryType.ArmoryLegs) == 3, "Legs filter.");
-        Check(ReadinessController.ExtractionCategory(InventoryType.ArmoryNeck) == 4, "Neck filter.");
-        Check(ReadinessController.ExtractionCategory(InventoryType.ArmoryRings) == 5, "Rings filter.");
-        Check(ReadinessController.ExtractionCategory(InventoryType.Inventory4) == 6, "Inventory filter.");
-        Check(ReadinessController.ExtractionCategory(InventoryType.SaddleBag1) < 0, "No direct extraction from storage.");
+        Check(ReadinessController.ExtractMateriaCommand == 437, "Wrong extraction command.");
+        Check(ReadinessController.SupportedContainer(InventoryType.EquippedItems), "Equipped gear.");
+        foreach (var type in ReadinessInventory.Bags)
+            Check(ReadinessController.SupportedContainer((InventoryType)type), "Inventory filter.");
+        foreach (var (type, _) in ReadinessInventory.Armoury)
+            Check(ReadinessController.SupportedContainer((InventoryType)type) == ((InventoryType)type != InventoryType.ArmorySoulCrystal), "Armoury filter.");
+        Check(!ReadinessController.SupportedContainer(InventoryType.SaddleBag1), "No direct extraction from storage.");
+        Check(!ReadinessController.SupportedContainer(InventoryType.PremiumSaddleBag2), "No direct premium extraction.");
+        foreach (var state in Enum.GetValues<FishingState>())
+        {
+            var expected = state == FishingState.PoleReady ? RodActivity.BetweenCasts : RodActivity.Busy;
+            Check(ReadinessController.ClassifyRod(state, true, false, false, false) == expected, $"Unsafe fishing phase {state}.");
+        }
+        Check(ReadinessController.ClassifyRod(FishingState.None, false, false, false, false) == RodActivity.Clear, "Idle fisher blocked.");
+        for (var i = 0; i < 3; i++)
+            Check(ReadinessController.ClassifyRod(FishingState.PoleReady, true, i == 0, i == 1, i == 2) == RodActivity.Busy, "Busy rod accepted.");
 
         var gear = new InventoryItem { ItemId = 72, Quantity = 1, SpiritbondOrCollectability = 10000 };
         gear.Materia[4] = 22;
@@ -200,18 +208,30 @@ internal static class ReadinessUiTests
         other = gear;
         other.Stains[1]++;
         Check(!snapshot.Matches(&other), "Wrong dye accepted.");
-        var rows = stackalloc AgentMaterialize.MaterializeEntry[2];
-        rows[0] = new() { Item = &gear };
-        rows[1] = new() { Item = &other };
-        var sorted = stackalloc AgentMaterialize.MaterializeEntry*[2];
-        sorted[0] = rows + 1;
-        sorted[1] = rows;
-        var agent = new AgentMaterialize { ItemArray = rows, ItemArraySorted = sorted, ItemCount = 2 };
-        Check(ReadinessController.ExtractionIndex(&agent, &gear) == 1, "Extraction ignored the display order.");
-        sorted[1] = null;
-        Check(ReadinessController.ExtractionIndex(&agent, &gear) == -1, "Selection fell back to another item.");
-        agent.ItemCount = 141;
-        Check(ReadinessController.ExtractionIndex(&agent, &other) == -1, "Out-of-bounds item count accepted.");
+        // Sequential identical gear in different slots must be confirmed independently, including after UI order changes.
+        for (ushort i = 0; i < 6; i++)
+        {
+            var location = new ReadinessController.Slot(InventoryType.Inventory2, i);
+            gear.Slot = (short)i;
+            gear.SpiritbondOrCollectability = 10000;
+            Check(ReadinessController.SameFullPiece(location, snapshot, &gear), "Wrong piece before command.");
+            var pending = new ReadinessController.Extraction(location, snapshot, 12000);
+            Check(pending.Observe(1000, &gear) == ReadinessController.ExtractionResult.Waiting, "Premature completion.");
+            Check(pending.Observe(2000, null) == ReadinessController.ExtractionResult.Waiting, "Unloaded slot considered complete.");
+            other = gear;
+            other.Slot++;
+            other.SpiritbondOrCollectability = 100;
+            Check(pending.Observe(3000, &other) == ReadinessController.ExtractionResult.Waiting, "Another slot confirmed.");
+            gear.SpiritbondOrCollectability = 100;
+            Check(!ReadinessController.SameFullPiece(location, snapshot, &gear), "Double extraction accepted.");
+            Check(pending.Observe(4000, &gear) == ReadinessController.ExtractionResult.Complete, "Spiritbond reset missed.");
+        }
+        var timeout = new ReadinessController.Extraction(new(gear.Container, (ushort)gear.Slot), snapshot, 12000);
+        gear.SpiritbondOrCollectability = 10000;
+        Check(timeout.Observe(11999, &gear) == ReadinessController.ExtractionResult.Waiting, "Early timeout.");
+        Check(timeout.Observe(12000, &gear) == ReadinessController.ExtractionResult.Unconfirmed, "Unchanged bond at timeout.");
+        Check(timeout.Observe(12000, &other) == ReadinessController.ExtractionResult.Unconfirmed, "Wrong slot at timeout.");
+        Console.WriteLine("PASS six per-slot extraction receipts, changing inventory, protected storage and fishing phases.");
     }
 
     private static void Check(bool condition, string message)

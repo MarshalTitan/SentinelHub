@@ -12,12 +12,17 @@ namespace SentinelHub.Readiness;
 public sealed partial class ReadinessController
 {
     private const uint ExtractAction = 14;
+    // Extract spiritbond into materia by container and slot. Materia retrieval is a separate operation
+    // that removes an existing meld. Never route extraction through MaterializeEntryId.Retrieve.
+    internal const int ExtractMateriaCommand = 437;
+    private const uint ExtractPermission = 133;
+    private readonly Dictionary<Slot, long> delayedSlots = new();
     private const uint SaddlebagCommand = 77;
     private readonly SaddleVisit saddle = new();
     private long saddleReadyAt;
     private static readonly InventoryType[] SaddleTypes =
         [InventoryType.SaddleBag1, InventoryType.SaddleBag2, InventoryType.PremiumSaddleBag1, InventoryType.PremiumSaddleBag2];
-    private readonly record struct Slot(InventoryType Bag, ushort Index);
+    internal readonly record struct Slot(InventoryType Bag, ushort Index);
 
     // Snapshot only identity fields. Spiritbond must change and container/slot can change during a transfer.
     internal readonly record struct Gear(uint Id, InventoryItem.ItemFlags Flags, ushort Condition, uint Glamour,
@@ -39,14 +44,21 @@ public sealed partial class ReadinessController
             && item->Quantity == 1 && item->ItemId == Id && this == Read(item);
     }
 
-    private enum ExtractStep { Opening, Filtering, Confirming, Submitted }
-    private sealed class Extraction(Slot slot, Gear gear, long deadline)
+    internal enum ExtractionResult { Waiting, Complete, Unconfirmed }
+
+    internal sealed class Extraction(Slot slot, Gear gear, long deadline)
     {
         public readonly Slot Slot = slot;
-        public readonly Gear Gear = gear;
-        public readonly long Deadline = deadline;
-        public ushort Window;
-        public ExtractStep Step;
+
+        public unsafe ExtractionResult Observe(long now, InventoryItem* current)
+        {
+            // A delayed inventory update, a different item, or a temporarily unloaded container
+            // is never evidence of a successful extraction.
+            if (gear.Matches(current) && current->Container == Slot.Bag && current->Slot == Slot.Index
+                && current->SpiritbondOrCollectability < FullSpiritbond)
+                return ExtractionResult.Complete;
+            return now < deadline ? ExtractionResult.Waiting : ExtractionResult.Unconfirmed;
+        }
     }
 
     private enum TransferStep { Withdrawing, Extracting, Returning, Verifying }
@@ -69,13 +81,14 @@ public sealed partial class ReadinessController
         extraction = null;
         transfer = null;
         extractionNote = reason;
+        delayedSlots.Clear();
         saddleWasOpen = extractionPaused = false;
         saddleReadyAt = 0;
     }
 
     private void AbortExtraction(long now, string reason)
     {
-        // Never issue a second confirmation after an interruption. Give an in-flight change time to settle.
+        // Storage needs explicit recovery after an ambiguous transfer. Ordinary pieces use a per-slot delay.
         extraction = null;
         extractionNote = reason;
         extractionPaused = true;
@@ -108,14 +121,15 @@ public sealed partial class ReadinessController
 
     private unsafe void TryOpenSaddle(long now, int free)
     {
-        if (!options.ExtractSaddlebags || inDuty || saddle.Checked || free < 2) return;
+        if (!options.ExtractSaddlebags || !options.AutoOpenSaddlebag || inDuty || saddle.Checked || free < 2) return;
         var ui = UIModule.Instance();
         var map = AgentMap.Instance();
         var agents = AgentModule.Instance();
         if (ui == null || map == null || agents == null || conditions[ConditionFlag.InCombat]
             || !CanOpenSaddle(options, inDuty, map->IsPlayerMoving, ui->IsMainCommandUnlocked(SaddlebagCommand), free)) return;
         var agent = agents->GetAgentByInternalId(AgentId.InventoryBuddy);
-        if (agent == null || agent->IsAgentActive() || gui!.GetAddonByName("InventoryBuddy").IsVisible) return;
+        if (agent == null || agent->IsAgentActive() || gui!.GetAddonByName("InventoryBuddy").IsVisible
+            || !CanActOnGear()) return;
         saddle.Requested(now);
         nextExtraction = now + 1500;
         extractionNote = "Checking saddlebags.";
@@ -147,7 +161,7 @@ public sealed partial class ReadinessController
         && Extractable(item->SpiritbondOrCollectability, item->IsCollectable() || row.IsCollectable,
             row.MaterializeType, row.EquipSlotCategory.RowId != 0);
 
-    private unsafe Slot? FindSlot(InventoryManager* manager, InventoryType type, bool empty = false)
+    private unsafe Slot? FindSlot(InventoryManager* manager, InventoryType type, long now, bool empty = false)
     {
         var bag = manager->GetInventoryContainer(type);
         if (bag == null || !bag->IsLoaded || bag->Items == null || bag->Type != type || bag->Size is <= 0 or > 140) return null;
@@ -155,7 +169,14 @@ public sealed partial class ReadinessController
         {
             var item = bag->GetInventorySlot(i);
             if (item == null || item->IsSymbolic) continue;
-            if (empty ? item->ItemId == 0 : Eligible(item)) return new Slot(type, i);
+            if (empty ? item->ItemId != 0 : !Eligible(item)) continue;
+            var slot = new Slot(type, i);
+            if (!empty && delayedSlots.TryGetValue(slot, out var retryAt))
+            {
+                if (now < retryAt) continue;
+                delayedSlots.Remove(slot);
+            }
+            return slot;
         }
         return null;
     }
@@ -193,20 +214,23 @@ public sealed partial class ReadinessController
             return;
         }
         extractionNote = null;
-        Slot? candidate = FindSlot(manager, InventoryType.EquippedItems);
+        Slot? candidate = FindSlot(manager, InventoryType.EquippedItems, now);
         foreach (var type in ReadinessInventory.Bags)
-            candidate ??= FindSlot(manager, (InventoryType)type);
+            candidate ??= FindSlot(manager, (InventoryType)type, now);
         foreach (var (type, _) in ReadinessInventory.Armoury)
-            candidate ??= FindSlot(manager, (InventoryType)type);
+            if (SupportedContainer((InventoryType)type)) candidate ??= FindSlot(manager, (InventoryType)type, now);
         if (candidate is { } slot)
         {
             var item = Resolve(manager, slot);
-            if (Eligible(item) && !BeginExtraction(now, actions, slot, Gear.Read(item))) nextExtraction = now + 4000;
+            if (!Eligible(item) || !BeginExtraction(now, actions, slot, Gear.Read(item))) nextExtraction = now + 4000;
             return;
         }
+        if (delayedSlots.Any(x => now < x.Value)) extractionNote = "Unconfirmed piece deferred. Other gear will still be checked.";
         if (!open)
         {
-            if (options.ExtractSaddlebags && !inDuty && free < 2)
+            if (options.ExtractSaddlebags && !options.AutoOpenSaddlebag && extractionNote == null)
+                extractionNote = "Open the saddlebag to check stored gear.";
+            else if (options.ExtractSaddlebags && !inDuty && free < 2)
                 extractionNote = "Saddlebag extraction needs two free inventory slots.";
             else TryOpenSaddle(now, free);
             return;
@@ -221,7 +245,7 @@ public sealed partial class ReadinessController
             var container = manager->GetInventoryContainer(type);
             if (container == null || !container->IsLoaded || container->Items == null || container->Size <= 0)
             { loaded = false; continue; }
-            candidate ??= FindSlot(manager, type);
+            candidate ??= FindSlot(manager, type, now);
         }
         if (candidate is not { } stored)
         {
@@ -232,7 +256,7 @@ public sealed partial class ReadinessController
         }
         Slot? destination = null;
         foreach (var bag in ReadinessInventory.Bags)
-            destination ??= FindSlot(manager, (InventoryType)bag, empty: true);
+            destination ??= FindSlot(manager, (InventoryType)bag, now, empty: true);
         var source = Resolve(manager, stored);
         var target = destination.HasValue ? Resolve(manager, destination.Value) : null;
         if (destination is not { } bagSlot || !Eligible(source)
@@ -242,7 +266,7 @@ public sealed partial class ReadinessController
             FinishSaddleCheck();
             return;
         }
-        if (actions->GetActionStatus(ActionType.GeneralAction, ExtractAction) != 0 || conditions[ConditionFlag.InCombat])
+        if (!ExtractionAvailable(actions) || !CanActOnGear())
         {
             extractionNote = "Materia Extraction is unavailable. Reopen the saddlebag to try again.";
             FinishSaddleCheck();
@@ -264,7 +288,7 @@ public sealed partial class ReadinessController
         var move = transfer!;
         if (now >= move.Deadline)
         {
-            // A verified withdrawal can still be returned if the extraction list never opened.
+            // A verified withdrawal can still be returned if the extraction command was unavailable.
             // A late or unverified move must never start a new return attempt.
             if (move.Step != TransferStep.Withdrawing || !move.Withdrawn) transfer = null;
             AbortExtraction(now, "Transfer interrupted. Check inventory and saddlebag before toggling Auto to retry.");
@@ -315,7 +339,7 @@ public sealed partial class ReadinessController
         }
         if (!CanReturn(move.Withdrawn && move.Step == TransferStep.Returning, move.Gear.Matches(bag), origin->ItemId == 0,
             extraction != null || gui!.GetAddonByName("MaterializeDialog").IsVisible, SaddleWindow() != null, inDuty)
-            || conditions[ConditionFlag.InCombat]) return;
+            || !CanActOnGear()) return;
         if (manager->MoveItemSlot(move.Bag.Bag, move.Bag.Index, move.Origin.Bag, move.Origin.Index, true) != 0)
         {
             transfer = null;
@@ -326,119 +350,75 @@ public sealed partial class ReadinessController
         nextAction = now + 1000;
     }
 
+    private bool CanActOnGear() => !InCombatNow() && !extractionInterrupted && !conditions[ConditionFlag.Occupied39]
+        && objects.LocalPlayer is { IsCasting: false, IsDead: false } actor
+        && ExtractionAreaClear(ReadRod(actor.ClassJob.RowId));
+
+    private static unsafe bool ExtractionAvailable(ActionManager* actions)
+    {
+        var state = Conditions.Instance();
+        return state != null && state->HasPermission(ExtractPermission)
+            && actions->GetActionStatus(ActionType.GeneralAction, ExtractAction) == 0;
+    }
+
+    internal static bool SupportedContainer(InventoryType type) => type is
+        InventoryType.EquippedItems or InventoryType.Inventory1 or InventoryType.Inventory2 or InventoryType.Inventory3
+        or InventoryType.Inventory4 or InventoryType.ArmoryMainHand or InventoryType.ArmoryOffHand or InventoryType.ArmoryHead
+        or InventoryType.ArmoryBody or InventoryType.ArmoryHands or InventoryType.ArmoryLegs or InventoryType.ArmoryFeets
+        or InventoryType.ArmoryEar or InventoryType.ArmoryNeck or InventoryType.ArmoryWrist or InventoryType.ArmoryRings;
+
+    internal static unsafe bool SameFullPiece(Slot slot, Gear gear, InventoryItem* current)
+        => SupportedContainer(slot.Bag) && gear.Matches(current) && current->Container == slot.Bag
+            && current->Slot == slot.Index && current->SpiritbondOrCollectability == FullSpiritbond;
+
     private unsafe bool BeginExtraction(long now, ActionManager* actions, Slot slot, Gear gear)
     {
-        if (gui!.GetAddonByName("Materialize").IsVisible || gui.GetAddonByName("MaterializeDialog").IsVisible
-            || conditions[ConditionFlag.InCombat] || actions->GetActionStatus(ActionType.GeneralAction, ExtractAction) != 0
-            || !actions->UseAction(ActionType.GeneralAction, ExtractAction, mode: ActionManager.UseActionMode.Macro)) return false;
-        extraction = new(slot, gear, now + 18000);
-        extractionNote = "Waiting for the game's extraction window.";
+        if (extraction != null || !CanActOnGear() || !ExtractionAvailable(actions))
+        {
+            extractionNote = "Waiting for the game to allow extraction.";
+            return false;
+        }
+        var manager = InventoryManager.Instance();
+        var current = Resolve(manager, slot);
+        if (!SameFullPiece(slot, gear, current) || !Eligible(current) || manager->GetEmptySlotsInBag() < 1) return false;
+        if (transfer is { } move)
+        {
+            var origin = Resolve(manager, move.Origin);
+            if (!move.Withdrawn || move.Bag != slot || origin == null || origin->ItemId != 0 || SaddleWindow() == null)
+                return false;
+        }
+        if (InCombatNow()) return false;
+        // Only an observed bond reset proves success. The dispatcher return value is not a server receipt.
+        extraction = new(slot, gear, now + 12000);
+        var accepted = GameMain.ExecuteCommand(ExtractMateriaCommand, (int)slot.Bag, slot.Index);
+        extractionNote = accepted ? "Waiting for spiritbond to reset." : "Checking whether the game accepted extraction.";
         return true;
     }
 
-    internal static int ExtractionCategory(InventoryType type) => type switch
+    private unsafe void ObserveExtraction(long now)
     {
-        InventoryType.EquippedItems => 0,
-        InventoryType.ArmoryMainHand or InventoryType.ArmoryOffHand => 1,
-        InventoryType.ArmoryHead or InventoryType.ArmoryBody or InventoryType.ArmoryHands => 2,
-        InventoryType.ArmoryLegs or InventoryType.ArmoryFeets => 3,
-        InventoryType.ArmoryEar or InventoryType.ArmoryNeck => 4,
-        InventoryType.ArmoryWrist or InventoryType.ArmoryRings => 5,
-        InventoryType.Inventory1 or InventoryType.Inventory2 or InventoryType.Inventory3 or InventoryType.Inventory4 => 6,
-        _ => -1,
-    };
-
-    private static unsafe void SelectMaterialize(AtkUnitBase* window, int action, int index)
-    {
-        var args = stackalloc AtkValue[2];
-        args[0] = new() { Type = AtkValueType.Int, Int = action };
-        args[1] = action == 1 ? new() { Type = AtkValueType.Int, Int = index }
-            : new() { Type = AtkValueType.UInt, UInt = (uint)index };
-        window->FireCallback(2, args);
-    }
-
-    // Use the game's extraction list and its specific dialog. Materia retrieval removes melds and is never used.
-    private unsafe void AdvanceExtraction(long now)
-    {
-        var run = extraction!;
-        var manager = InventoryManager.Instance();
-        var item = Resolve(manager, run.Slot);
-        var window = gui!.GetAddonByName<AtkUnitBase>("Materialize");
-        var dialog = gui.GetAddonByName<AddonMaterializeDialog>("MaterializeDialog");
-        var visible = window != null && window->IsVisible && window->IsReady;
-        var prompt = dialog != null && dialog->AtkUnitBase.IsVisible && dialog->AtkUnitBase.IsReady;
-        if (transfer is { } stored && run.Step != ExtractStep.Submitted)
+        var pending = extraction!;
+        var result = pending.Observe(now, Resolve(InventoryManager.Instance(), pending.Slot));
+        if (result == ExtractionResult.Waiting) return;
+        extraction = null;
+        nextAction = nextExtraction = now + 1500;
+        if (result == ExtractionResult.Unconfirmed)
         {
-            var origin = Resolve(manager, stored.Origin);
-            if (!stored.Withdrawn || origin == null || origin->ItemId != 0 || SaddleWindow() == null)
+            if (transfer != null)
             {
-                AbortExtraction(now, "Storage changed. Check inventory and saddlebag, then toggle Auto to retry.");
+                AbortExtraction(now, "Stored gear not confirmed. Check both bags, then toggle Auto to retry.");
                 return;
             }
-        }
-        if (!run.Gear.Matches(item) || (run.Window != 0 && (visible ? run.Window != window->Id : run.Step != ExtractStep.Submitted)))
-        {
-            AbortExtraction(now, "Gear or window changed. Toggle Auto to retry.");
+            delayedSlots[pending.Slot] = now + 60000;
+            extractionNote = "Spiritbond did not reset. Skipping this slot for one minute.";
             return;
         }
-        if (run.Step == ExtractStep.Submitted)
+        extractionNote = null;
+        if (transfer is { } move)
         {
-            if (item->SpiritbondOrCollectability >= FullSpiritbond || prompt || conditions[ConditionFlag.Occupied39]) return;
-            var current = AgentMaterialize.Instance();
-            if (visible && window->Id == run.Window && current != null && current->Category == ExtractionCategory(run.Slot.Bag))
-                window->Close(true);
-            extraction = null;
-            nextAction = nextExtraction = now + 1500;
-            extractionNote = null;
-            if (transfer is { } move) move.Step = TransferStep.Returning;
-            return;
+            move.Step = TransferStep.Returning;
+            move.Deadline = now + 30000;
+            extractionNote = "Returning extracted gear to the saddlebag.";
         }
-        if (!visible || conditions[ConditionFlag.Occupied39]) return;
-        var category = ExtractionCategory(run.Slot.Bag);
-        var agent = AgentMaterialize.Instance();
-        if (agent == null || !agent->IsAgentActive() || category < 0 || !Eligible(item) || !options.AutoExtract
-            || manager->GetEmptySlotsInBag() == 0 || conditions[ConditionFlag.InCombat]) return;
-        if (run.Step == ExtractStep.Confirming)
-        {
-            if (!prompt || dialog->YesButton == null || dialog->YesButton->AtkComponentBase.OwnerNode == null
-                || !dialog->YesButton->AtkComponentBase.OwnerNode->AtkResNode.IsVisible() || !dialog->YesButton->IsEnabled) return;
-            if (!CanConfirm(run.Window == window->Id && agent->Category == category, run.Gear.Matches(item),
-                agent->SelectedItem == item, dialog->YesButton != null && dialog->YesButton->IsEnabled,
-                Eligible(item), conditions[ConditionFlag.InCombat], manager->GetEmptySlotsInBag() > 0))
-            {
-                AbortExtraction(now, "Extraction selection changed. Check the dialog before retrying.");
-                return;
-            }
-            run.Step = ExtractStep.Submitted;
-            dialog->AtkUnitBase.FireCallbackInt(0);
-            extractionNote = "Waiting for spiritbond to reset.";
-            return;
-        }
-        if (prompt) { AbortExtraction(now, "Another extraction dialog is open. Toggle Auto to retry."); return; }
-        if (run.Step == ExtractStep.Opening)
-        {
-            run.Window = window->Id;
-            run.Step = ExtractStep.Filtering;
-            if (agent->Category != category) { SelectMaterialize(window, 1, category); return; }
-        }
-        if (agent->Category != category) return;
-        var index = ExtractionIndex(agent, item);
-        if (index < 0) return;
-        run.Step = ExtractStep.Confirming;
-        SelectMaterialize(window, 2, index);
-    }
-
-    internal static unsafe int ExtractionIndex(AgentMaterialize* agent, InventoryItem* item)
-    {
-        if (item == null || agent == null || agent->ItemArray == null || agent->ItemArraySorted == null
-            || agent->ItemCount is <= 0 or > 140) return -1;
-        for (var i = 0; i < agent->ItemCount; i++)
-        {
-            var row = agent->ItemArraySorted[i];
-            if (row < agent->ItemArray || row >= agent->ItemArray + 140
-                || ((nuint)row - (nuint)agent->ItemArray) % (nuint)sizeof(AgentMaterialize.MaterializeEntry) != 0) continue;
-            if (row->Item == item) return i;
-        }
-        return -1;
     }
 }

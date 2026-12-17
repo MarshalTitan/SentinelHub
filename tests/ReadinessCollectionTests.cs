@@ -95,7 +95,72 @@ internal static class ReadinessCollectionTests
             s.StanceOffTank = true;
             Check(!MainTank(s));
         });
-        test("Extraction needs eligible gear, confirmed selection, room and verified saddlebag slots", () =>
+        test("Open world tank stances accept level grants but never press the release action", () =>
+        {
+            var s = new ReadinessSettings { AutoStance = true, MainTank = true, StanceContent = ReadinessContent.Dungeon };
+            Check(StanceUnlocked(0, false) && !StanceUnlocked(17, false) && StanceUnlocked(17, true));
+            foreach (var job in new uint[] { 1, 3, 19, 21, 32, 37 })
+            {
+                var local = new PartyFoodMember(1, "", job, true, FoodState.Unknown, null, false);
+                var action = ReadinessPolicy.Stance(job).Action;
+                Check(CanEnableStance(s, local, 10, 10, StanceUnlocked(0, false), action));
+                Check(!CanEnableStance(s, local, 9, 10, StanceUnlocked(0, false), action));
+                Check(!CanEnableStance(s, local, 100, 10, true, action + 1));
+                Check(!CanEnableStance(s, local with { Stance = true }, 100, 10, true, action));
+            }
+            var gate = new ReadinessActionGate();
+            Check(!gate.Ready(28, 0, true));
+            for (var i = 1; i <= 3; i++) { Check(gate.Ready(28, i * 6000, true)); gate.Submitted(i * 6000, 6000); }
+            Check(gate.Paused && !gate.Ready(28, 53000, true));
+            Check(!gate.Ready(28, 54000, true) && gate.Ready(28, 54750, true));
+        });
+        test("Idle extraction waits for a safe location and yields to combat, duties and fishing", () =>
+        {
+            var s = JsonSerializer.Deserialize<ReadinessSettings>("{\"AutoExtract\":true}")!;
+            Check(s.ExtractSanctuaryOnly && s.ExtractIdleSeconds == 10 && !s.AutoOpenSaddlebag);
+            Check(CanExtractHere(s, false, false, false, false, true, false, RodActivity.Clear));
+            for (int i = 0; i < 7; i++)
+                Check(!CanExtractHere(s, i == 0, i == 1, i == 2, i == 3, i != 4, i == 5,
+                    i == 6 ? RodActivity.BetweenCasts : RodActivity.Clear));
+            s.ExtractSanctuaryOnly = false;
+            Check(CanExtractHere(s, false, false, false, false, false, false, RodActivity.Clear));
+            Check(!CanExtractHere(s, false, false, false, false, false, false, RodActivity.Busy));
+            Check(!CanExtractHere(s, true, false, false, false, false, false, RodActivity.Clear));
+            s.AutoExtract = false;
+            Check(!CanExtractHere(s, false, false, false, false, true, false, RodActivity.Clear));
+            s.ExtractIdleSeconds = -1; s.Normalize(); Check(s.ExtractIdleSeconds == 2);
+            s.ExtractIdleSeconds = 900; s.Normalize(); Check(s.ExtractIdleSeconds == 120);
+            var clock = new ExtractionIdle();
+            for (int i = 0; i < 10; i++) Check(!clock.Ready(i * 1000, 10));
+            Check(clock.Ready(10000, 10));
+            for (int i = 11; i <= 16; i++) clock.KeepBatch(i * 1000);
+            Check(clock.Ready(17500, 10));
+            clock.Reset();
+            Check(!clock.Ready(18500, 10));
+            Check(!clock.Ready(30000, 10));
+        });
+        test("Critical gear observed during a cast can use a brief safe gap after revalidation", () =>
+        {
+            var gate = new ReadinessActionGate();
+            Check(!gate.Ready(72, 0));
+            Check(gate.Ready(72, 4000) && !RepairAllowed(false, RodActivity.Busy, true));
+            Check(gate.Ready(72, 4750) && RepairAllowed(false, RodActivity.BetweenCasts, true));
+            gate.Submitted(4750, 15000);
+            Check(!gate.Ready(72, 5500) && !gate.Ready(0, 6250));
+            Check(!gate.Ready(72, 13000) && !gate.Ready(73, 13750));
+        });
+        test("Only critical repairs may run between casts and never during combat or a catch", () =>
+        {
+            var s = new ReadinessSettings { AutoRepair = true, RepairWarning = 25, RepairCritical = 10 };
+            Check(RequiresRepair(s, 7500) && !RequiresRepair(s, 7500, true));
+            Check(RequiresRepair(s, 3000, true) && RequiresRepair(s, 0, true));
+            Check(RepairAllowed(false, RodActivity.Clear, false) && RepairAllowed(false, RodActivity.BetweenCasts, true));
+            Check(!RepairAllowed(false, RodActivity.BetweenCasts, false) && !RepairAllowed(false, RodActivity.Busy, true));
+            foreach (var state in Enum.GetValues<RodActivity>()) Check(!RepairAllowed(true, state, true));
+            s.AutoRepair = false;
+            Check(!RequiresRepair(s, 0, true));
+        });
+        test("Extraction needs eligible gear, room and verified saddlebag slots", () =>
         {
             Check(Extractable(10000, false, 1, true) && !Extractable(9999, false, 1, true));
             Check(!Extractable(10000, true, 1, true) && !Extractable(10000, false, 0, true));
@@ -106,9 +171,6 @@ internal static class ReadinessCollectionTests
             Check(CanTransfer(s, false, true, 2, true) && !CanTransfer(s, true, true, 2, true));
             Check(!CanTransfer(s, false, false, 2, true) && !CanTransfer(s, false, true, 1, true));
             Check(!CanTransfer(s, false, true, 2, false));
-            Check(CanConfirm(true, true, true, true, true, false, true));
-            for (var i = 0; i < 7; i++)
-                Check(!CanConfirm(i != 0, i != 1, i != 2, i != 3, i != 4, i == 5, i != 6));
             Check(CanReturn(true, true, true, false, true, false));
             for (var i = 0; i < 6; i++)
                 Check(!CanReturn(i != 0, i != 1, i != 2, i == 3, i != 4, i == 5));
@@ -118,6 +180,8 @@ internal static class ReadinessCollectionTests
             var s = new ReadinessSettings { AutoExtract = true };
             Check(!CanOpenSaddle(s, false, false, true, 2));
             s.ExtractSaddlebags = true;
+            Check(!CanOpenSaddle(s, false, false, true, 2));
+            s.AutoOpenSaddlebag = true;
             Check(CanOpenSaddle(s, false, false, true, 2));
             Check(!CanOpenSaddle(s, true, false, true, 2) && !CanOpenSaddle(s, false, true, true, 2));
             Check(!CanOpenSaddle(s, false, false, false, 2) && !CanOpenSaddle(s, false, false, true, 1));
