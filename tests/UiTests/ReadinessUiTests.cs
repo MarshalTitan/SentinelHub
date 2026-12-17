@@ -80,6 +80,31 @@ internal static class ReadinessUiTests
                 io.AddMousePosEvent(-100, -100);
                 Check(!controller.Preview && !window.IsOpen, "Preview close did not return the notification window to idle.");
             }
+            var auto = new ReadinessSettings
+            {
+                AutoRepair = true, AutoExtract = true, ExtractSaddlebags = true, AutoFood = true,
+                AutoStance = true, MainTank = true,
+            };
+            var actions = new ReadinessPanel(auto, null, () => { });
+            foreach (var scale in new[] { .85f, 1.35f })
+            for (var i = 0; i < 3; i++)
+            {
+                io.FontGlobalScale = scale;
+                ImGui.NewFrame();
+                ImGui.SetNextWindowSize(new(340, 680), ImGuiCond.Always);
+                ImGui.Begin("Readiness automation fixture");
+                foreach (var check in ReadinessPolicy.Checks)
+                {
+                    ImGui.PushID((int)check);
+                    actions.DrawActions(check);
+                    ImGui.PopID();
+                }
+                var root = ImGui.GetCurrentContext().CurrentWindow;
+                if (i == 2) Check(root.ContentSize.X <= root.Size.X + 1 && !root.ScrollbarX, "Readiness actions overflowed.");
+                ImGui.End();
+                ImGui.Render();
+            }
+            io.FontGlobalScale = 1.25f;
             var entries = new[]
             {
                 new CollectionEntry(1, "A localized name that wraps on narrower windows", "Example", 20, true, "7.5", true,

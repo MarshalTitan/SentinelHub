@@ -4,7 +4,7 @@ Optional ecosystem control center for MarshalTitan Sentinel plugins. Open with `
 
 ## Readiness and Minions
 
-Enable individual character reminders or the optional Party Readiness overlay under **Readiness**. Browse native minion ownership and acquisition details from **Mount Collection → Minions**. See [settings, data sources and in-game checks](docs/READINESS_COLLECTIONS.md).
+Under **Readiness**, configure character reminders, the Party Readiness overlay and optional automatic self-repair, materia extraction, meals and main-tank stance. Each action starts off. Browse native minion ownership and acquisition details from **Mount Collection → Minions**. See [settings, data sources and in-game checks](docs/READINESS_COLLECTIONS.md).
 
 ## Treasure Maps - 0.9.0.10
 

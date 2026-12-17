@@ -6,10 +6,10 @@ namespace SentinelHub.Readiness;
 
 internal sealed class ReadinessInventory(IDataManager data, IGameInventory inventory, IUnlockState unlocks)
 {
-    private static readonly GameInventoryType[] Bags =
+    internal static readonly GameInventoryType[] Bags =
         [GameInventoryType.Inventory1, GameInventoryType.Inventory2, GameInventoryType.Inventory3, GameInventoryType.Inventory4];
 
-    private static readonly (GameInventoryType Type, string Name)[] Armoury =
+    internal static readonly (GameInventoryType Type, string Name)[] Armoury =
     [
         (GameInventoryType.ArmoryMainHand, "Main hand"), (GameInventoryType.ArmoryOffHand, "Off hand"),
         (GameInventoryType.ArmoryHead, "Head"), (GameInventoryType.ArmoryBody, "Body"),
@@ -89,7 +89,7 @@ internal sealed class ReadinessInventory(IDataManager data, IGameInventory inven
             if (repair && item.ClassJobRepair.RowId != 0)
             {
                 // Game condition uses 300 units per percent. Reserve 0% for exactly broken gear.
-                var percent = slot.Condition == 0 ? 0 : (int)Math.Clamp(slot.Condition / 300, 1u, 100u);
+                var percent = ReadinessActionPolicy.ConditionPercent(slot.Condition);
                 if (percent <= options.RepairWarning) repairs.Add($"{item.Name} ({percent}%)");
                 if (percent < lowest)
                 {

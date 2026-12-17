@@ -36,7 +36,8 @@ public sealed partial class ReadinessController : IDisposable
 
     public ReadinessController(ReadinessSettings options, IClientState client, IPlayerState player,
         ICondition conditions, IObjectTable objects, IPartyList party, IDutyState duties,
-        IDataManager data, IUnlockState unlocks, IGameInventory inventory, System.Action? sampleFailed = null)
+        IDataManager data, IUnlockState unlocks, IGameInventory inventory, System.Action? sampleFailed = null,
+        IGameGui? gameGui = null)
     {
         this.options = options;
         this.client = client;
@@ -48,6 +49,9 @@ public sealed partial class ReadinessController : IDisposable
         this.data = data;
         this.unlocks = unlocks;
         this.inventory = new(data, inventory, unlocks);
+        bags = inventory;
+        gui = gameGui;
+        ConfigureActions();
         this.sampleFailed = sampleFailed ?? (() => { });
         notifications = new(options);
         partyWindow = new(options.Party);
@@ -67,6 +71,7 @@ public sealed partial class ReadinessController : IDisposable
     public void Configure()
     {
         nextSample = nextInventory = 0;
+        ConfigureActions();
         if (!options.Party.Enabled) partyWindow.Reset();
         notifications.Refresh(Environment.TickCount64, combat);
     }
@@ -114,7 +119,7 @@ public sealed partial class ReadinessController : IDisposable
         nextSample = now + 750;
         var enabled = false;
         foreach (var check in ReadinessPolicy.Checks) enabled |= options.Rule(check).Enabled;
-        if (!enabled && !options.Party.Enabled)
+        if (!enabled && !options.Party.Enabled && !ReadinessActionPolicy.Enabled(options))
         {
             notifications.Refresh(now, false);
             return;
@@ -165,6 +170,7 @@ public sealed partial class ReadinessController : IDisposable
             readyCheck = countdown = false;
             foodEventUntil = 0;
             lastStance = null;
+            ResetActions();
             partyWindow.Reset(preserveManual: true);
             nextInventory = 0;
         }
@@ -191,7 +197,7 @@ public sealed partial class ReadinessController : IDisposable
         var showParty = partyOptions.Enabled && (partyWindow.Open || partyOptions.OnFoodLost
             || (entered && partyOptions.OnDuty) || (readyStarted && partyOptions.OnReadyCheck)
             || (countdownStarted && partyOptions.OnCountdown));
-        var localStatus = foodEnabled || stanceEnabled || showParty
+        var localStatus = foodEnabled || stanceEnabled || showParty || ReadinessActionPolicy.NeedsStatus(options)
             ? ReadMember(player.ContentId, local, showParty ? local.Name.TextValue : "", local.ClassJob.RowId, true)
             : default;
         var others = showParty || (stanceEnabled && options.StanceOtherTank && ReadinessPolicy.Stance(localStatus.Job).Action != 0)
@@ -246,10 +252,13 @@ public sealed partial class ReadinessController : IDisposable
         }
         if (notifications.Observe(signals, now, duty, combat) && options.Window.Sound) Sound(options.Window.Tone);
         else if (playPartySound) Sound(partyOptions.Window.Tone);
+        if (ReadinessActionPolicy.Enabled(options))
+            RunActions(now, localStatus);
     }
 
     private void Unavailable(long now)
     {
+        ResetActions();
         foreach (var check in ReadinessPolicy.Checks) readings[(int)check] = ReadinessInventory.Unavailable(check);
         for (var i = 0; i < signals.Length; i++) signals[i] = new(readings[i], false, false, false);
         notifications.Observe(signals, now, duty, false);
@@ -383,6 +392,7 @@ public sealed partial class ReadinessController : IDisposable
 
     private void ResetSession()
     {
+        ResetActions();
         character = 0;
         duty = 0;
         inDuty = dutyEntryPending = combat = readyCheck = countdown = false;
@@ -411,6 +421,7 @@ public sealed partial class ReadinessController : IDisposable
     public void Dispose()
     {
         disabled = true;
+        ConfigureActions();
         client.Login -= OnLogin;
         client.Logout -= OnLogout;
         client.TerritoryChanged -= OnTerritory;

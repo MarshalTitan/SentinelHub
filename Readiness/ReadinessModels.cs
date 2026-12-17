@@ -78,6 +78,15 @@ public sealed class ReadinessSettings
     public bool RepairBroken { get; set; } = true;
     public bool RepairOnDuty { get; set; } = true;
     public bool RepairOnLow { get; set; } = true;
+    public bool AutoRepair { get; set; }
+    public bool RepairAtCritical { get; set; }
+    public bool AutoExtract { get; set; }
+    public bool ExtractSaddlebags { get; set; }
+    public bool AutoFood { get; set; }
+    public uint FoodItemId { get; set; }
+    public bool FoodHq { get; set; }
+    public bool AutoStance { get; set; }
+    public bool MainTank { get; set; }
     public int FoodMinutes { get; set; } = 5;
     public bool FoodMissing { get; set; } = true;
     public bool FoodExpiring { get; set; } = true;
@@ -116,6 +125,9 @@ public sealed class ReadinessSettings
         foreach (var check in Reminders.Keys.Where(check => !Enum.IsDefined(check)).ToArray()) Reminders.Remove(check);
         RepairWarning = Math.Clamp(RepairWarning, 1, 100);
         RepairCritical = Math.Clamp(RepairCritical, 1, RepairWarning);
+        if (StanceOffTank) MainTank = false;
+        if (FoodItemId >= 500_000) FoodItemId = 0;
+        if (FoodItemId == 0) FoodHq = false;
         FoodMinutes = Math.Clamp(FoodMinutes, 1, 30);
         FoodContent &= ReadinessContent.All;
         StanceContent &= ReadinessContent.All;
