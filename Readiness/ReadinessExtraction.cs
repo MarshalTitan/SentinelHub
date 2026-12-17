@@ -11,12 +11,16 @@ namespace SentinelHub.Readiness;
 
 public sealed partial class ReadinessController
 {
-    private const uint ExtractAction = 14;
-    // Extract spiritbond into materia by container and slot. Materia retrieval is a separate operation
-    // that removes an existing meld. Never route extraction through MaterializeEntryId.Retrieve.
-    internal const int ExtractMateriaCommand = 437;
+    // General action 14 opens the list. Use it only to check availability.
+    private const uint ExtractionMenu = 14;
     private const uint ExtractPermission = 133;
-    private readonly Dictionary<Slot, long> delayedSlots = new();
+    // The slot command and the self-targeted action are both required for spiritbond extraction.
+    // MaterializeEntryId.Retrieve removes a meld and must never be used for this operation.
+    internal const int ExtractMateriaCommand = 437;
+    internal const uint ExtractMateriaAction = 2469;
+    private readonly ExtractionRecovery recovery = new();
+    internal string? ExtractionWarning => options.AutoExtract ? recovery.Warning : null;
+    internal bool ExtractionPaused => extractionPaused;
     private const uint SaddlebagCommand = 77;
     private readonly SaddleVisit saddle = new();
     private long saddleReadyAt;
@@ -44,11 +48,60 @@ public sealed partial class ReadinessController
             && item->Quantity == 1 && item->ItemId == Id && this == Read(item);
     }
 
+    internal enum ExtractionStart { Blocked, SlotDeclined, ActionDeclined, Submitted }
     internal enum ExtractionResult { Waiting, Complete, Unconfirmed }
+
+    internal sealed class ExtractionRecovery
+    {
+        private readonly Dictionary<Slot, long> delayed = new();
+        private int consecutive;
+        private long retryAt;
+        public string? Warning { get; private set; }
+        public bool Waiting(long now) => now < retryAt;
+        public bool Deferred(Slot slot, long now) => delayed.TryGetValue(slot, out var until) && now < until;
+
+        public void Failed(Slot slot, long now, string reason)
+        {
+            delayed[slot] = now + 60000;
+            Warning = $"{slot.Bag}, slot {slot.Index + 1} — {reason}";
+            if (++consecutive < 3) return;
+            retryAt = now + 120000;
+            consecutive = 0;
+        }
+
+        public void Confirmed()
+        {
+            consecutive = 0;
+            retryAt = 0;
+            Warning = null;
+        }
+
+        public void Reset()
+        {
+            delayed.Clear();
+            Confirmed();
+        }
+    }
 
     internal sealed class Extraction(Slot slot, Gear gear, long deadline)
     {
         public readonly Slot Slot = slot;
+
+        // Run the pair synchronously. A selection alone is not an extraction request, and an
+        // accepted action still needs independent confirmation from the same inventory slot.
+        internal static unsafe ExtractionStart Submit(ref Extraction? pending, long now, Slot source, Gear expected,
+            InventoryItem* current, ulong self, Func<int, int, int, bool> select,
+            Func<ActionType, uint, ulong, ActionManager.UseActionMode, bool> use)
+        {
+            if (pending != null || self is 0 or 0xE000_0000 || !SameFullPiece(source, expected, current))
+                return ExtractionStart.Blocked;
+            if (!select(ExtractMateriaCommand, (int)source.Bag, source.Index))
+                return ExtractionStart.SlotDeclined;
+            if (!use(ActionType.Action, ExtractMateriaAction, self, ActionManager.UseActionMode.Macro))
+                return ExtractionStart.ActionDeclined;
+            pending = new(source, expected, now + 12000);
+            return ExtractionStart.Submitted;
+        }
 
         public unsafe ExtractionResult Observe(long now, InventoryItem* current)
         {
@@ -81,7 +134,7 @@ public sealed partial class ReadinessController
         extraction = null;
         transfer = null;
         extractionNote = reason;
-        delayedSlots.Clear();
+        recovery.Reset();
         saddleWasOpen = extractionPaused = false;
         saddleReadyAt = 0;
     }
@@ -171,11 +224,7 @@ public sealed partial class ReadinessController
             if (item == null || item->IsSymbolic) continue;
             if (empty ? item->ItemId != 0 : !Eligible(item)) continue;
             var slot = new Slot(type, i);
-            if (!empty && delayedSlots.TryGetValue(slot, out var retryAt))
-            {
-                if (now < retryAt) continue;
-                delayedSlots.Remove(slot);
-            }
+            if (!empty && recovery.Deferred(slot, now)) continue;
             return slot;
         }
         return null;
@@ -197,10 +246,16 @@ public sealed partial class ReadinessController
         if (!open && saddle.Opening(now)) { nextExtraction = now + 1500; return; }
         if (open && now < saddleReadyAt) return;
         if (now < nextExtraction) return;
+        if (recovery.Waiting(now))
+        {
+            extractionNote = "Three failed attempts. Retrying automatically after two minutes.";
+            FinishSaddleCheck();
+            return;
+        }
         lastGearScan = now;
         nextExtraction = now + 15000;
         var manager = InventoryManager.Instance();
-        if (manager == null || data.GetExcelSheet<GeneralAction>().GetRowOrDefault(ExtractAction) is not { } action
+        if (manager == null || data.GetExcelSheet<GeneralAction>().GetRowOrDefault(ExtractionMenu) is not { } action
             || !unlocks.IsGeneralActionUnlocked(action))
         {
             extractionNote = "Waiting for Materia Extraction to unlock.";
@@ -225,7 +280,7 @@ public sealed partial class ReadinessController
             if (!Eligible(item) || !BeginExtraction(now, actions, slot, Gear.Read(item))) nextExtraction = now + 4000;
             return;
         }
-        if (delayedSlots.Any(x => now < x.Value)) extractionNote = "Unconfirmed piece deferred. Other gear will still be checked.";
+        if (recovery.Warning != null) extractionNote = "Waiting to recheck any remaining eligible gear.";
         if (!open)
         {
             if (options.ExtractSaddlebags && !options.AutoOpenSaddlebag && extractionNote == null)
@@ -358,7 +413,7 @@ public sealed partial class ReadinessController
     {
         var state = Conditions.Instance();
         return state != null && state->HasPermission(ExtractPermission)
-            && actions->GetActionStatus(ActionType.GeneralAction, ExtractAction) == 0;
+            && actions->GetActionStatus(ActionType.GeneralAction, ExtractionMenu) == 0;
     }
 
     internal static bool SupportedContainer(InventoryType type) => type is
@@ -380,19 +435,54 @@ public sealed partial class ReadinessController
         }
         var manager = InventoryManager.Instance();
         var current = Resolve(manager, slot);
-        if (!SameFullPiece(slot, gear, current) || !Eligible(current) || manager->GetEmptySlotsInBag() < 1) return false;
+        if (!Eligible(current) || manager->GetEmptySlotsInBag() < 1) return false;
         if (transfer is { } move)
         {
             var origin = Resolve(manager, move.Origin);
             if (!move.Withdrawn || move.Bag != slot || origin == null || origin->ItemId != 0 || SaddleWindow() == null)
                 return false;
         }
-        if (InCombatNow()) return false;
-        // Only an observed bond reset proves success. The dispatcher return value is not a server receipt.
-        extraction = new(slot, gear, now + 12000);
-        var accepted = GameMain.ExecuteCommand(ExtractMateriaCommand, (int)slot.Bag, slot.Index);
-        extractionNote = accepted ? "Waiting for spiritbond to reset." : "Checking whether the game accepted extraction.";
-        return true;
+        if (objects.LocalPlayer is not { } actor || InCombatNow() || extractionInterrupted
+            || actions->AnimationLock > 0 || actions->ActionQueued) return false;
+        var self = actor.GameObjectId;
+        var start = Extraction.Submit(ref extraction, now, slot, gear, current, self,
+            static (command, bag, index) => GameMain.ExecuteCommand(command, bag, index), UseExtractionAction);
+        switch (start)
+        {
+            case ExtractionStart.Submitted:
+                extractionNote = $"Extracting from {slot.Bag}, slot {slot.Index + 1}. Checking spiritbond.";
+                return true;
+            case ExtractionStart.SlotDeclined:
+                FailedExtraction(now, slot, "The game declined the gear selection.");
+                break;
+            case ExtractionStart.ActionDeclined:
+                var status = actions->GetActionStatus(ActionType.Action, ExtractMateriaAction, self);
+                FailedExtraction(now, slot, $"Extraction action did not start (game status {status}).");
+                break;
+        }
+        return false;
+    }
+
+    private unsafe bool UseExtractionAction(ActionType type, uint action, ulong self, ActionManager.UseActionMode mode)
+    {
+        // Never queue an action that could run after the player starts fishing or enters combat.
+        var actions = ActionManager.Instance();
+        return actions != null && actions->AnimationLock <= 0 && !actions->ActionQueued
+            && objects.LocalPlayer?.GameObjectId == self && CanActOnGear()
+            && actions->UseAction(type, action, self, mode: mode);
+    }
+
+    private void FailedExtraction(long now, Slot slot, string reason)
+    {
+        recovery.Failed(slot, now, reason);
+        if (transfer != null)
+        {
+            AbortExtraction(now, "Stored gear extraction failed. Check both bags before toggling Auto to retry.");
+            return;
+        }
+        extractionNote = recovery.Waiting(now)
+            ? "Three failed attempts. Retrying automatically after two minutes."
+            : "Skipping this slot for one minute. Checking other gear.";
     }
 
     private unsafe void ObserveExtraction(long now)
@@ -404,16 +494,11 @@ public sealed partial class ReadinessController
         nextAction = nextExtraction = now + 1500;
         if (result == ExtractionResult.Unconfirmed)
         {
-            if (transfer != null)
-            {
-                AbortExtraction(now, "Stored gear not confirmed. Check both bags, then toggle Auto to retry.");
-                return;
-            }
-            delayedSlots[pending.Slot] = now + 60000;
-            extractionNote = "Spiritbond did not reset. Skipping this slot for one minute.";
+            FailedExtraction(now, pending.Slot, "No spiritbond reset confirmed within 12 seconds.");
             return;
         }
-        extractionNote = null;
+        recovery.Confirmed();
+        extractionNote = "Spiritbond reset confirmed.";
         if (transfer is { } move)
         {
             move.Step = TransferStep.Returning;

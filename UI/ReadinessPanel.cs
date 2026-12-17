@@ -124,9 +124,17 @@ internal sealed class ReadinessPanel(ReadinessSettings settings, ReadinessContro
                 break;
             default: return;
         }
+        if (check == ReadinessCheck.Materia && controller?.ExtractionWarning is { } warning)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, ColourFor(ReadinessSeverity.Warning, settings));
+            ImGui.TextWrapped(warning);
+            ImGui.PopStyleColor();
+        }
         if (controller?.ActionNote(check) is { } status)
         {
-            ImGui.PushStyleColor(ImGuiCol.Text, SentinelModernPalette.Teal);
+            var colour = check != ReadinessCheck.Materia ? SentinelModernPalette.Teal
+                : controller.ExtractionPaused ? ColourFor(ReadinessSeverity.Warning, settings) : SentinelModernPalette.Muted;
+            ImGui.PushStyleColor(ImGuiCol.Text, colour);
             ImGui.TextWrapped(status);
             ImGui.PopStyleColor();
         }
