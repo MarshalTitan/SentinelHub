@@ -134,7 +134,8 @@ public sealed partial class ReadinessController
     {
         if (inventory == null) return null;
         var bag = inventory->GetInventoryContainer(slot.Bag);
-        if (bag == null || !bag->IsLoaded || bag->Type != slot.Bag || slot.Index >= bag->Size) return null;
+        if (bag == null || !bag->IsLoaded || bag->Items == null || bag->Type != slot.Bag
+            || bag->Size is <= 0 or > 140 || slot.Index >= bag->Size) return null;
         var item = bag->GetInventorySlot(slot.Index);
         if (item == null || item->IsSymbolic) return null;
         return item->ItemId == 0 || (item->Container == slot.Bag && item->Slot == slot.Index) ? item : null;
@@ -149,7 +150,7 @@ public sealed partial class ReadinessController
     private unsafe Slot? FindSlot(InventoryManager* manager, InventoryType type, bool empty = false)
     {
         var bag = manager->GetInventoryContainer(type);
-        if (bag == null || !bag->IsLoaded || bag->Size is <= 0 or > 140) return null;
+        if (bag == null || !bag->IsLoaded || bag->Items == null || bag->Type != type || bag->Size is <= 0 or > 140) return null;
         for (ushort i = 0; i < bag->Size; i++)
         {
             var item = bag->GetInventorySlot(i);
@@ -261,15 +262,12 @@ public sealed partial class ReadinessController
     private unsafe void AdvanceTransfer(long now, ActionManager* actions)
     {
         var move = transfer!;
-        if (now >= move.Deadline && move.Step != TransferStep.Withdrawing)
-        {
-            transfer = null;
-            AbortExtraction(now, "Transfer interrupted. Check inventory and saddlebag before toggling Auto to retry.");
-            return;
-        }
         if (now >= move.Deadline)
         {
-            AbortExtraction(now, "Transfer interrupted. Check the item and toggle Auto to retry.");
+            // A verified withdrawal can still be returned if the extraction list never opened.
+            // A late or unverified move must never start a new return attempt.
+            if (move.Step != TransferStep.Withdrawing || !move.Withdrawn) transfer = null;
+            AbortExtraction(now, "Transfer interrupted. Check inventory and saddlebag before toggling Auto to retry.");
             return;
         }
         if (SaddleWindow() == null)
@@ -332,7 +330,7 @@ public sealed partial class ReadinessController
     {
         if (gui!.GetAddonByName("Materialize").IsVisible || gui.GetAddonByName("MaterializeDialog").IsVisible
             || conditions[ConditionFlag.InCombat] || actions->GetActionStatus(ActionType.GeneralAction, ExtractAction) != 0
-            || !actions->UseAction(ActionType.GeneralAction, ExtractAction)) return false;
+            || !actions->UseAction(ActionType.GeneralAction, ExtractAction, mode: ActionManager.UseActionMode.Macro)) return false;
         extraction = new(slot, gear, now + 18000);
         extractionNote = "Waiting for the game's extraction window.";
         return true;

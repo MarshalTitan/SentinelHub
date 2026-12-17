@@ -23,6 +23,7 @@ internal static class ReadinessUiTests
             return IdlePerformanceTests.Default(method.ReturnType);
         });
         var condition = (ICondition)IdlePerformanceTests.Proxy(typeof(ICondition));
+        InventoryLifecycle(client, condition);
         try
         {
             io.DisplaySize = new(1900, 1100);
@@ -135,6 +136,44 @@ internal static class ReadinessUiTests
             io.FontGlobalScale = oldScale;
         }
         Console.WriteLine("PASS readiness preview, lock, opacity, dormant service gate, automatic action controls, extraction selection and populated narrow minion browser.");
+    }
+
+    private static void InventoryLifecycle(IClientState client, ICondition condition)
+    {
+        var added = 0;
+        var removed = 0;
+        var inventory = IdlePerformanceTests.Fake<IGameInventory>((method, _) =>
+        {
+            if (method.Name == "add_InventoryChangedRaw") added++;
+            else if (method.Name == "remove_InventoryChangedRaw") removed++;
+            else throw new Exception($"Unexpected inventory call during configuration: {method.Name}");
+            return null;
+        });
+        var settings = new ReadinessSettings();
+        using (var controller = new ReadinessController(settings, client, null!, condition, null!, null!,
+            null!, null!, null!, inventory))
+        {
+            settings.AutoStance = settings.MainTank = settings.AutoFood = true;
+            controller.Configure();
+            Check(added == 0, "Stance and empty meal selection must not watch inventory.");
+            settings.FoodItemId = 123;
+            controller.Configure();
+            settings.AutoRepair = settings.AutoExtract = true;
+            controller.Configure();
+            controller.Configure();
+            Check(added == 1 && removed == 0, "Repeated settings changes duplicated the inventory listener.");
+            settings.FoodItemId = 0;
+            settings.AutoRepair = false;
+            controller.Configure();
+            Check(removed == 0, "Extraction lost its inventory listener.");
+            settings.AutoExtract = false;
+            controller.Configure();
+            Check(removed == 1, "Inventory listener remained active when only stance was enabled.");
+            settings.AutoRepair = true;
+            controller.Configure();
+        }
+        Check(added == 2 && removed == 2, "Controller disposal leaked the inventory listener.");
+        Console.WriteLine("PASS readiness inventory listener opt-in, sharing, disable and disposal.");
     }
 
     private static unsafe void ExtractionFixture()
