@@ -1,6 +1,8 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Plugin.Services;
+using FFXIVClientStructs.FFXIV.Client.Game;
+using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using SentinelHub.Collections;
 using SentinelHub.Configuration;
 using SentinelHub.Readiness;
@@ -10,6 +12,7 @@ internal static class ReadinessUiTests
 {
     public static unsafe void Run()
     {
+        ExtractionFixture();
         var io = ImGui.GetIO();
         var oldDisplay = io.DisplaySize;
         var oldScale = io.FontGlobalScale;
@@ -131,7 +134,45 @@ internal static class ReadinessUiTests
             io.DisplaySize = oldDisplay;
             io.FontGlobalScale = oldScale;
         }
-        Console.WriteLine("PASS readiness preview, lock, opacity, dormant service gate and populated narrow minion browser.");
+        Console.WriteLine("PASS readiness preview, lock, opacity, dormant service gate, automatic action controls, extraction selection and populated narrow minion browser.");
+    }
+
+    private static unsafe void ExtractionFixture()
+    {
+        Check(ReadinessController.ExtractionCategory(InventoryType.EquippedItems) == 0, "Equipped filter.");
+        Check(ReadinessController.ExtractionCategory(InventoryType.ArmoryMainHand) == 1, "Weapons filter.");
+        Check(ReadinessController.ExtractionCategory(InventoryType.ArmoryHands) == 2, "Body filter.");
+        Check(ReadinessController.ExtractionCategory(InventoryType.ArmoryLegs) == 3, "Legs filter.");
+        Check(ReadinessController.ExtractionCategory(InventoryType.ArmoryNeck) == 4, "Neck filter.");
+        Check(ReadinessController.ExtractionCategory(InventoryType.ArmoryRings) == 5, "Rings filter.");
+        Check(ReadinessController.ExtractionCategory(InventoryType.Inventory4) == 6, "Inventory filter.");
+        Check(ReadinessController.ExtractionCategory(InventoryType.SaddleBag1) < 0, "No direct extraction from storage.");
+
+        var gear = new InventoryItem { ItemId = 72, Quantity = 1, SpiritbondOrCollectability = 10000 };
+        gear.Materia[4] = 22;
+        gear.Stains[1] = 14;
+        var snapshot = ReadinessController.Gear.Read(&gear);
+        gear.SpiritbondOrCollectability = 100;
+        gear.Container = InventoryType.Inventory2;
+        Check(snapshot.Matches(&gear), "Gear identity lost after transfer and extraction.");
+        var other = gear;
+        other.Materia[4]++;
+        Check(!snapshot.Matches(&other), "Wrong melds accepted.");
+        other = gear;
+        other.Stains[1]++;
+        Check(!snapshot.Matches(&other), "Wrong dye accepted.");
+        var rows = stackalloc AgentMaterialize.MaterializeEntry[2];
+        rows[0] = new() { Item = &gear };
+        rows[1] = new() { Item = &other };
+        var sorted = stackalloc AgentMaterialize.MaterializeEntry*[2];
+        sorted[0] = rows + 1;
+        sorted[1] = rows;
+        var agent = new AgentMaterialize { ItemArray = rows, ItemArraySorted = sorted, ItemCount = 2 };
+        Check(ReadinessController.ExtractionIndex(&agent, &gear) == 1, "Extraction ignored the display order.");
+        sorted[1] = null;
+        Check(ReadinessController.ExtractionIndex(&agent, &gear) == -1, "Selection fell back to another item.");
+        agent.ItemCount = 141;
+        Check(ReadinessController.ExtractionIndex(&agent, &other) == -1, "Out-of-bounds item count accepted.");
     }
 
     private static void Check(bool condition, string message)

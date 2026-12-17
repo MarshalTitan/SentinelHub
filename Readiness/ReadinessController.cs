@@ -350,7 +350,7 @@ public sealed partial class ReadinessController : IDisposable
         if (actor is null) return new(id, name, job, local, FoodState.Unknown, null, null);
         var statuses = actor.StatusList;
         var length = statuses.Address == 0 ? -1 : statuses.Length;
-        if (length is < 0 or > 60) return new(id, name, job, local, FoodState.Unknown, null, null);
+        if (length is <= 0 or > 60) return new(id, name, job, local, FoodState.Unknown, null, null);
         var stanceId = ReadinessPolicy.Stance(job).Status;
         var food = false;
         var stance = false;

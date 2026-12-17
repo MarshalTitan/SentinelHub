@@ -18,7 +18,7 @@ public sealed partial class ReadinessController
     private readonly ReadinessActionGate stanceGate = new(), foodGate = new(), repairGate = new();
     private bool watchingBags;
     private volatile bool inventoryChanged;
-    private long nextAction, nextRepair, nextExtraction, nextMealCheck, lastGearScan;
+    private long nextAction, nextRepair, nextExtraction, nextMealCheck, lastGearScan, nextSaddleCheck;
     private string? repairNote, mealNote, stanceNote;
     private MealChoice[] meals = [];
     private long mealsExpire;
@@ -59,7 +59,7 @@ public sealed partial class ReadinessController
         repairGate.Reset();
         foodGate.Reset();
         stanceGate.Reset();
-        nextAction = nextRepair = nextExtraction = nextMealCheck = lastGearScan = mealsExpire = 0;
+        nextAction = nextRepair = nextExtraction = nextMealCheck = lastGearScan = mealsExpire = nextSaddleCheck = 0;
         meals = [];
         repairNote = mealNote = stanceNote = null;
     }
@@ -77,7 +77,24 @@ public sealed partial class ReadinessController
         }
 
         if (extraction != null && (combat || now >= extraction.Deadline))
-            AbortExtraction(now, "Extraction interrupted. Check the item before retrying.");
+            AbortExtraction(now, "Extraction interrupted. Check the item and toggle Auto to retry.");
+        var repairDue = options.AutoRepair && now >= nextRepair;
+        var extractionDue = options.AutoExtract && !extractionPaused && (now >= nextExtraction
+            || (options.ExtractSaddlebags && !inDuty && now >= nextSaddleCheck));
+        var needStance = MainTank(options) && local.Stance == false;
+        var needMeal = NeedsMeal(options, local, combat);
+        if (!needStance)
+        {
+            stanceGate.Ready(0, now);
+            stanceNote = local.Stance == true ? "Stance active." : null;
+        }
+        if (!needMeal && !combat)
+        {
+            foodGate.Ready(0, now);
+            mealNote = null;
+        }
+        if (extraction == null && !needStance && (combat || (transfer == null && !repairDue && !extractionDue
+            && (!needMeal || now < nextMealCheck)))) return;
         if (!conditions[ConditionFlag.NormalConditions] || conditions[ConditionFlag.Unconscious]
             || conditions[ConditionFlag.BetweenAreas] || conditions[ConditionFlag.BetweenAreas51]
             || conditions[ConditionFlag.LoggingOut] || conditions[ConditionFlag.Mounted]
@@ -94,26 +111,20 @@ public sealed partial class ReadinessController
         var actions = ActionManager.Instance();
         if (actions == null || actions->AnimationLock > 0 || actions->ActionQueued) return;
         if (extraction != null) { AdvanceExtraction(now); return; }
-        if (MainTank(options) && TryStance(now, local, actions)) return;
+        if (needStance && TryStance(now, local, actions)) return;
         if (combat || conditions[ConditionFlag.InCombat] || conditions[ConditionFlag.Occupied39]) return;
         if (transfer != null) { AdvanceTransfer(now, actions); return; }
-        if (FoodId(options) != 0 && TryFood(now, local, actions)) return;
-        if (!options.AutoRepair && !options.AutoExtract) return;
+        if (needMeal && now >= nextMealCheck && TryFood(now, actions)) return;
+        if (!repairDue && !extractionDue) return;
         if (actor.IsDead || gui.GetAddonByName("SelectYesno").IsVisible || gui.GetAddonByName("Repair").IsVisible
             || gui.GetAddonByName("Materialize").IsVisible || gui.GetAddonByName("MaterializeDialog").IsVisible) return;
-        if (options.AutoRepair && now >= nextRepair && TryRepair(now)) return;
-        if (options.AutoExtract) CheckExtraction(now, actions);
+        if (repairDue && TryRepair(now)) return;
+        if (extractionDue) CheckExtraction(now, actions);
     }
 
     private unsafe bool TryStance(long now, PartyFoodMember local, ActionManager* actions)
     {
         var id = ReadinessPolicy.Stance(local.Job).Action;
-        if (id == 0 || local.Stance != false)
-        {
-            stanceGate.Ready(0, now);
-            stanceNote = local.Stance == true ? "Stance active." : null;
-            return false;
-        }
         if (!stanceGate.Ready(id, now))
         {
             if (stanceGate.Paused) stanceNote = "Stance not confirmed. Toggle Auto to retry.";
@@ -172,29 +183,32 @@ public sealed partial class ReadinessController
             .OrderBy(x => x.Label, StringComparer.CurrentCultureIgnoreCase).ToArray();
     }
 
-    private unsafe bool TryFood(long now, PartyFoodMember local, ActionManager* actions)
+    private bool HasSelectedMeal()
+    {
+        if (data.GetExcelSheet<Item>().GetRowOrDefault(options.FoodItemId) is not { } item || !Meal(item)) return false;
+        foreach (var type in ReadinessInventory.Bags)
+        foreach (var slot in bags.GetInventoryItems(type))
+            if (!slot.IsEmpty && !slot.IsCollectable && slot.BaseItemId == options.FoodItemId
+                && slot.IsHq == options.FoodHq && slot.Quantity > 0) return true;
+        return false;
+    }
+
+    private unsafe bool TryFood(long now, ActionManager* actions)
     {
         var id = FoodId(options);
-        if (!NeedsMeal(options, local, combat))
-        {
-            foodGate.Ready(0, now);
-            mealNote = null;
-            return false;
-        }
-        if (now < nextMealCheck || !foodGate.Ready(id, now))
+        if (!foodGate.Ready(id, now))
         {
             if (foodGate.Paused) mealNote = "Well Fed not confirmed. Toggle Auto to retry.";
             return false;
         }
-        var manager = InventoryManager.Instance();
-        if (manager == null || data.GetExcelSheet<Item>().GetRowOrDefault(options.FoodItemId) is not { } item
-            || !Meal(item) || manager->GetInventoryItemCount(options.FoodItemId, options.FoodHq, false, false) < 1)
+        if (!HasSelectedMeal())
         {
             nextMealCheck = now + 15000;
             mealNote = "Selected meal or quality is unavailable in inventory.";
             return false;
         }
-        if (actions->GetActionStatus(ActionType.Item, id) != 0 || conditions[ConditionFlag.InCombat]) return false;
+        if (actions->GetActionStatus(ActionType.Item, id) != 0 || conditions[ConditionFlag.InCombat])
+        { nextMealCheck = now + 3000; return false; }
         foodGate.Submitted(now, 15000);
         nextAction = now + 2250;
         mealNote = actions->UseAction(ActionType.Item, id, 0xE000_0000, ushort.MaxValue, ActionManager.UseActionMode.Macro)

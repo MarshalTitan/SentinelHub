@@ -17,7 +17,7 @@ public sealed partial class ReadinessController
     private readonly record struct Slot(InventoryType Bag, ushort Index);
 
     // Snapshot only identity fields. Spiritbond must change and container/slot can change during a transfer.
-    private readonly record struct Gear(uint Id, InventoryItem.ItemFlags Flags, ushort Condition, uint Glamour,
+    internal readonly record struct Gear(uint Id, InventoryItem.ItemFlags Flags, ushort Condition, uint Glamour,
         ulong Maker, ushort Dyes, ulong Melds, ushort LastMeld, ulong Grades)
     {
         public static unsafe Gear Read(InventoryItem* item)
@@ -89,9 +89,10 @@ public sealed partial class ReadinessController
     {
         if (inventory == null) return null;
         var bag = inventory->GetInventoryContainer(slot.Bag);
-        if (bag == null || !bag->IsLoaded || slot.Index >= bag->Size) return null;
+        if (bag == null || !bag->IsLoaded || bag->Type != slot.Bag || slot.Index >= bag->Size) return null;
         var item = bag->GetInventorySlot(slot.Index);
-        return item != null && !item->IsSymbolic && item->Container == slot.Bag && item->Slot == slot.Index ? item : null;
+        if (item == null || item->IsSymbolic) return null;
+        return item->ItemId == 0 || (item->Container == slot.Bag && item->Slot == slot.Index) ? item : null;
     }
 
     private unsafe bool Eligible(InventoryItem* item) => item != null && !item->IsSymbolic && item->ItemId != 0
@@ -115,7 +116,7 @@ public sealed partial class ReadinessController
 
     private unsafe void CheckExtraction(long now, ActionManager* actions)
     {
-        if (extractionPaused) return;
+        nextSaddleCheck = now + 2500;
         var open = SaddleOpen();
         if (open && !saddleWasOpen) nextExtraction = 0;
         saddleWasOpen = open;
@@ -173,10 +174,15 @@ public sealed partial class ReadinessController
     private unsafe void AdvanceTransfer(long now, ActionManager* actions)
     {
         var move = transfer!;
-        if (now >= move.Deadline)
+        if (now >= move.Deadline && move.Step != TransferStep.Withdrawing)
         {
             transfer = null;
             AbortExtraction(now, "Transfer interrupted. Check inventory and saddlebag before toggling Auto to retry.");
+            return;
+        }
+        if (now >= move.Deadline)
+        {
+            AbortExtraction(now, "Transfer interrupted. Check the item and toggle Auto to retry.");
             return;
         }
         if (!SaddleOpen()) { extractionNote = "Reopen the saddlebag to finish the transfer."; return; }
@@ -270,7 +276,9 @@ public sealed partial class ReadinessController
         if (run.Step == ExtractStep.Submitted)
         {
             if (item->SpiritbondOrCollectability >= FullSpiritbond || prompt || conditions[ConditionFlag.Occupied39]) return;
-            if (visible && window->Id == run.Window) window->Close(true);
+            var current = AgentMaterialize.Instance();
+            if (visible && window->Id == run.Window && current != null && current->Category == ExtractionCategory(run.Slot.Bag))
+                window->Close(true);
             extraction = null;
             nextAction = nextExtraction = now + 1500;
             extractionNote = null;
@@ -284,7 +292,7 @@ public sealed partial class ReadinessController
             || manager->GetEmptySlotsInBag() == 0 || conditions[ConditionFlag.InCombat]) return;
         if (run.Step == ExtractStep.Confirming)
         {
-            if (!prompt) return;
+            if (!prompt || dialog->YesButton == null || !dialog->YesButton->IsEnabled) return;
             if (!CanConfirm(run.Window == window->Id && agent->Category == category, run.Gear.Matches(item),
                 agent->SelectedItem == item, dialog->YesButton != null && dialog->YesButton->IsEnabled,
                 Eligible(item), conditions[ConditionFlag.InCombat], manager->GetEmptySlotsInBag() > 0))
@@ -304,14 +312,24 @@ public sealed partial class ReadinessController
             run.Step = ExtractStep.Filtering;
             if (agent->Category != category) { SelectMaterialize(window, 1, category); return; }
         }
-        if (agent->Category != category || agent->ItemArraySorted == null || agent->ItemCount is <= 0 or > 140) return;
+        if (agent->Category != category) return;
+        var index = ExtractionIndex(agent, item);
+        if (index < 0) return;
+        run.Step = ExtractStep.Confirming;
+        SelectMaterialize(window, 2, index);
+    }
+
+    internal static unsafe int ExtractionIndex(AgentMaterialize* agent, InventoryItem* item)
+    {
+        if (item == null || agent == null || agent->ItemArray == null || agent->ItemArraySorted == null
+            || agent->ItemCount is <= 0 or > 140) return -1;
         for (var i = 0; i < agent->ItemCount; i++)
         {
             var row = agent->ItemArraySorted[i];
-            if (row == null || row->Item != item) continue;
-            run.Step = ExtractStep.Confirming;
-            SelectMaterialize(window, 2, i);
-            return;
+            if (row < agent->ItemArray || row >= agent->ItemArray + 140
+                || ((nuint)row - (nuint)agent->ItemArray) % (nuint)sizeof(AgentMaterialize.MaterializeEntry) != 0) continue;
+            if (row->Item == item) return i;
         }
+        return -1;
     }
 }
