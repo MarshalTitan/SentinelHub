@@ -1,3 +1,13 @@
+# Sentinel Hub 0.11.0.2 - Materia extraction
+
+- Fixed the missing extraction action after selecting fully spiritbonded gear. Hub now performs both steps without opening the extraction list and confirms each spiritbond reset before continuing.
+- Readiness identifies the last failed slot and distinguishes a declined selection, a failed action and an unconfirmed spiritbond reset. Three consecutive failures pause extraction for two minutes before an automatic retry.
+- Your idle delay, sanctuary preference, fishing safeguards and saddlebag settings are unchanged. This update leaves tank stance, food and repair controls alone.
+
+[Readiness settings and in-game checks](READINESS_COLLECTIONS.md)
+
+---
+
 # Sentinel Hub 0.11.0.1 - Readiness fixes
 
 - Auto Extract Materia works through fully bonded gear without opening the extraction list. It verifies each spiritbond reset and defers an unconfirmed slot so other pieces can continue.

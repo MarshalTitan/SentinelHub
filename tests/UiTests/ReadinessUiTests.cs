@@ -7,6 +7,8 @@ using SentinelHub.Collections;
 using SentinelHub.Configuration;
 using SentinelHub.Readiness;
 using SentinelHub.UI;
+using Extraction = SentinelHub.Readiness.ReadinessController.Extraction;
+using Start = SentinelHub.Readiness.ReadinessController.ExtractionStart;
 
 internal static class ReadinessUiTests
 {
@@ -208,14 +210,43 @@ internal static class ReadinessUiTests
         other = gear;
         other.Stains[1]++;
         Check(!snapshot.Matches(&other), "Wrong dye accepted.");
-        // Sequential identical gear in different slots must be confirmed independently, including after UI order changes.
-        for (ushort i = 0; i < 6; i++)
+        // Exercise the production dispatcher as well as its receipt check. Command 437 alone does
+        // not start an extraction. The slot must be followed by one self-targeted action 2469.
+        const ulong self = 0x10123456;
+        var selections = 0;
+        var actions = 0;
+        var allowSelection = true;
+        var allowAction = true;
+        var location = new ReadinessController.Slot(InventoryType.EquippedItems, 11);
+        bool Select(int command, int bag, int slot)
         {
-            var location = new ReadinessController.Slot(InventoryType.Inventory2, i);
-            gear.Slot = (short)i;
+            Check(command == 437 && bag == (int)location.Bag && slot == location.Index, "Wrong extraction source.");
+            selections++;
+            return allowSelection;
+        }
+        bool Use(ActionType type, uint id, ulong target, ActionManager.UseActionMode mode)
+        {
+            Check(selections == actions + 1 && type == ActionType.Action && id == 2469 && target == self
+                && mode == ActionManager.UseActionMode.Macro, "Missing selection, wrong action or queued extraction.");
+            actions++;
+            return allowAction;
+        }
+        Extraction? request = null;
+        var sources = new[] { InventoryType.EquippedItems, InventoryType.EquippedItems, InventoryType.Inventory2,
+            InventoryType.Inventory4, InventoryType.ArmoryRings, InventoryType.ArmoryHead };
+        for (ushort i = 0; i < sources.Length; i++)
+        {
+            location = new(sources[i], (ushort)(i < 2 ? 11 + i : i));
+            gear.Container = location.Bag;
+            gear.Slot = (short)location.Index;
             gear.SpiritbondOrCollectability = 10000;
             Check(ReadinessController.SameFullPiece(location, snapshot, &gear), "Wrong piece before command.");
-            var pending = new ReadinessController.Extraction(location, snapshot, 12000);
+            Check(Extraction.Submit(ref request, 0, location, snapshot, &gear, self, Select, Use) == Start.Submitted,
+                "Valid gear did not start.");
+            var pending = request ?? throw new Exception("Missing receipt after accepted action.");
+            Check(Extraction.Submit(ref request, 100, location, snapshot, &gear, self, Select, Use) == Start.Blocked,
+                "Duplicate request while waiting.");
+            Check(selections == i + 1 && actions == i + 1, "Missing or repeated step.");
             Check(pending.Observe(1000, &gear) == ReadinessController.ExtractionResult.Waiting, "Premature completion.");
             Check(pending.Observe(2000, null) == ReadinessController.ExtractionResult.Waiting, "Unloaded slot considered complete.");
             other = gear;
@@ -225,13 +256,47 @@ internal static class ReadinessUiTests
             gear.SpiritbondOrCollectability = 100;
             Check(!ReadinessController.SameFullPiece(location, snapshot, &gear), "Double extraction accepted.");
             Check(pending.Observe(4000, &gear) == ReadinessController.ExtractionResult.Complete, "Spiritbond reset missed.");
+            request = null;
         }
-        var timeout = new ReadinessController.Extraction(new(gear.Container, (ushort)gear.Slot), snapshot, 12000);
+        Check(Extraction.Submit(ref request, 0, location, snapshot, &gear, self, Select, Use) == Start.Blocked,
+            "Extracted gear was selected again.");
         gear.SpiritbondOrCollectability = 10000;
+        Check(Extraction.Submit(ref request, 0, location, snapshot, &gear, 0, Select, Use) == Start.Blocked,
+            "No valid player.");
+        Check(Extraction.Submit(ref request, 0, location, snapshot, &other, self, Select, Use) == Start.Blocked,
+            "Wrong piece selected.");
+        Check(selections == 6 && actions == 6 && request == null, "Invalid request reached the game.");
+        allowAction = false;
+        Check(Extraction.Submit(ref request, 0, location, snapshot, &gear, self, Select, Use) == Start.ActionDeclined
+            && request == null && actions == 7, "Failed action started a false wait.");
+        allowAction = true;
+        Check(Extraction.Submit(ref request, 0, location, snapshot, &gear, self, Select, Use) == Start.Submitted,
+            "Retry did not run both steps.");
+        var timeout = request ?? throw new Exception("Missing timeout fixture.");
         Check(timeout.Observe(11999, &gear) == ReadinessController.ExtractionResult.Waiting, "Early timeout.");
         Check(timeout.Observe(12000, &gear) == ReadinessController.ExtractionResult.Unconfirmed, "Unchanged bond at timeout.");
         Check(timeout.Observe(12000, &other) == ReadinessController.ExtractionResult.Unconfirmed, "Wrong slot at timeout.");
-        Console.WriteLine("PASS six per-slot extraction receipts, changing inventory, protected storage and fishing phases.");
+        request = null;
+        allowSelection = false;
+        Check(Extraction.Submit(ref request, 0, location, snapshot, &gear, self, Select, Use) == Start.SlotDeclined
+            && selections == 9 && actions == 8 && request == null, "Acted on a rejected selection.");
+
+        var retry = new ReadinessController.ExtractionRecovery();
+        var second = new ReadinessController.Slot(InventoryType.Inventory1, 12);
+        retry.Failed(location, 100, "Selection declined.");
+        Check(retry.Deferred(location, 60099) && !retry.Deferred(second, 60099) && !retry.Deferred(location, 60100),
+            "One failure must defer only the affected slot for one minute.");
+        retry.Failed(second, 61000, "Action declined.");
+        Check(!retry.Waiting(62000), "Retry pause started too early.");
+        retry.Failed(location, 63000, "Timed out.");
+        Check(retry.Waiting(182999) && !retry.Waiting(183000) && retry.Warning?.Contains("Timed out.") == true,
+            "Three failed attempts must leave a warning and wait two minutes.");
+        retry.Confirmed();
+        Check(retry.Warning == null, "Warning persisted after a confirmed extraction.");
+        retry.Failed(second, 190000, "Delayed.");
+        retry.Reset();
+        Check(!retry.Deferred(second, 190001) && retry.Warning == null, "Disabled extraction retained a failed request.");
+        Console.WriteLine("PASS six full slot and action dispatches, verified spiritbond resets, rejections, timeouts and retry limits.");
     }
 
     private static void Check(bool condition, string message)
