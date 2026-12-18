@@ -2,7 +2,7 @@ using SentinelHub.Utilities.Quest;
 using SentinelHub.Utilities;
 namespace SentinelHub.Configuration;
 public enum HubPage { Dashboard, Plugins, Profiles, Dependencies, Utilities, Diagnostics, Appearance, About, Mounts, Fashion, PlayerInspector, RecentActivity, TreasureMaps = 16, DeathRecaps = 17, Readiness = 18, Minions = 19 }
-public class HubSettings
+public partial class HubSettings
 {
     public SentinelHub.DeathRecaps.DeathSettings DeathRecaps { get; set; } = new();
     public SentinelHub.TreasureMaps.TreasureSettings TreasureMaps { get; set; } = new();
@@ -45,7 +45,7 @@ public class HubSettings
         Version = 1;
         if (!Enum.IsDefined(LatencyMode)) LatencyMode = SentinelHub.Utilities.LatencyMode.Off;
         if (!Enum.IsDefined(QuestRewardMode)) QuestRewardMode = QuestRewardSelectionMode.Manual;
-        if (Theme is not (0 or 1)) Theme = 1;
+        if (Theme is not (0 or 1 or 2)) Theme = 1;
         if (!Enum.IsDefined(Page)) Page = HubPage.Dashboard;
         if (!float.IsFinite(ExpandedWidth)) ExpandedWidth = 860;
         if (!float.IsFinite(ExpandedHeight)) ExpandedHeight = 680;

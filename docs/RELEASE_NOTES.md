@@ -1,3 +1,16 @@
+# Sentinel Hub 0.12.0.0
+
+Select **Appearance → Modern 3 / Obsidian** to use the new Dashboard. Existing installations retain their theme. New installations start in Modern 3.
+
+- The banner shows the current territory, world, data center and job. The illustrated Ul’dah skyline covers the Steps of Nald and Thal. Other zones can draw regional art from the local client.
+- Customize the order and visibility of Readiness, Up next, Quick launch and Recent activity. The Ocean Fishing clock shows scheduled boarding. Big Fish shows Unavailable until a read-only forecast is supported.
+- Use More for the ecosystem overview, Utilities, Fashion Accessories, Player Inspector, Recent Activity, Health and About. Collections includes mounts and minions.
+- Ctrl+click the opacity slider for a number. Appearance also offers compact banners, an icon rail, brightness, reduced motion and an Illustrations switch.
+
+Classic and Modern 2 remain available. The update keeps the existing readiness actions and collection, treasure map and death recap settings. No other plugin is required.
+
+---
+
 # Sentinel Hub 0.11.0.2 - Materia extraction
 
 - Fixed the missing extraction action after selecting fully spiritbonded gear. Hub now performs both steps without opening the extraction list and confirms each spiritbond reset before continuing.

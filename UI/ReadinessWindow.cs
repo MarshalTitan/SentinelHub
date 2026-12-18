@@ -42,7 +42,7 @@ internal sealed class ReadinessWindow : Window, IDisposable
     public override void PreDraw()
     {
         var scale = ImGuiHelpers.GlobalScale * Options.Scale;
-        if (config.Theme == 1) style.Push(scale);
+        if (config.Theme is 1 or 2) style.Push(scale);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(8, 6) * scale);
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(5, 5) * scale);

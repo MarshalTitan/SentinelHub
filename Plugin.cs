@@ -81,7 +81,7 @@ public sealed class Plugin : IDalamudPlugin
     private volatile bool healthRefreshRequested;
     public Plugin()
     {
-        settings = Pi.GetPluginConfig() as Configuration.Configuration ?? new();
+        settings = Pi.GetPluginConfig() as Configuration.Configuration ?? new() { Theme = SentinelCore.UI.Obsidian.Theme, ExpandedWidth = 1084, ExpandedHeight = 702 };
         settings.Normalize();
         if(!LegacyActivityCleanup.TryRemove(Pi.GetPluginConfigDirectory()))faults.Record(FaultCode.ActivityHistoryCleanupUnavailable);
         activity=new();
@@ -124,6 +124,7 @@ public sealed class Plugin : IDalamudPlugin
             deathView:()=>deaths.View,deathRequest:(action,id)=>deaths.Request(action,id),deathChanged:ConfigureDeaths,
             readinessController: readiness, minionView: () => minions.View, refreshMinions: minions.Refresh,
             crest: new SentinelCore.UI.SentinelPluginCrest(Textures, Path.Combine(Pi.AssemblyLocation?.DirectoryName ?? string.Empty, "assets", "icon.png")));
+        window.Art = new(Textures);
         deathWindow=new(settings,()=>deaths.View,(action,id)=>deaths.Request(action,id),ConfigureDeaths,Save,
             ()=>{settings.Page=Configuration.HubPage.DeathRecaps;window.OpenAndExpand();Save();},()=>Pi.UiBuilder.ShouldUseReducedMotion,DrawCollectionIcon);
         deaths.Recorded+=deathWindow.Show;
@@ -183,6 +184,8 @@ public sealed class Plugin : IDalamudPlugin
         using(performance.Measure(HubService.TreasureMaps))treasures.Tick();
         using(performance.Measure(HubService.DeathRecaps))deaths.Tick();
         using(performance.Measure(HubService.Readiness))readiness.Tick();
+        if(expanded && settings.Theme == SentinelCore.UI.Obsidian.Theme && settings.Page == Configuration.HubPage.Dashboard)
+            window.SampleDashboard(readiness, opened);
         if(exportRequested){exportRequested=false;using(performance.Measure(HubService.Export))WriteExport();}
     }
     private void DrawCollectionIcon(uint id, Vector2 size)
