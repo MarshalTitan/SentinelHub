@@ -17,6 +17,8 @@ public sealed class DeathRecapWindow : Window, IDisposable
     private readonly Action openFull, body, close;
     private readonly Func<bool> reducedMotion;
     private readonly SentinelModernStyleScope style = new();
+    internal ObsidianFonts? Fonts { get; set; }
+    private ObsidianStyle.Scope obsidianScope;
     private readonly SentinelModernAppShellState shell = new();
     private readonly SentinelModernNavItem[] navigation;
     private readonly Action<SentinelModernIconDrawContext> drawIcon;
@@ -34,7 +36,7 @@ public sealed class DeathRecapWindow : Window, IDisposable
         Flags = ImGuiWindowFlags.NoFocusOnAppearing;
         body = Body; close = () => IsOpen = false;
         var font = iconFont ?? (() => UiBuilder.IconFont);
-        drawIcon = c => Paint(c.DrawList, c.Minimum, c.Maximum, SentinelModernPalette.Text);
+        drawIcon = c => Paint(c.DrawList, c.Minimum, c.Maximum, SentinelThemePalette.Text);
         navigation = [new("Recap", null, "Death Recap") { DrawIcon = c => Paint(c.DrawList, c.Minimum, c.Maximum, c.Colour) }];
         void Paint(ImDrawListPtr draw, Vector2 min, Vector2 max, Vector4 colour) { ImGui.PushFont(font()); try { var size = ImGui.CalcTextSize(Glyph); draw.AddText(min + (max - min - size) / 2, ImGui.ColorConvertFloat4ToU32(colour), Glyph); } finally { ImGui.PopFont(); } }
     }
@@ -58,9 +60,15 @@ public sealed class DeathRecapWindow : Window, IDisposable
     {
         style.Pop(); modern = settings.Theme is 1 or 2;
         Flags = modern ? SentinelModernWindowChrome.UseCustomHeader(ImGuiWindowFlags.NoFocusOnAppearing) : ImGuiWindowFlags.NoFocusOnAppearing;
+        obsidianScope = settings.Theme == Obsidian.Theme ? ObsidianStyle.Push(settings.Design, Fonts) : default;
         if (modern) style.PushAppShell(ImGuiHelpers.GlobalScale);
     }
-    public override void PostDraw() => style.Pop();
+    public override void PostDraw()
+    {
+        style.Pop();
+        obsidianScope.Dispose();
+        obsidianScope = default;
+    }
     public override void Draw()
     {
         if (modern) SentinelModernAppShell.Draw(new("SentinelHub.DeathRecap.Modern", "Death Recap", "Recap") {

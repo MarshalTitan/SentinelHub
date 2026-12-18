@@ -9,6 +9,7 @@ namespace SentinelHub.UI;
 public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureView> view,
     Action<TreasureRequest> request, Action changed, Action save, Func<ImFontPtr>? iconFont = null)
 {
+    private static float UiScale => ObsidianStyle.Active ? ObsidianStyle.Scale : ImGuiHelpers.GlobalScale;
     internal const string DragPayload = "SHUB_TREASURE_QUEUE";
     private readonly Func<ImFontPtr> icons = iconFont ?? (() => UiBuilder.IconFont);
     private bool confirmClear;
@@ -129,9 +130,9 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
             var draw = ImGui.GetWindowDrawList();
             var hovered = ImGui.IsWindowHovered() && ImGui.IsMouseHoveringRect(start, end);
             var fill = hovered ? TreasureQueuePalette.CardHover : TreasureQueuePalette.Card;
-            draw.AddRectFilled(start, end, ImGui.GetColorU32(fill with { W = fill.W * cardOpacity }), 7 * ImGuiHelpers.GlobalScale);
-            draw.AddRect(start, end, ImGui.GetColorU32(i == 0 ? TreasureQueuePalette.Accent with { W = .55f } : TreasureQueuePalette.Border), 7 * ImGuiHelpers.GlobalScale);
-            var pad = 12 * ImGuiHelpers.GlobalScale;
+            draw.AddRectFilled(start, end, ImGui.GetColorU32(fill with { W = fill.W * cardOpacity }), 7 * UiScale);
+            draw.AddRect(start, end, ImGui.GetColorU32(i == 0 ? TreasureQueuePalette.Accent with { W = .55f } : TreasureQueuePalette.Border), 7 * UiScale);
+            var pad = 12 * UiScale;
             ImGui.SetCursorScreenPos(start + new Vector2(pad, pad));
             EntryLink(entry, i, v.Available, layout.LinkWidth, card.Owner, card.Location, layout.Metadata);
             if (!compact)
@@ -143,19 +144,19 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
             }
             var actions = layout.Inline
                 ? start + new Vector2(width - pad - layout.ActionsWidth, pad + (layout.ContentHeight - ImGui.GetFrameHeight()) / 2)
-                : start + new Vector2(pad, pad + layout.LinkHeight + 10 * ImGuiHelpers.GlobalScale);
+                : start + new Vector2(pad, pad + layout.LinkHeight + 10 * UiScale);
             ImGui.SetCursorScreenPos(actions);
             RowActions(entry, i, v.Entries.Length, end.X - pad, compact);
-            ImGui.SetCursorScreenPos(new(start.X, end.Y + Math.Max(0, 10 * ImGuiHelpers.GlobalScale - ImGui.GetStyle().ItemSpacing.Y)));
+            ImGui.SetCursorScreenPos(new(start.X, end.Y + Math.Max(0, 10 * UiScale - ImGui.GetStyle().ItemSpacing.Y)));
             ImGui.Dummy(Vector2.Zero); ImGui.PopID();
         }
         if (v.Entries.Length == 0)
         {
             var start = ImGui.GetCursorScreenPos(); var width = ImGui.GetContentRegionAvail().X;
-            var pad = 12 * ImGuiHelpers.GlobalScale;
+            var pad = 12 * UiScale;
             const string empty = "No unfinished maps. Party flags appear here when capture is enabled.";
             var height = ImGui.CalcTextSize(empty, false, Math.Max(1, width - 2 * pad)).Y + 2 * pad;
-            ImGui.GetWindowDrawList().AddRectFilled(start, start + new Vector2(width, height), ImGui.GetColorU32(TreasureQueuePalette.Card with { W = cardOpacity }), 7 * ImGuiHelpers.GlobalScale);
+            ImGui.GetWindowDrawList().AddRectFilled(start, start + new Vector2(width, height), ImGui.GetColorU32(TreasureQueuePalette.Card with { W = cardOpacity }), 7 * UiScale);
             ImGui.SetCursorScreenPos(start + new Vector2(pad));
             ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + width - 2 * pad); ImGui.TextUnformatted(empty); ImGui.PopTextWrapPos();
             ImGui.SetCursorScreenPos(new(start.X, start.Y + height)); ImGui.Dummy(Vector2.Zero);
@@ -196,10 +197,10 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
     private void Toggle(string label, bool initial, Action<bool> set)
     {
         var value = initial;
-        if (ImGui.Checkbox("##" + label, ref value)) { set(value); changed(); save(); }
-        ImGui.SameLine(); ImGui.TextWrapped(label);
+        if (ObsidianStyle.Checkbox(ObsidianStyle.Active ? label : "##" + label, ref value)) { set(value); changed(); save(); }
+        if (!ObsidianStyle.Active) { ImGui.SameLine(); ImGui.TextWrapped(label); }
     }
-    private static bool Button(string label) => ImGui.Button(label, new Vector2(-1, 28 * ImGuiHelpers.GlobalScale));
+    private static bool Button(string label) => ImGui.Button(label, new Vector2(-1, Math.Max(ImGui.GetFrameHeight(), 28 * UiScale)));
     private bool ActionControl(string label, FontAwesomeIcon icon, float right, ref bool first, bool text = true, float left = float.NaN)
     {
         var width = ControlWidth(label, icon, text);
@@ -235,7 +236,7 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
 
     internal static void PushQueueStyle()
     {
-        var scale = ImGuiHelpers.GlobalScale;
+        var scale = UiScale;
         ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, 4 * scale);
         ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, 1);
         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(8, 6) * scale);
@@ -271,7 +272,7 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
     internal unsafe CardVisual[] Presentations(TreasureEntry[] entries, bool compact, float width)
     {
         var style = ImGui.GetStyle();
-        var key = (width, ImGui.GetFontSize(), ImGuiHelpers.GlobalScale, (nint)ImGui.GetFont().Handle, (nint)icons().Handle,
+        var key = (width, ImGui.GetFontSize(), UiScale, (nint)ImGui.GetFont().Handle, (nint)icons().Handle,
             style.FramePadding, style.ItemSpacing, style.ItemInnerSpacing.X, compact);
         if (ReferenceEquals(entries, presentedEntries) && presentationKey == key) return presented;
         presentationKey = key; presentedEntries = entries;
@@ -288,7 +289,7 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
         => MeasureCard($"{index + 1}. {entry.Owner.Name}", entry.Location.Label, "Received " + entry.ReceivedAt.ToLocalTime().ToString("g"), compact, width);
     private CardLayout MeasureCard(string owner, string location, string received, bool compact, float width)
     {
-        var style = ImGui.GetStyle(); var scale = ImGuiHelpers.GlobalScale; var pad = 12 * scale; var gap = 10 * scale;
+        var style = ImGui.GetStyle(); var scale = UiScale; var pad = 12 * scale; var gap = 10 * scale;
         var available = Math.Max(1, width - 2 * pad);
         Span<float> controls = stackalloc float[compact ? 4 : 6];
         controls[0] = ControlWidth("Open Flag", FontAwesomeIcon.Flag);
@@ -386,7 +387,7 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
                     var after = ImGui.GetMousePos().Y >= (min.Y + max.Y) / 2;
                     var y = after ? max.Y : min.Y;
                     ImGui.GetWindowDrawList().AddLine(new(min.X, y), new(max.X, y),
-                        ImGui.GetColorU32(ImGuiCol.CheckMark), 2 * ImGuiHelpers.GlobalScale);
+                        ImGui.GetColorU32(ImGuiCol.CheckMark), 2 * UiScale);
                     if (payload.IsDelivery()) request(new(after ? TreasureAction.MoveAfter : TreasureAction.MoveBefore, source, entry.Id));
                 }
             }

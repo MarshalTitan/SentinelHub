@@ -42,7 +42,6 @@ public sealed partial class MainWindow
     ];
     private static readonly HubPage[] Extra =
         [HubPage.Utilities, HubPage.Fashion, HubPage.PlayerInspector, HubPage.RecentActivity, HubPage.Dependencies, HubPage.About];
-    private static readonly string[] WidgetLabels = ["Readiness", "Up next", "Quick launch", "Recent activity"];
     private readonly Func<ActivityEntry[]> recentEntries;
     private bool obsidian, more, overview;
     private long nextDashboard, dashboardRetry;
@@ -72,8 +71,7 @@ public sealed partial class MainWindow
             var job = local.ClassJob.Value;
             var name = job.Name.ExtractText();
             if (name.Length > 0) name = char.ToUpperInvariant(name[0]) + name[1..];
-            var location = id is 130 or 131 ? zone?.PlaceName.Value.Name.ExtractText().Split(" - ")[0]
-                : zone?.PlaceName.Value.Name.ExtractText();
+            var location = zone?.PlaceName.Value.Name.ExtractText();
             var m = controller.DashboardReadings();
             Dashboard = new(id, string.IsNullOrEmpty(location) ? $"Territory {id}" : location,
                 zone?.LoadingImage.Value.FileName.ExtractText(), $"{world.Name.ExtractText()}  ·  {world.DataCenter.Value.Name.ExtractText()}",
@@ -88,6 +86,7 @@ public sealed partial class MainWindow
 
     private void Navigate(int id)
     {
+        draft = null;
         more = id < 0;
         overview = false;
         if (more) return;
@@ -133,13 +132,17 @@ public sealed partial class MainWindow
             if (overview) DrawDashboard(); else DrawPage();
             return;
         }
-        var layout = new ObsidianDashboard(c, config.Design.Compact, true);
-        c.Text("Dashboard", 6, 43, 35, c.Width - 230, bold: true);
-        if (c.Button("##Customize", "Customize", c.Width - 206, 21, 205, 48, ObsidianIcon.Tune)) ImGui.OpenPopup("Dashboard widgets");
-        if (ImGui.BeginPopup("Dashboard widgets"))
+        if (draft != null)
         {
-            try { Customize(); } finally { ImGui.EndPopup(); }
+            if (DrawLayoutEditor(c)) return;
         }
+        else
+        {
+            c.Text("Dashboard", 6, 43, 35, c.Width - 230, bold: true);
+            if (c.Button("##Customize", "Customize", c.Width - 206, 21, 205, 48, ObsidianIcon.Tune))
+                EditDashboard();
+        }
+        var layout = new ObsidianDashboard(c, config.Design.Compact, true);
         var b = layout.Banner;
         var model = Dashboard;
         Art.Banner(b, config.Design, new(model.Territory), model.Region);
@@ -151,58 +154,35 @@ public sealed partial class MainWindow
             Art.Job(b.At(28, mid + gap - 15, 40, 40), model.Job);
             b.Text(model.JobLabel, 91, mid + gap + 5, 24, textWidth - 70);
         }
-        int count = 0, index = 0;
-        foreach (var w in config.WidgetOrder) if (!config.HiddenWidgets.Contains(w)) count++;
-        foreach (var w in config.WidgetOrder)
+        IReadOnlyList<string> cards = draft != null ? draft.Cards : config.Cards!;
+        for (int i = 0; i < cards.Count; i++)
         {
-            if (config.HiddenWidgets.Contains(w)) continue;
-            var box = layout.Widget(index++, count);
-            switch (w)
-            {
-                case HubWidget.Readiness: ReadinessCard(box, model); break;
-                case HubWidget.Next: Upcoming(box, model); break;
-                case HubWidget.Launch: Shortcuts(box); break;
-                case HubWidget.Activity: ActivityCard(box); break;
-            }
-        }
-        layout.End(count);
-        if (count == 0) ImGui.TextWrapped("Use Customize to show dashboard widgets.");
-        if (Notice.Length > 0) ImGui.TextWrapped(Notice);
-    }
-
-    private void Customize()
-    {
-        ImGui.TextUnformatted("Dashboard widgets");
-        var order = config.WidgetOrder;
-        for (int i = 0; i < order.Length; i++)
-        {
-            var widget = order[i];
-            bool show = !config.HiddenWidgets.Contains(widget);
-            ImGui.PushID((int)widget);
+            var box = layout.Widget(i, cards.Count);
+            if (!ImGui.IsRectVisible(box.Origin, box.Point(box.Width, box.Height))) continue;
+            var id = cards[i];
+            ImGui.PushID(id);
             try
             {
-                if (ImGui.Checkbox(WidgetLabels[(int)widget], ref show))
+                switch (id)
                 {
-                    if (show) config.HiddenWidgets.Remove(widget); else config.HiddenWidgets.Add(widget);
-                    save();
+                    case "readiness": ReadinessCard(box, model); break;
+                    case "up-next": Upcoming(box, model); break;
+                    case "quick-launch": Shortcuts(box); break;
+                    case "activity": ActivityCard(box); break;
+                    default: DrawPin(box, DashboardItem.Get(id)); break;
                 }
-                ImGui.SameLine(168 * ImGuiHelpers.GlobalScale);
-                int to = i;
-                if (i > 0 && ImGui.SmallButton("Up")) to--;
-                if (i > 0) ImGui.SameLine();
-                if (i < order.Length - 1 && ImGui.SmallButton("Down")) to++;
-                if (to != i) { (order[i], order[to]) = (order[to], order[i]); save(); break; }
             }
             finally { ImGui.PopID(); }
         }
-        if (ImGui.Button("Reset layout")) { config.HiddenWidgets.Clear(); config.WidgetOrder = Enum.GetValues<HubWidget>(); save(); }
-        if (ImGui.Button("Ecosystem overview")) { overview = true; ImGui.CloseCurrentPopup(); }
+        layout.End(cards.Count);
+        if (cards.Count == 0) ImGui.TextWrapped("Use Customize to add dashboard cards.");
+        if (Notice.Length > 0) ImGui.TextWrapped(Notice);
     }
 
     private void ReadinessCard(ObsidianCanvas b, HubOverview m)
     {
         b.Card("Readiness", ObsidianIcon.BagCheck, true);
-        if (b.Hit("##OpenReadiness", 0, 0, b.Width, 61)) Navigate((int)HubPage.Readiness);
+        if (draft == null && b.Hit("##OpenReadiness", 0, 0, b.Width, 61)) Navigate((int)HubPage.Readiness);
         var prefs = config.Readiness;
         var repair = m.Condition is { } p ? ReadinessPolicy.Repair(p, prefs.RepairWarning, prefs.RepairCritical) : ReadinessSeverity.Unavailable;
         Row(0, "Equipment", ObsidianIcon.Shield, m.Condition is { } hp ? $"{hp}%" : "—", (m.Condition ?? 0) / 100f,
@@ -223,12 +203,6 @@ public sealed partial class MainWindow
         }
     }
 
-    private static readonly (string Label, string? Id, ObsidianIcon Icon)[] Launchers =
-    [
-        ("S Rank","SRankSentinel",ObsidianIcon.Target),("Train","SentinelTrain",ObsidianIcon.Train),
-        ("Maps",null,ObsidianIcon.Map),("Scheduler","SentinelScheduler",ObsidianIcon.Clock)
-    ];
-
     private Presence Availability(string? id)
     {
         if (id == null) return Presence.Loaded;
@@ -240,7 +214,7 @@ public sealed partial class MainWindow
     {
         b.Card("Up next", ObsidianIcon.Calendar, true);
         var state = Availability("SentinelScheduler");
-        if (b.Hit("##Events", 0, 0, b.Width, 61, state == Presence.Loaded ? "Open Scheduler" : "View plugins"))
+        if (draft == null && b.Hit("##Events", 0, 0, b.Width, 61, state == Presence.Loaded ? "Open Scheduler" : "View plugins"))
         {
             if (state != Presence.Loaded || !open("SentinelScheduler", false)) Navigate((int)HubPage.Plugins);
         }
@@ -264,32 +238,36 @@ public sealed partial class MainWindow
     private void Shortcuts(ObsidianCanvas b)
     {
         b.Card("Quick launch", ObsidianIcon.Rocket, true);
-        if (b.Hit("##OpenPlugins", 0, 0, b.Width, 61)) Navigate((int)HubPage.Plugins);
-        var step = (b.Width - 26) / 4;
-        var height = b.Height - 159;
-        for (int i = 0; i < Launchers.Length; i++)
+        if (draft == null && b.Hit("##OpenPlugins", 0, 0, b.Width, 61)) Navigate((int)HubPage.Plugins);
+        IReadOnlyList<string> entries = draft != null ? draft.Shortcuts : config.Shortcuts!;
+        if (entries.Count == 0)
         {
-            var launch = Launchers[i];
-            var state = Availability(launch.Id);
+            b.Text("Choose shortcuts in Customize", 28, 111, 22, b.Width - 56, Muted);
+            return;
+        }
+        var step = (b.Width - 26) / entries.Count;
+        var height = b.Height - 159;
+        for (int i = 0; i < entries.Count; i++)
+        {
+            var launch = DashboardItem.Get(entries[i]);
+            var state = Availability(launch.PluginId);
             var ready = state == Presence.Loaded;
             var x = 13 + step * i;
             b.Fill(x + 12, 90, step - 24, height, 0x191b1d, 11);
             b.Edge(x + 12, 90, step - 24, height, 0x73777a, 11);
             b.Icon(launch.Icon, x + step / 2, 90 + height / 2, Math.Min(64, height * .74f), ready ? Mint : Muted);
-            b.Text(launch.Label, x, b.Height - 47, 22, step, ready ? Ink : Silver, align: .5f);
+            b.Text(launch.ShortTitle ?? launch.Title, x, b.Height - 47, 22, step, ready ? Ink : Silver, align: .5f);
             if (!ready) b.Text(state.ToString(), x, b.Height - 20, 16, step, Muted, align: .5f);
-            if (b.Hit(launch.Label, x + 10, 87, step - 20, height + 5, ready ? "Open " + launch.Label : state + " · View plugins"))
-            {
-                if (launch.Id == null) Navigate((int)HubPage.TreasureMaps);
-                else if (!ready || !open(launch.Id, false)) Navigate((int)HubPage.Plugins);
-            }
+            if (draft == null && b.Hit(launch.Id, x + 10, 87, step - 20, height + 5,
+                ready ? "Open " + launch.Title : state + " · View plugins"))
+                OpenDashboardItem(launch);
         }
     }
 
     private void ActivityCard(ObsidianCanvas b)
     {
         b.Card("Recent activity", ObsidianIcon.List, true);
-        if (b.Hit("##OpenRecent", 0, 0, b.Width, 61)) Navigate((int)HubPage.RecentActivity);
+        if (draft == null && b.Hit("##OpenRecent", 0, 0, b.Width, 61)) Navigate((int)HubPage.RecentActivity);
         var entries = recentEntries();
         var now = DateTimeOffset.UtcNow;
         if (entries.Length == 0) b.Text("No recent events", 28, 111, 22, b.Width - 56, Muted);

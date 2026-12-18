@@ -48,7 +48,7 @@ internal sealed class CollectionBrowserPanel(CollectionPreferences settings, Fun
         ImGui.TextWrapped(current.SourceStatus);
         if (ImGui.Button("Refresh minions")) refresh();
         var online = settings.OnlineSources;
-        if (ImGui.Checkbox("Fetch FFXIV Collect source data", ref online))
+        if (ObsidianStyle.Checkbox("Fetch FFXIV Collect source data", ref online))
         { settings.OnlineSources = online; save(); }
         if (progress.Collected is int collected)
         {
@@ -148,7 +148,7 @@ internal sealed class CollectionBrowserPanel(CollectionPreferences settings, Fun
         foreach (var source in entry.Sources)
         {
             ImGui.TextWrapped($"{source.Category} · {source.Text}");
-            ImGui.PushStyleColor(ImGuiCol.Text, SentinelModernPalette.Muted);
+            ImGui.PushStyleColor(ImGuiCol.Text, SentinelThemePalette.Muted);
             ImGui.TextWrapped(source.Origin);
             ImGui.PopStyleColor();
         }
@@ -167,7 +167,7 @@ internal sealed class CollectionBrowserPanel(CollectionPreferences settings, Fun
             : entry.ReleaseConfirmed ? "Missing" : "Release unconfirmed";
 
     private static Vector4 OwnershipColor(string label) =>
-        label == "Owned" ? SentinelModernPalette.Teal : SentinelModernPalette.Muted;
+        label == "Owned" ? SentinelThemePalette.Teal : SentinelThemePalette.Muted;
 
     private void DrawIcon(uint id, float pixels)
     {

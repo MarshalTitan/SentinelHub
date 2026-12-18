@@ -1,3 +1,4 @@
+using SentinelCore.UI;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
@@ -22,7 +23,7 @@ public sealed class FashionAccessoriesPanel
     {
         ImGui.TextWrapped("Read-only accessory collection. Wings, parasols, packs and other ornaments; Facewear is separate.");
         var enabled=settings.FashionContextMenuEnabled;
-        if(ImGui.Checkbox("Include fashion accessories in player identification",ref enabled)){settings.FashionContextMenuEnabled=enabled;save();}
+        if(ObsidianStyle.Checkbox("Include fashion accessories in player identification",ref enabled)){settings.FashionContextMenuEnabled=enabled;save();}
         var v=view();
         if(v.State is FashionLoad.NotLoaded or FashionLoad.Loading){ImGui.TextWrapped("Reading the local accessory database...");return;}
         if(v.State==FashionLoad.Unavailable){ImGui.TextWrapped("Fashion accessory data unavailable. Other Hub pages remain available.");if(Button("Retry accessory database"))retry();return;}

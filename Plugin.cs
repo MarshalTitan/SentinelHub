@@ -55,6 +55,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly AntiAfkController antiAfk;
     private readonly WindowSystem windows = new("SentinelHub");
     private readonly Configuration.Configuration settings;
+    private readonly SentinelCore.UI.ObsidianFonts fonts;
     private readonly FaultJournal faults = new();
     private readonly PluginDiscovery discovery;
     private readonly MainWindow window;
@@ -124,12 +125,14 @@ public sealed class Plugin : IDalamudPlugin
             deathView:()=>deaths.View,deathRequest:(action,id)=>deaths.Request(action,id),deathChanged:ConfigureDeaths,
             readinessController: readiness, minionView: () => minions.View, refreshMinions: minions.Refresh,
             crest: new SentinelCore.UI.SentinelPluginCrest(Textures, Path.Combine(Pi.AssemblyLocation?.DirectoryName ?? string.Empty, "assets", "icon.png")));
-        window.Art = new(Textures);
+        window.Art = new(Textures, Path.Combine(Pi.AssemblyLocation?.DirectoryName ?? string.Empty, "Assets", "Zones", "manifest.json"));
         deathWindow=new(settings,()=>deaths.View,(action,id)=>deaths.Request(action,id),ConfigureDeaths,Save,
             ()=>{settings.Page=Configuration.HubPage.DeathRecaps;window.OpenAndExpand();Save();},()=>Pi.UiBuilder.ShouldUseReducedMotion,DrawCollectionIcon);
         deaths.Recorded+=deathWindow.Show;
         identifyMenu = new(ContextMenu, Objects, Client, Player, Framework, Data, settings, () => mounts.Ready && fashion.Ready, window.OpenIdentification, ()=>{window.ClearIdentification();inspector.Clear();}, faults,
             ticket=>{inspector.Select(ticket);window.OpenPlayerInspector();});
+        fonts = new(Pi);
+        window.Fonts = treasureWindow.Fonts = deathWindow.Fonts = notificationWindow.Fonts = partyReadinessWindow.Fonts = fonts;
         windows.AddWindow(window);
         windows.AddWindow(treasureWindow);
         windows.AddWindow(deathWindow);
@@ -180,7 +183,7 @@ public sealed class Plugin : IDalamudPlugin
         using(performance.Measure(HubService.Menu))identifyMenu.Tick();
         // The menu may have opened/restored Hub during this tick; evaluate visibility after consuming it.
         using(performance.Measure(HubService.Inspector))inspector.Tick(window.IsOpen&&!settings.Collapsed&&settings.Page==Configuration.HubPage.PlayerInspector);
-        using(performance.Measure(HubService.Profiles))profiles.Tick(expanded&&settings.Page==Configuration.HubPage.Profiles);
+        using(performance.Measure(HubService.Profiles))profiles.Tick(expanded && (settings.Page == Configuration.HubPage.Profiles || window.ProfilesPinned));
         using(performance.Measure(HubService.TreasureMaps))treasures.Tick();
         using(performance.Measure(HubService.DeathRecaps))deaths.Tick();
         using(performance.Measure(HubService.Readiness))readiness.Tick();
@@ -264,6 +267,7 @@ public sealed class Plugin : IDalamudPlugin
         discovery.Dispose();
         windows.RemoveAllWindows();
         window.Dispose();
+        fonts.Dispose();
     }
 }
 

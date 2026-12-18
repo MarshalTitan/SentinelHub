@@ -58,6 +58,8 @@ public sealed partial class MainWindow : Window, IDisposable
     private static float HeaderHeight => SentinelModernAppLayoutOptions.Compact.HeaderHeight;
     private PlayerIdentification? identification;
     private readonly SentinelModernStyleScope style = new();
+    internal ObsidianFonts? Fonts { get; set; }
+    private ObsidianStyle.Scope obsidianScope;
     private readonly SentinelModernAppShellState shell = new();
     private readonly SentinelModernNavItem[] navigation;
     private static readonly HubPage[] PageOrder = [HubPage.Dashboard, HubPage.Plugins, HubPage.Profiles,
@@ -66,6 +68,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private Vector2 frameSize;
     private Vector2? pendingSize;
     private bool modern;
+    private float ControlScale => obsidian ? ObsidianStyle.Scale : ImGuiHelpers.GlobalScale;
     public string Notice { get; set; } = "";
     public MainWindow(HubSettings config, Func<HubSnapshot> snapshot, FaultJournal faults,
         Action save, Action refresh, Func<string, bool, bool> open, Action export,
@@ -91,15 +94,20 @@ public sealed partial class MainWindow : Window, IDisposable
         health = new(this.healthView, refreshHealth ?? (() => {}), publicVersions ?? (() => {}));
         recentEntries=activityEntries??(()=>[]);
         activity=new(activityEntries??(()=>[]),clearActivity??(()=>{}));
-        treasures=new(config.TreasureMaps,treasureView??(()=>TreasureView.Empty),treasureRequest??(_=>{}),treasureChanged??(()=>{}),save,iconFont);
-        deaths=new(config.DeathRecaps,deathView??(()=>DeathView.Empty),deathRequest??((_,_)=>{}),deathChanged??(()=>{}),save,mountIcon);
+        mapsSummary = treasureView ?? (() => TreasureView.Empty);
+        deathsSummary = deathView ?? (() => DeathView.Empty);
+        minionSummary = minionView ?? (() => CollectionView.Empty);
+        mountSummary = mountView ?? (() => MountCollectionView.Empty);
+        fashionSummary = fashionView ?? (() => FashionView.Empty);
+        treasures=new(config.TreasureMaps,mapsSummary,treasureRequest??(_=>{}),treasureChanged??(()=>{}),save,iconFont);
+        deaths=new(config.DeathRecaps,deathsSummary,deathRequest??((_,_)=>{}),deathChanged??(()=>{}),save,mountIcon);
         compatibility=new(compatibilityView??(()=>SentinelHub.Compatibility.CompatibilityView.Empty));
         inspector=new(config,save,inspectorView??(()=>SentinelHub.Inspection.InspectorView.Empty),OpenMount,OpenFashion,mountIcon,dismissInspector);
-        mounts = new(config, mountView ?? (() => MountCollectionView.Empty), save,
+        mounts = new(config, mountSummary, save,
             refreshMounts ?? (() => {}), retryMounts ?? (() => {}), mountIcon);
-        minions = new(config.Minions, minionView ?? (() => CollectionView.Empty), refreshMinions ?? (() => {}), save, mountIcon);
+        minions = new(config.Minions, minionSummary, refreshMinions ?? (() => {}), save, mountIcon);
         readiness = new(config.Readiness, readinessController, save);
-        fashion = new(config, fashionView ?? (() => FashionView.Empty), save, refreshFashion ?? (() => {}), retryFashion ?? (() => {}), mountIcon);
+        fashion = new(config, fashionSummary, save, refreshFashion ?? (() => {}), retryFashion ?? (() => {}), mountIcon);
         config.RepairLayout();
         this.config = config; this.snapshot = snapshot; this.faults = faults;
         this.save = save; this.refresh = refresh; this.open = open; this.export = export;
@@ -129,6 +137,7 @@ public sealed partial class MainWindow : Window, IDisposable
         var scale = ImGuiHelpers.GlobalScale;
         Flags = modern ? SentinelModernWindowChrome.UseCustomHeader(ImGuiWindowFlags.None) : ImGuiWindowFlags.None;
         if (obsidian) Flags |= ImGuiWindowFlags.NoBackground;
+        obsidianScope = obsidian ? ObsidianStyle.Push(config.Design, Fonts) : default;
         if (modern) style.PushAppShell(scale);
         SentinelWindowOpacity.Prepare(config.WindowOpacity, modern);
         SizeConstraints = new WindowSizeConstraints
@@ -145,6 +154,8 @@ public sealed partial class MainWindow : Window, IDisposable
     {
         classicOpacity.Dispose();
         style.Pop();
+        obsidianScope.Dispose();
+        obsidianScope = default;
     }
     public override void Draw()
     {
@@ -188,7 +199,7 @@ public sealed partial class MainWindow : Window, IDisposable
     }
 
     private void DrawDefaultCrest(SentinelModernIconDrawContext context)
-        => DrawIcon(FontAwesomeIcon.ShieldAlt, context.DrawList, context.Minimum, context.Maximum, SentinelModernPalette.Text);
+        => DrawIcon(FontAwesomeIcon.ShieldAlt, context.DrawList, context.Minimum, context.Maximum, SentinelThemePalette.Text);
 
     private HubPage NavigationPage => config.Page == HubPage.Minions ? HubPage.Mounts : config.Page;
 
@@ -236,6 +247,7 @@ public sealed partial class MainWindow : Window, IDisposable
     public void OpenAndExpand()
     {
         more = overview = false;
+        draft = null;
         IsOpen = true;
         if (config.Collapsed) ToggleCollapse();
     }
@@ -360,7 +372,7 @@ public sealed partial class MainWindow : Window, IDisposable
         }
 
         SentinelStatusCard.Draw(plugin.Component.Id, plugin.Component.Name, presentation.Status, presentation.Tone,
-            ImGuiHelpers.GlobalScale, plugin.Component.Purpose, presentation.Details, presentation.Settings, presentation.Diagnostics);
+            ControlScale, plugin.Component.Purpose, presentation.Details, presentation.Settings, presentation.Diagnostics);
     }
 
     private sealed record PluginPresentation(string Status, SentinelCardTone Tone, string[] Details,
@@ -386,7 +398,7 @@ public sealed partial class MainWindow : Window, IDisposable
             _ => SentinelCardTone.Neutral,
         };
         var currentStatus = v.Applying ? "APPLYING" : v.Match == "NoProfileApplied" ? "NONE APPLIED" : v.Match.ToUpperInvariant();
-        SentinelStatusCard.Draw("profiles-current", "Current Profile", currentStatus, currentTone, ImGuiHelpers.GlobalScale,
+        SentinelStatusCard.Draw("profiles-current", "Current Profile", currentStatus, currentTone, ControlScale,
             "Last applied: " + v.LastApplied, ["Selected: " + v.Selected, "Last applied: " + v.LastApplied, "Match / drift: " + currentStatus]);
         ImGui.TextWrapped("Available Profiles");
         if(Button("Refresh Profiles"))refreshProfiles();
@@ -400,7 +412,7 @@ public sealed partial class MainWindow : Window, IDisposable
             var status = matching ? "MATCHED" : drifted ? "DRIFTED" : lastApplied ? "LAST APPLIED" : selected ? "SELECTED" : "SAVED";
             SentinelStatusCard.Draw("profile-" + profile.Id, profile.Name, status,
                 matching ? SentinelCardTone.Enabled : drifted ? SentinelCardTone.Warning : SentinelCardTone.Neutral,
-                ImGuiHelpers.GlobalScale, details: [selected ? "Selected in Sentinel Profiles" : "Saved in Sentinel Profiles",
+                ControlScale, details: [selected ? "Selected in Sentinel Profiles" : "Saved in Sentinel Profiles",
                     lastApplied ? "Last applied profile. Match: " + v.Match : "Previous application status is not tracked."],
                 primary: new("Open in Profiles", !v.Applying, () => openProfile(profile.Id)));
         }
@@ -414,7 +426,7 @@ public sealed partial class MainWindow : Window, IDisposable
         var enabled = config.AntiAfkEnabled;
         var label = view.ControlLabel(enabled);
         var changed = modern
-            ? SentinelModernSwitch.Draw("anti-afk-enable", label, ref enabled, shell.Motion, ImGuiHelpers.GlobalScale)
+            ? SentinelModernSwitch.Draw("anti-afk-enable", label, ref enabled, shell.Motion, ControlScale)
             : ImGui.Checkbox(label + "###anti-afk-enable", ref enabled);
         if (changed) { config.AntiAfkEnabled = enabled; save(); }
         ImGui.Separator(); ImGui.Spacing();
@@ -476,7 +488,7 @@ public sealed partial class MainWindow : Window, IDisposable
         ImGui.TextWrapped(view.Reward);
     }
     private bool QuestToggle(string id, string label, ref bool value) => modern
-        ? SentinelModernSwitch.Draw(id, label, ref value, shell.Motion, ImGuiHelpers.GlobalScale)
+        ? SentinelModernSwitch.Draw(id, label, ref value, shell.Motion, ControlScale)
         : ImGui.Checkbox(label, ref value);
     private void DrawDiagnostics()
     {
@@ -507,7 +519,7 @@ public sealed partial class MainWindow : Window, IDisposable
         if (obsidian) config.Design.Draw(save, false);
         var reduced = config.ReducedMotion;
         var changed = modern
-            ? SentinelModernSwitch.Draw("reduced", "Reduced motion", ref reduced, shell.Motion, ImGuiHelpers.GlobalScale)
+            ? SentinelModernSwitch.Draw("reduced", "Reduced motion", ref reduced, shell.Motion, ControlScale)
             : ImGui.Checkbox("Reduced motion", ref reduced);
         if (changed) { config.ReducedMotion = reduced; save(); }
         ImGui.TextWrapped("Dalamud's reduced-motion preference also applies. Shared ecosystem preferences are planned; no consumer queries Hub to render.");
@@ -516,7 +528,7 @@ public sealed partial class MainWindow : Window, IDisposable
     {
         Card("about", "MVP", SentinelModernPillTone.Accent,
             ["Sentinel Hub " + (typeof(MainWindow).Assembly.GetName().Version?.ToString(4) ?? "Unknown"), "Optional Sentinel ecosystem control center.",
-             "Core UI 0.4.1, bundled with Hub. No separately installed Core plugin.",
+             "SentinelCore UI is bundled with Hub.",
              "Other Sentinel plugins work normally when Hub is disabled or absent.",
              "Camera, HUD rendering, hunt policy, Frontline strategy, gear switching, Profiles and Relay remain owned by their existing plugins.",
              "Source: github.com/MarshalTitan/SentinelHub"]);
@@ -525,12 +537,12 @@ public sealed partial class MainWindow : Window, IDisposable
     {
         Notice = open(id, diagnostics) ? "Settings command sent." : "Settings unavailable. Refresh inventory or use the owning plugin command.";
     }
-    private static bool Button(string text) => ImGui.Button(text, new Vector2(-1, 28 * ImGuiHelpers.GlobalScale));
+    private static bool Button(string text) => ImGui.Button(text, new Vector2(-1, Math.Max(ImGui.GetFrameHeight(), 28 * ImGuiHelpers.GlobalScale)));
     private void Card(string id, string status, SentinelModernPillTone tone, IEnumerable<string> lines,
         IReadOnlyList<(string Label, bool Enabled, Action Click)>? actions = null, bool actionsOnRight = false)
     {
         var text = lines as string[] ?? lines.ToArray();
-        var scale = ImGuiHelpers.GlobalScale;
+        var scale = ControlScale;
         var style = ImGui.GetStyle();
         var padding = modern ? new Vector2(14, 12) * scale : style.WindowPadding;
         var innerWidth = Math.Max(80, ImGui.GetContentRegionAvail().X - 2 * padding.X);
