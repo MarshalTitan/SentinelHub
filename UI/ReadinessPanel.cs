@@ -132,8 +132,8 @@ internal sealed class ReadinessPanel(ReadinessSettings settings, ReadinessContro
         }
         if (controller?.ActionNote(check) is { } status)
         {
-            var colour = check != ReadinessCheck.Materia ? SentinelModernPalette.Teal
-                : controller.ExtractionPaused ? ColourFor(ReadinessSeverity.Warning, settings) : SentinelModernPalette.Muted;
+            var colour = check != ReadinessCheck.Materia ? SentinelThemePalette.Teal
+                : controller.ExtractionPaused ? ColourFor(ReadinessSeverity.Warning, settings) : SentinelThemePalette.Muted;
             ImGui.PushStyleColor(ImGuiCol.Text, colour);
             ImGui.TextWrapped(status);
             ImGui.PopStyleColor();
@@ -255,6 +255,7 @@ internal sealed class ReadinessPanel(ReadinessSettings settings, ReadinessContro
     private static bool Toggle(string label, bool value, out bool result)
     {
         result = value;
+        if (ObsidianStyle.Active) return ObsidianStyle.Checkbox(label, ref result);
         var changed = ImGui.Checkbox("##" + label, ref result);
         ImGui.SameLine();
         ImGui.TextWrapped(label);
@@ -297,7 +298,7 @@ internal sealed class ReadinessPanel(ReadinessSettings settings, ReadinessContro
     {
         ReadinessSeverity.Critical => ImGui.ColorConvertU32ToFloat4(settings.CriticalColour),
         ReadinessSeverity.Warning => ImGui.ColorConvertU32ToFloat4(settings.WarningColour),
-        ReadinessSeverity.Ready => SentinelModernPalette.Teal,
-        _ => SentinelModernPalette.Muted,
+        ReadinessSeverity.Ready => SentinelThemePalette.Teal,
+        _ => SentinelThemePalette.Muted,
     };
 }

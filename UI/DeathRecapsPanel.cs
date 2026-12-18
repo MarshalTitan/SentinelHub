@@ -63,7 +63,7 @@ public sealed class DeathRecapsPanel(DeathSettings settings, Func<DeathView> vie
             + ImGui.CalcTextSize(fatal, false, width).Y + ImGui.CalcTextSize(totals, false, width).Y + ImGui.GetStyle().ItemSpacing.Y * 5 + 28 * scale;
         using (var card = SentinelModernGlassCard.Begin("##DeathSummary", new() { Size = new(0, height / scale) }, scale)) {
             if (card.IsVisible) {
-                ImGui.PushStyleColor(ImGuiCol.Text, SentinelModernPalette.Accent); ImGui.TextWrapped(title); ImGui.PopStyleColor();
+                ImGui.PushStyleColor(ImGuiCol.Text, SentinelThemePalette.Accent); ImGui.TextWrapped(title); ImGui.PopStyleColor();
                 ImGui.TextWrapped(context); ImGui.TextWrapped(fatal); ImGui.TextWrapped(totals);
             }
         }
@@ -153,5 +153,5 @@ public sealed class DeathRecapsPanel(DeathSettings settings, Func<DeathView> vie
         Toggle("Keep death popup open until dismissed", settings.KeepPopupOpen, v => settings.KeepPopupOpen = v);
         ImGui.TextWrapped("History stays local. No uploads, live target recommendations, automated targeting, movement or combat actions.");
     }
-    private void Toggle(string label, bool value, Action<bool> set) { if (ImGui.Checkbox(label, ref value)) { set(value); changed(); save(); } }
+    private void Toggle(string label, bool value, Action<bool> set) { if (ObsidianStyle.Checkbox(label, ref value)) { set(value); changed(); save(); } }
 }

@@ -15,10 +15,11 @@ internal static unsafe class TreasureQueueShellTests
         var io = ImGui.GetIO(); var oldSize = io.DisplaySize; var oldScale = io.FontGlobalScale; var cases = 0;
         try
         {
+            foreach (var theme in new[] { 1, 2 })
             foreach (var scale in new[] { 1f, 1.2f, 1.5f, 2f }) foreach (var reduced in new[] { false, true })
             {
                 io.DisplaySize = new(2400, 1800); io.FontGlobalScale = scale; io.AddMousePosEvent(-100, -100);
-                var settings = new HubSettings { Theme = 1 };
+                var settings = new HubSettings { Theme = theme };
                 settings.TreasureMaps.Enabled = settings.TreasureMaps.FloatingOpen = true;
                 var entries = Enumerable.Range(0, 12).Select(i => new TreasureEntry(Guid.NewGuid(), new("Map Owner " + i, 42),
                     new(100, 401, 123456, 987654, "Elpis", 24.2f, 18.5f, []), DateTimeOffset.UtcNow)).ToArray();
@@ -39,9 +40,9 @@ internal static unsafe class TreasureQueueShellTests
                     {
                         active.PreDraw();
                         Check(ImGui.GetStyle().WindowBorderSize == 0, "Floating window retained its outer border");
-                        if (cfg.Theme == 1)
+                        if (cfg.Theme is 1 or 2)
                         {
-                            Check(ImGui.GetStyle().Colors[(int)ImGuiCol.WindowBg] == SentinelModernPalette.Canvas, "Floating shell overrides Core Canvas");
+                            Check(ImGui.GetStyle().Colors[(int)ImGuiCol.WindowBg] == SentinelThemePalette.Canvas, "Floating shell overrides Core Canvas");
                             Check(ImGui.GetStyle().WindowPadding == Vector2.Zero && SentinelModernWindowChrome.HasSingleCustomHeader(active.Flags), "Floating shell lost Core chrome policy");
                         }
                         else Check((active.Flags & ImGuiWindowFlags.NoTitleBar) == 0, "Classic lost its native title bar");
@@ -55,7 +56,7 @@ internal static unsafe class TreasureQueueShellTests
                         rootSize = ImGui.GetWindowSize(); var pos = ImGui.GetWindowPos();
                         minPoint = pos + new Vector2(rootSize.X - 65 * scale, TreasureQueueWindow.HeaderHeight * scale / 2);
                         closePoint = pos + new Vector2(rootSize.X - 29 * scale, TreasureQueueWindow.HeaderHeight * scale / 2);
-                        if (cfg.Theme == 1) Check(!context.CurrentWindow.ScrollbarY, "Core root acquired a scrollbar");
+                        if (cfg.Theme is 1 or 2) Check(!context.CurrentWindow.ScrollbarY, "Core root acquired a scrollbar");
                         ImGui.End(); if (!open) active.IsOpen = false; active.PostDraw();
                     }
                     Check(context.StyleVarStack.Size == styles && context.ColorStack.Size == colours && context.FontStack.Size == fonts, "Core floating shell leaked style/font stacks");
@@ -127,7 +128,7 @@ internal static unsafe class TreasureQueueShellTests
                 Click(minPoint); settings.Theme = 0; Frame(); Frame();
                 Check(window.BgAlpha == .45f && !window.AllowBackgroundBlur, "Classic floating background ignored opacity");
                 Check(Math.Abs(rootSize.Y - fullHeight) < 1 && settings.TreasureMaps.FloatingHeight == fullHeight, "Switching to Classic damaged expanded geometry");
-                settings.Theme = 1; Frame(); Frame();
+                settings.Theme = theme; Frame(); Frame();
                 Check(settings.TreasureMaps.FloatingCollapsed && Math.Abs(rootSize.Y - TreasureQueueWindow.HeaderHeight * scale) < 1, "Returning to Modern lost the minimized preference");
                 recovered = JsonSerializer.Deserialize<HubSettings>(JsonSerializer.Serialize(settings))!; recovered.Normalize();
                 using var reload = new TreasureQueueWindow(recovered, View, _ => actions++, () => { }, () => saves++, () => font);

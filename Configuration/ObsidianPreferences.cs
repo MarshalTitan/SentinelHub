@@ -1,4 +1,5 @@
 using SentinelCore.UI;
+using SentinelHub.Ecosystem;
 
 namespace SentinelHub.Configuration;
 
@@ -7,8 +8,12 @@ public enum HubWidget { Readiness, Next, Launch, Activity }
 public partial class HubSettings
 {
     public ObsidianOptions Design { get; set; } = new();
+
+    // v0.12 preferences. Only consult these when upgrading. An empty v0.13 list means hide all.
     public HubWidget[] WidgetOrder { get; set; } = Enum.GetValues<HubWidget>();
     public HashSet<HubWidget> HiddenWidgets { get; set; } = [];
+    public string[]? Cards { get; set; }
+    public string[]? Shortcuts { get; set; }
 
     internal void RepairLayout()
     {
@@ -16,5 +21,88 @@ public partial class HubSettings
         HiddenWidgets ??= [];
         var all = Enum.GetValues<HubWidget>();
         WidgetOrder = (WidgetOrder ?? []).Where(Enum.IsDefined).Concat(all).Distinct().ToArray();
+        var legacy = WidgetOrder.Where(w => !HiddenWidgets.Contains(w)).Select(w => DashboardItem.DefaultCards[(int)w]);
+        Cards = (Cards ?? legacy).Where(DashboardItem.CanPin).Distinct().ToArray();
+        Shortcuts = (Shortcuts ?? DashboardItem.DefaultShortcuts).Where(DashboardItem.CanLaunch)
+            .Distinct().Take(DashboardItem.MaxShortcuts).ToArray();
+    }
+}
+
+// Stable save keys are independent of translated labels, navigation order and enum ordinals.
+internal sealed record DashboardItem(string Id, string Title, ObsidianIcon Icon, HubPage? Page = null,
+    string? PluginId = null, string? ShortTitle = null)
+{
+    public const int MaxShortcuts = 4;
+    public static readonly string[] DefaultCards = ["readiness", "up-next", "quick-launch", "activity"];
+    public static readonly string[] DefaultShortcuts = ["SRankSentinel", "SentinelTrain", "treasure-maps", "SentinelScheduler"];
+
+    public static readonly DashboardItem[] Items =
+    [
+        new("readiness", "Readiness", ObsidianIcon.BagCheck, HubPage.Readiness),
+        new("up-next", "Up next", ObsidianIcon.Calendar),
+        new("quick-launch", "Quick launch", ObsidianIcon.Rocket),
+        new("activity", "Recent activity", ObsidianIcon.List, HubPage.RecentActivity, ShortTitle: "Activity"),
+        new("plugins", "Plugins", ObsidianIcon.Puzzle, HubPage.Plugins),
+        new("profiles", "Profiles", ObsidianIcon.Layers, HubPage.Profiles),
+        new("treasure-maps", "Treasure Maps", ObsidianIcon.Map, HubPage.TreasureMaps, ShortTitle: "Maps"),
+        new("mounts", "Mounts", ObsidianIcon.Book, HubPage.Mounts),
+        new("minions", "Minions", ObsidianIcon.Star, HubPage.Minions),
+        new("death-recaps", "Death Recaps", ObsidianIcon.Skull, HubPage.DeathRecaps, ShortTitle: "Recaps"),
+        new("diagnostics", "Diagnostics", ObsidianIcon.Pulse, HubPage.Diagnostics),
+        new("appearance", "Appearance", ObsidianIcon.Brush, HubPage.Appearance),
+        new("overview", "Ecosystem overview", ObsidianIcon.Grid, ShortTitle: "Overview"),
+        new("utilities", "Utilities", ObsidianIcon.Gear, HubPage.Utilities),
+        new("fashion", "Fashion Accessories", ObsidianIcon.Palette, HubPage.Fashion, ShortTitle: "Fashion"),
+        new("inspector", "Player Inspector", ObsidianIcon.Search, HubPage.PlayerInspector, ShortTitle: "Inspector"),
+        new("health", "Health", ObsidianIcon.Pulse, HubPage.Dependencies),
+        new("about", "About", ObsidianIcon.Crest, HubPage.About),
+        Companion("SRankSentinel", "S Rank", ObsidianIcon.Target),
+        Companion("SentinelTrain", "Train", ObsidianIcon.Train),
+        Companion("SentinelScheduler", "Scheduler", ObsidianIcon.Clock),
+        Companion("SentinelHUD", "HUD", ObsidianIcon.Grid),
+        Companion("ClassySentinel", "Classy", ObsidianIcon.Bag),
+        Companion("SentinelLeves", "Leves", ObsidianIcon.Book),
+        Companion("SentinelRelay", "Relay", ObsidianIcon.Plug),
+        Companion("SentinelProfiles", "S. Profiles", ObsidianIcon.Layers)
+    ];
+
+    private static DashboardItem Companion(string id, string label, ObsidianIcon icon) =>
+        new(id, Catalog.Find(id)!.Name, icon, PluginId: id, ShortTitle: label);
+
+    private static readonly Dictionary<string, DashboardItem> ById = Items.ToDictionary(item => item.Id);
+    public static DashboardItem Get(string id) => ById[id];
+    public static bool CanPin(string? id) => id != null && ById.TryGetValue(id, out var item) && item.PluginId == null;
+    public static bool CanLaunch(string? id) => id != null && ById.TryGetValue(id, out var item)
+        && (item.Page != null || item.PluginId != null || id == "overview");
+}
+
+// Edits stay local until Save. Cancel, sidebar navigation or closing the editor never replaces saved preferences.
+internal sealed class DashboardDraft(HubSettings settings)
+{
+    public List<string> Cards { get; } = [..settings.Cards!];
+    public List<string> Shortcuts { get; } = [..settings.Shortcuts!];
+    public bool Preview { get; set; }
+
+    public void Reset()
+    {
+        Cards.Clear();
+        Cards.AddRange(DashboardItem.DefaultCards);
+        Shortcuts.Clear();
+        Shortcuts.AddRange(DashboardItem.DefaultShortcuts);
+    }
+
+    public static void Move(List<string> list, int from, int to)
+    {
+        if (from == to || (uint)from >= list.Count || (uint)to >= list.Count) return;
+        var id = list[from];
+        list.RemoveAt(from);
+        list.Insert(to, id);
+    }
+
+    public void Apply()
+    {
+        settings.Cards = [..Cards];
+        settings.Shortcuts = [..Shortcuts];
+        settings.RepairLayout();
     }
 }

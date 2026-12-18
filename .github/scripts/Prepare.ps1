@@ -6,12 +6,12 @@ Invoke-WebRequest 'https://goatcorp.github.io/dalamud-distrib/latest.zip' -OutFi
 Expand-Archive -LiteralPath $zip -DestinationPath $dest -Force
 New-Item -ItemType Directory -Path '.packages' -Force | Out-Null
 $hashes = @{
- 'MarshalTitan.SentinelCore.0.5.0.1.nupkg' = '47d93c0cfcbb3d6a68b02ff663cdad1d50cc4b3dcb37717a9044b5c8c258aa92'
- 'MarshalTitan.SentinelCore.UI.0.5.0.1.nupkg' = '9f81a6f9d04d5b2134125f061049b095ff860050667b2d8e00272a1668565f05'
+ 'MarshalTitan.SentinelCore.0.5.1.1.nupkg' = 'a4735c10b2418c97740266ebc77e62e2e40ba01d068721278523a5e5c4b04548'
+ 'MarshalTitan.SentinelCore.UI.0.5.1.1.nupkg' = '9fb097db5cfb4798997a01796ca6fa11e1374a644c31bfb79a9fbb53ef8b48d5'
 }
 foreach ($name in $hashes.Keys) {
  $path = Join-Path '.packages' $name
- Invoke-WebRequest "https://github.com/MarshalTitan/SentinelCore/releases/download/v0.5.0.1/$name" -OutFile $path
+ Invoke-WebRequest "https://github.com/MarshalTitan/SentinelCore/releases/download/v0.5.1.1/$name" -OutFile $path
  if ((Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant() -ne $hashes[$name]) { throw 'Core package hash mismatch' }
 }
 $font = Join-Path $env:RUNNER_TEMP 'FontAwesomeFreeSolid.otf'

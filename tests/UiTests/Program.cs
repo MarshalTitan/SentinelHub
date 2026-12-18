@@ -18,7 +18,7 @@ using SentinelHub.Activity;
 using SentinelHub.Compatibility;
 using SentinelHub.Profiles;
 using CSCharacter=FFXIVClientStructs.FFXIV.Client.Game.Character.Character;
-internal static class Program
+internal static partial class Program
 {
     static void Check(bool value, string why) { if (!value) throw new Exception(why); }
     static string DirectoryPath => Environment.GetEnvironmentVariable("DALAMUD_TEST_LIB_PATH") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "XIVLauncher", "addon", "Hooks", "dev");
@@ -50,6 +50,7 @@ internal static class Program
                 var font = io.Fonts.AddFontFromFileTTF(Environment.GetEnvironmentVariable("DALAMUD_ICON_FONT")!, 16, null, range);
                 Check(io.Fonts.Build(), "Font atlas");
                 ObsidianTests.Run();
+                DashboardEditorTests(font);
                 DeathRecapUiTests.Run(font);
                 ReadinessUiTests.Run();
                 CollectionListUiTests.Run();
@@ -69,7 +70,7 @@ internal static class Program
                 };
                 int pages = 0;
                 foreach (var scale in new[] { 1f, 1.5f, 2f })
-                foreach (var theme in new[] { 0, 1 })
+                foreach (var theme in new[] { 0, 1, 2 })
                 foreach (var width in new[] { 480f, 860f })
                 foreach (var data in fixtures)
                 {
@@ -83,7 +84,7 @@ internal static class Program
                         var saved = JsonSerializer.Serialize(settings);
                         for (var i = 0; i < 12; i++) Frame(w, new(width, 500), scale);
                         var root = Find(MainWindow.WindowId);
-                        var content = theme == 1 ? Find(MainWindow.WindowId, "##Modern2Page") : root;
+                        var content = theme == 2 ? Find(MainWindow.WindowId, "##ObsidianContent") : theme == 1 ? Find(MainWindow.WindowId, "##Modern2Page") : root;
                         Check(ImGui.GetDrawData().TotalVtxCount > 0, "No render geometry");
                         Check(content.ContentSize.X <= content.Size.X + 1, $"Horizontal overflow {theme}/{page}/{scale}/{width}: {content.ContentSize} vs {content.Size}");
                         Check(content.ScrollMax.Y >= 0 && !content.ScrollbarX, "Invalid scroll region");
@@ -97,7 +98,7 @@ internal static class Program
                         Check(JsonSerializer.Serialize(settings) == saved, "Drawing changed settings");
                         pages++;
                     }
-                    if (theme == 1)
+                    if (theme is 1 or 2)
                     {
                         settings.Page = HubPage.Dashboard;
                         for (var i = 0; i < 3; i++) Frame(w, new(width, 800), scale);
@@ -110,19 +111,19 @@ internal static class Program
                     }
                 }
                 var treasureCases=0;
-                foreach(var treasureTheme in new[]{0,1})foreach(var treasureScale in new[]{1f,1.5f,2f})foreach(var count in new[]{0,4,50})
+                foreach(var treasureTheme in new[]{0,1,2})foreach(var treasureScale in new[]{1f,1.5f,2f})foreach(var count in new[]{0,4,50})
                 {
                     io.FontGlobalScale=treasureScale;
                     var settings=new HubSettings{Theme=treasureTheme,Page=HubPage.TreasureMaps};settings.TreasureMaps.Enabled=true;
                     var entries=Enumerable.Range(0,count).Select(i=>new SentinelHub.TreasureMaps.TreasureEntry(Guid.NewGuid(),
                         new("A long player display name for wrapping "+i,42),new(100,401,123456,-789012,"A long localized territory with a specific map variant",24.2f,18.5f,[]),DateTimeOffset.UtcNow)).ToArray();
                     var v=new SentinelHub.TreasureMaps.TreasureView(true,entries,null,true,"Listening", "Flag prepared. Paste /p <flag> into chat.");
-                    var actions=0;var before=JsonSerializer.Serialize(settings);
+                    settings.RepairLayout();var actions=0;var before=JsonSerializer.Serialize(settings);
                     using var w=new MainWindow(settings,()=>fixtures[0],new(),()=>{},()=>{},(_,_)=>false,()=>{},()=>true,()=>font,
                         treasureView:()=>v,treasureRequest:_=>actions++);
                     foreach(var width in new[]{480f,1000f,480f}){
                         for(var i=0;i<3;i++)Frame(w,new(width,800),treasureScale);
-                        var content=treasureTheme==1?Find(MainWindow.WindowId,"##Modern2Page"):Find(MainWindow.WindowId);
+                        var content=treasureTheme==2?Find(MainWindow.WindowId,"##ObsidianContent"):treasureTheme==1?Find(MainWindow.WindowId,"##Modern2Page"):Find(MainWindow.WindowId);
                         Check(content.ContentSize.X<=content.Size.X+1&&!content.ScrollbarX,"Treasure Maps horizontal overflow");
                         Check(before==JsonSerializer.Serialize(settings)&&actions==0,"Drawing Treasure Maps altered queue/preferences or sent action");treasureCases++;
                     }
@@ -209,7 +210,7 @@ internal static class Program
                     new ProfilesView(ProfilesAvailability.Ready,[new(profileId,"Raid")],profileId,profileId,"Matched",false),
                     new ProfilesView(ProfilesAvailability.Ready,[new(profileId,"Raid")],profileId,profileId,"Matched",true)};
                 foreach(var profileView in profileStates)
-                foreach(var profileTheme in new[]{0,1})foreach(var profileScale in new[]{1f,1.5f,2f})
+                foreach(var profileTheme in new[]{0,1,2})foreach(var profileScale in new[]{1f,1.5f,2f})
                 {
                     io.FontGlobalScale=profileScale;
                     var settings=new HubSettings{Theme=profileTheme,Page=HubPage.Profiles};var opens=0;
@@ -219,7 +220,7 @@ internal static class Program
                     foreach(var width in new[]{480f,860f,480f})
                     {
                         for(var i=0;i<12;i++)Frame(overview,new(width,680),profileScale);
-                        var content=profileTheme==1?Find(MainWindow.WindowId,"##Modern2Page"):Find(MainWindow.WindowId);
+                        var content=profileTheme==2?Find(MainWindow.WindowId,"##ObsidianContent"):profileTheme==1?Find(MainWindow.WindowId,"##Modern2Page"):Find(MainWindow.WindowId);
                         Check(content.ContentSize.X<=content.Size.X+1&&!content.ScrollbarX,"Profiles overview overflow");
                         Check(saved==JsonSerializer.Serialize(settings)&&opens==0,"Rendering Profiles changed settings or sent an action");
                         profileCases++;

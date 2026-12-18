@@ -1,3 +1,4 @@
+using SentinelCore.UI;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
@@ -32,7 +33,7 @@ public sealed class MountCollectionPanel
     {
         ImGui.TextWrapped("Passive collection browser for your current character.");
         var enabled = settings.MountContextMenuEnabled;
-        if (ImGui.Checkbox("Include mounts in player identification", ref enabled))
+        if (ObsidianStyle.Checkbox("Include mounts in player identification", ref enabled))
         { settings.MountContextMenuEnabled = enabled; save(); }
         var v = view();
         if (v.State is MountLoadState.NotLoaded or MountLoadState.Loading)

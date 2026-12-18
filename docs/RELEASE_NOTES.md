@@ -1,3 +1,12 @@
+# Sentinel Hub 0.13.0.0
+
+- Open **Dashboard → Customize** to add a Hub page or widget. Move it up or down, remove it, or choose up to four Quick launch shortcuts. **Preview** shows a read-only layout. **Save layout** keeps it, **Cancel** discards edits, and **Reset layout** restores the original four cards and shortcuts in the editor.
+- The dashboard carries over your previous card order and hidden widgets. Pinned cards open the full page. Drawing a card does not issue plugin commands.
+- The download includes 350 illustrations covering 1,126 territory mappings, including the two Ul’dah districts. Disable illustrations or adjust brightness and text size under **Appearance**.
+- Obsidian now extends to the plugin inventory, Treasure Maps queue, Party Readiness and Death Recaps. Existing theme choices, independent window opacity and saved gameplay settings are retained.
+
+---
+
 # Sentinel Hub 0.12.0.0
 
 Select **Appearance → Modern 3 / Obsidian** to use the new Dashboard. Existing installations retain their theme. New installations start in Modern 3.

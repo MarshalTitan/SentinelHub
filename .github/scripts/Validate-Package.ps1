@@ -6,6 +6,13 @@ $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path $PackagePath))
 try {
  $entries = @($archive.Entries)
  $names = @($entries | ForEach-Object { $_.FullName.Replace('\','/') })
+ $zones = @($entries | Where-Object { $_.FullName.StartsWith('Assets/Zones/') })
+ if ($zones.Count -ne 701 -or @($zones | Where-Object FullName -clike 'Assets/Zones/banners/*.jpg').Count -ne 350 -or
+     @($zones | Where-Object FullName -clike 'Assets/Zones/portraits/*.jpg').Count -ne 350) { throw 'Incomplete zone illustration collection' }
+ if ($names | Where-Object { $_ -like 'Assets/Hunts/*' -or $_ -like '*.part???' }) { throw 'Unexpected packaged artwork' }
+ $artReader = [IO.StreamReader]::new($archive.GetEntry('Assets/Zones/manifest.json').Open())
+ try { $art = $artReader.ReadToEnd() | ConvertFrom-Json -AsHashtable } finally { $artReader.Dispose() }
+ if ($art.plugin -cne 'SentinelHub' -or $art.byTerritoryId.Count -ne 1126) { throw 'Incorrect territory mappings' }
  foreach ($name in @('SentinelHub.dll','SentinelHub.json','SentinelHub.deps.json','SentinelCore.dll','SentinelCore.UI.dll','assets/icon.png')) {
   if ($names -notcontains $name) { throw "Package missing $name" }
  }
@@ -26,7 +33,7 @@ try {
   if ($names -contains "$consumer.dll") { throw 'Hub must not bundle or require consumer assemblies' }
  }
  foreach ($dll in @('SentinelCore','SentinelCore.UI')) {
-  $pkg = [IO.Compression.ZipFile]::OpenRead((Resolve-Path ".packages/MarshalTitan.$dll.0.5.0.1.nupkg"))
+  $pkg = [IO.Compression.ZipFile]::OpenRead((Resolve-Path ".packages/MarshalTitan.$dll.0.5.1.1.nupkg"))
   try {
    $source = @($pkg.Entries | Where-Object { $_.FullName -like "lib/*/$dll.dll" })
    if ($source.Count -ne 1) { throw 'Unexpected Core package library layout' }

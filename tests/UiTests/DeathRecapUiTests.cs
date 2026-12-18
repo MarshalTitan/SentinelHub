@@ -125,7 +125,7 @@ internal static unsafe class DeathRecapUiTests
     {
         var io = ImGui.GetIO(); var oldSize = io.DisplaySize; var oldScale = io.FontGlobalScale; var cases = 0;
         try {
-            foreach (var theme in new[] { 0, 1 }) foreach (var scale in new[] { 1f, 1.2f, 1.5f, 2f })
+            foreach (var theme in new[] { 0, 1, 2 }) foreach (var scale in new[] { 1f, 1.2f, 1.5f, 2f })
             foreach (var width in new[] { 340f, 600f }) foreach (var pvp in new[] { false, true }) {
                 io.DisplaySize = new(2400, 1800); io.FontGlobalScale = scale; io.AddMousePosEvent(-100, -100);
                 var settings = new HubSettings { Theme = theme, ReducedMotion = true };
@@ -159,7 +159,7 @@ internal static unsafe class DeathRecapUiTests
                     Check(!w.ScrollbarX && w.ContentSize.X <= w.Size.X + 2, "Death popup content overflows horizontally");
                     Check(w.ContentSize.Y <= w.Size.Y + 2 || w.ScrollMax.Y > 0, "Death popup is clipped without scrolling");
                 }
-                if (theme == 1) {
+                if (theme is 1 or 2) {
                     io.AddMousePosEvent(close.X, close.Y); Frame(); io.AddMouseButtonEvent(0, true); Frame(); io.AddMouseButtonEvent(0, false); Frame();
                     Check(!popup.IsOpen, "Core death popup X did not close");
                 } else popup.IsOpen = false;

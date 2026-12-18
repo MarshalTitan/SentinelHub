@@ -21,6 +21,8 @@ internal sealed class ReadinessWindow : Window, IDisposable
     private readonly Action save;
     private readonly Action<uint, Vector2> icon;
     private readonly SentinelModernStyleScope style = new();
+    internal ObsidianFonts? Fonts { get; set; }
+    private ObsidianStyle.Scope obsidianScope;
     private bool pushed;
     private ReadinessWindowOptions Options => party ? config.Readiness.Party.Window : config.Readiness.Window;
 
@@ -41,7 +43,9 @@ internal sealed class ReadinessWindow : Window, IDisposable
 
     public override void PreDraw()
     {
-        var scale = ImGuiHelpers.GlobalScale * Options.Scale;
+        var obsidian = config.Theme == Obsidian.Theme;
+        obsidianScope = obsidian ? ObsidianStyle.Push(config.Design, Fonts, Options.Scale) : default;
+        var scale = obsidian ? ObsidianStyle.Scale : ImGuiHelpers.GlobalScale * Options.Scale;
         if (config.Theme is 1 or 2) style.Push(scale);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(8, 6) * scale);
@@ -52,7 +56,7 @@ internal sealed class ReadinessWindow : Window, IDisposable
         AllowBackgroundBlur = false;
         Flags = ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse;
         if (Options.Locked) Flags |= ImGuiWindowFlags.NoMove;
-        var width = Math.Max(160, Math.Min((party ? 335 : 345) * Options.Scale,
+        var width = Math.Max(160, Math.Min((party ? 335 : 345) * Options.Scale * (obsidian ? config.Design.TextScale : 1),
             (ImGui.GetIO().DisplaySize.X - 12) / ImGuiHelpers.GlobalScale));
         var height = Math.Max(100, (ImGui.GetIO().DisplaySize.Y - 20) / ImGuiHelpers.GlobalScale);
         SizeConstraints = new() { MinimumSize = new(width, 0), MaximumSize = new(width, height) };
@@ -64,6 +68,8 @@ internal sealed class ReadinessWindow : Window, IDisposable
         ImGui.PopStyleVar(3);
         pushed = false;
         style.Pop();
+        obsidianScope.Dispose();
+        obsidianScope = default;
         if (!IsOpen) OnClose();
     }
 
@@ -75,7 +81,7 @@ internal sealed class ReadinessWindow : Window, IDisposable
 
     public override void Draw()
     {
-        ImGui.SetWindowFontScale(Options.Scale);
+        ImGui.SetWindowFontScale(ObsidianStyle.Active ? 1 : Options.Scale);
         if (party) DrawParty();
         else DrawNotices();
         if (!Options.Locked && !ImGui.IsMouseDown(ImGuiMouseButton.Left))
@@ -107,9 +113,11 @@ internal sealed class ReadinessWindow : Window, IDisposable
     private void DrawNotice(CheckReading reading, bool preview)
     {
         ImGui.PushID((int)reading.Check);
-        var scale = ImGuiHelpers.GlobalScale * Options.Scale;
+        var scale = ObsidianStyle.Active ? ObsidianStyle.Scale : ImGuiHelpers.GlobalScale * Options.Scale;
         var tint = ReadinessPanel.ColourFor(reading.Severity, config.Readiness);
-        var fill = ImGui.ColorConvertU32ToFloat4(config.Readiness.CardColour) with { W = config.Readiness.CardOpacity };
+        var fill = ObsidianStyle.Active && config.Readiness.CardColour == 0xFF26201A
+            ? Obsidian.Color(Obsidian.Panel, config.Readiness.CardOpacity)
+            : ImGui.ColorConvertU32ToFloat4(config.Readiness.CardColour) with { W = config.Readiness.CardOpacity };
         ImGui.PushStyleColor(ImGuiCol.ChildBg, fill);
         ImGui.PushStyleVar(ImGuiStyleVar.ChildRounding, 5 * scale);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(7 * scale));

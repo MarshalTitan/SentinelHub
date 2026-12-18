@@ -30,7 +30,7 @@ internal static class ReadinessUiTests
         {
             io.DisplaySize = new(1900, 1100);
             io.AddMousePosEvent(-100, -100);
-            foreach (var theme in new[] { 0, 1 })
+            foreach (var theme in new[] { 0, 1, 2 })
             foreach (var scale in new[] { .7f, 1f, 1.5f })
             {
                 io.FontGlobalScale = 1.25f;

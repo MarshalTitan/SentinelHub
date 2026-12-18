@@ -61,6 +61,37 @@ internal static class ObsidianTests
         config = JsonSerializer.Deserialize<HubSettings>(JsonSerializer.Serialize(config))!;
         config.Normalize();
         Require(config.Theme == 2 && config.WidgetOrder.Length == 4 && config.WidgetOrder[0] == HubWidget.Launch && config.HiddenWidgets.Contains(HubWidget.Activity));
+        config.RepairLayout();
+        Require(config.Cards!.SequenceEqual(["quick-launch", "readiness", "up-next"]));
+        var edit = new DashboardDraft(config);
+        edit.Cards.AddRange(["treasure-maps", "profiles", "death-recaps", "treasure-maps", "unknown", null!]);
+        DashboardDraft.Move(edit.Cards, 3, 0);
+        DashboardDraft.Move(edit.Cards, 4, 1);
+        edit.Shortcuts.Clear();
+        edit.Shortcuts.AddRange(["SentinelRelay", "profiles", "SentinelRelay", "not-a-plugin"]);
+        Require(config.Cards!.Length == 3); // Preview must not touch saved preferences.
+        edit.Apply();
+        config.Design.TextScale = 1.15f;
+        config = JsonSerializer.Deserialize<HubSettings>(JsonSerializer.Serialize(config))!;
+        config.RepairLayout();
+        Require(config.Design.TextScale == 1.15f);
+        Require(config.Cards!.SequenceEqual(["treasure-maps", "profiles", "quick-launch", "readiness", "up-next", "death-recaps"]));
+        Require(config.Shortcuts!.SequenceEqual(["SentinelRelay", "profiles"]));
+        Require(Enum.GetValues<HubPage>().All(page => page == HubPage.Dashboard || DashboardItem.Items.Any(i => i.Page == page)));
+        Require(Catalog.Components.All(plugin => plugin.Id == "SentinelHub" || DashboardItem.CanLaunch(plugin.Id)));
+        int saves = 0;
+        using (var home = new MainWindow(config, () => HubSnapshot.Unknown, new(), () => saves++, NoAction,
+            (_, _) => throw new Exception("Unexpected plugin command from dashboard"), NoAction, () => true))
+        {
+            foreach (var id in config.Cards!.Take(2))
+            {
+                config.Page = HubPage.Dashboard;
+                home.OpenDashboardItem(DashboardItem.Get(id));
+                Require(config.Page == (id == "treasure-maps" ? HubPage.TreasureMaps : HubPage.Profiles));
+            }
+        }
+        Require(saves == 2);
+        config.Page = HubPage.Dashboard;
         using var w = Example(config);
         foreach (var scale in new[] { 1, 1.5f, 2 })
             foreach (var size in new[] { new Vector2(1084, 702), new Vector2(480, 500), new Vector2(1506, 974) })
@@ -81,9 +112,18 @@ internal static class ObsidianTests
                         ImGui.End();
                         w.PostDraw();
                         ImGui.Render();
-                        Require(ImGui.GetDrawData().TotalVtxCount > 0);
+                        Require(ImGui.GetDrawData().TotalVtxCount > 0 && !ObsidianStyle.Active);
                     }
                 }
+        edit = new DashboardDraft(config);
+        edit.Cards.Clear();
+        edit.Shortcuts.Clear();
+        edit.Apply();
+        config.RepairLayout();
+        Require(config.Cards!.Length == 0 && config.Shortcuts!.Length == 0);
+        edit.Reset();
+        edit.Apply();
+        Require(config.Cards.SequenceEqual(DashboardItem.DefaultCards) && config.Shortcuts!.SequenceEqual(DashboardItem.DefaultShortcuts));
         ImGui.GetIO().FontGlobalScale = 1;
         Console.WriteLine("PASS Modern 3 Hub native layouts, persistence, time boundaries and no dispatch");
     }

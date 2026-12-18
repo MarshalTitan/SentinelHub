@@ -22,6 +22,8 @@ public sealed class TreasureQueueWindow : Window, IDisposable
     private static readonly Action<string> KeepQueue = _ => { };
     private static readonly string MapGlyph = FontAwesomeIcon.Map.ToIconString();
     private readonly SentinelModernStyleScope style = new();
+    internal ObsidianFonts? Fonts { get; set; }
+    private ObsidianStyle.Scope obsidianScope;
     private readonly SentinelModernAppShellState shell = new();
     private int windowOverrides;
     private bool modern;
@@ -35,7 +37,7 @@ public sealed class TreasureQueueWindow : Window, IDisposable
         this.systemReducedMotion = systemReducedMotion ?? (() => false);
         panel = new(settings.TreasureMaps, view, request, changed, save, icons);
         drawQueue = DrawQueue; collapse = ToggleCollapse; close = Close;
-        headerIcon = c => DrawIcon(c.DrawList, c.Minimum, c.Maximum, SentinelModernPalette.Text);
+        headerIcon = c => DrawIcon(c.DrawList, c.Minimum, c.Maximum, SentinelThemePalette.Text);
         var s = settings.TreasureMaps;
         Position = new(s.FloatingX, s.FloatingY); PositionCondition = ImGuiCond.FirstUseEver;
         Size = new(s.FloatingWidth, s.FloatingHeight); SizeCondition = ImGuiCond.FirstUseEver;
@@ -45,9 +47,10 @@ public sealed class TreasureQueueWindow : Window, IDisposable
     public override void PreDraw()
     {
         PopWindowOverrides(); style.Pop();
-        if (modern && settings.Theme != 1 && settings.TreasureMaps.FloatingCollapsed)
+        if (modern && settings.Theme == 0 && settings.TreasureMaps.FloatingCollapsed)
             pendingSize = new(settings.TreasureMaps.FloatingWidth, settings.TreasureMaps.FloatingHeight);
         modern = settings.Theme is 1 or 2;
+        obsidianScope = settings.Theme == Obsidian.Theme ? ObsidianStyle.Push(settings.Design, Fonts) : default;
         var scale = ImGuiHelpers.GlobalScale; var collapsed = modern && settings.TreasureMaps.FloatingCollapsed;
         Flags = modern ? SentinelModernWindowChrome.UseCustomHeader(ImGuiWindowFlags.None) : ImGuiWindowFlags.None;
         var opacity = settings.TreasureMaps.FloatingOpacity;
@@ -80,6 +83,8 @@ public sealed class TreasureQueueWindow : Window, IDisposable
     public override void PostDraw()
     {
         PopWindowOverrides(); style.Pop();
+        obsidianScope.Dispose();
+        obsidianScope = default;
         // Persist either native Classic X or the Core close callback before the next open check.
         if (!IsOpen) OnClose();
     }
