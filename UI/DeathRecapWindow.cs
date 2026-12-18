@@ -56,7 +56,7 @@ public sealed class DeathRecapWindow : Window, IDisposable
     }
     public override void PreDraw()
     {
-        style.Pop(); modern = settings.Theme == 1;
+        style.Pop(); modern = settings.Theme is 1 or 2;
         Flags = modern ? SentinelModernWindowChrome.UseCustomHeader(ImGuiWindowFlags.NoFocusOnAppearing) : ImGuiWindowFlags.NoFocusOnAppearing;
         if (modern) style.PushAppShell(ImGuiHelpers.GlobalScale);
     }

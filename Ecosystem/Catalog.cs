@@ -13,6 +13,7 @@ public static class Catalog
         new("SentinelRelay", "Sentinel Relay", "/srelay", "Discord/FFXIV chat bridge."),
         new("SentinelTrain", "Sentinel Train", "/strain config", "Hunt train riding and regional A-rank reports."),
         new("SentinelLeves", "Sentinel Leves", "/sentinelleves", "Selected kill-enemies battleleves."),
+        new("SentinelScheduler", "Sentinel Scheduler", "/sscheduler", "Fishing forecasts and supervised sessions."),
         new("SentinelHub", "Sentinel Hub", "/shub", "Optional ecosystem control center."),
     ];
     public static readonly Dependency[] Dependencies =

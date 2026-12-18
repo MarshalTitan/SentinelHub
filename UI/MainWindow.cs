@@ -18,7 +18,7 @@ using SentinelHub.DeathRecaps;
 using SentinelHub.Readiness;
 using SentinelHub.Collections;
 namespace SentinelHub.UI;
-public sealed class MainWindow : Window, IDisposable
+public sealed partial class MainWindow : Window, IDisposable
 {
     public const string WindowId = "Sentinel Hub##SentinelHub-Main";
     public static readonly Vector2 Minimum = new(480, 500);
@@ -89,6 +89,7 @@ public sealed class MainWindow : Window, IDisposable
         this.crest = crest;
         this.healthView = healthView ?? (() => SentinelHub.Health.HealthView.Empty);
         health = new(this.healthView, refreshHealth ?? (() => {}), publicVersions ?? (() => {}));
+        recentEntries=activityEntries??(()=>[]);
         activity=new(activityEntries??(()=>[]),clearActivity??(()=>{}));
         treasures=new(config.TreasureMaps,treasureView??(()=>TreasureView.Empty),treasureRequest??(_=>{}),treasureChanged??(()=>{}),save,iconFont);
         deaths=new(config.DeathRecaps,deathView??(()=>DeathView.Empty),deathRequest??((_,_)=>{}),deathChanged??(()=>{}),save,mountIcon);
@@ -99,6 +100,7 @@ public sealed class MainWindow : Window, IDisposable
         minions = new(config.Minions, minionView ?? (() => CollectionView.Empty), refreshMinions ?? (() => {}), save, mountIcon);
         readiness = new(config.Readiness, readinessController, save);
         fashion = new(config, fashionView ?? (() => FashionView.Empty), save, refreshFashion ?? (() => {}), retryFashion ?? (() => {}), mountIcon);
+        config.RepairLayout();
         this.config = config; this.snapshot = snapshot; this.faults = faults;
         this.save = save; this.refresh = refresh; this.open = open; this.export = export;
         this.systemReducedMotion = systemReducedMotion;
@@ -122,9 +124,11 @@ public sealed class MainWindow : Window, IDisposable
     public override void PreDraw()
     {
         style.Pop();
-        modern = config.Theme == 1;
+        modern = config.Theme is 1 or 2;
+        obsidian = config.Theme == Obsidian.Theme;
         var scale = ImGuiHelpers.GlobalScale;
         Flags = modern ? SentinelModernWindowChrome.UseCustomHeader(ImGuiWindowFlags.None) : ImGuiWindowFlags.None;
+        if (obsidian) Flags |= ImGuiWindowFlags.NoBackground;
         if (modern) style.PushAppShell(scale);
         SentinelWindowOpacity.Prepare(config.WindowOpacity, modern);
         SizeConstraints = new WindowSizeConstraints
@@ -145,6 +149,11 @@ public sealed class MainWindow : Window, IDisposable
     public override void Draw()
     {
         frameSize = ImGui.GetWindowSize();
+        if (obsidian)
+        {
+            DrawObsidian();
+            return;
+        }
         if (modern)
         {
             SentinelModernAppShell.Draw(new("SentinelHub.Modern", "Sentinel Hub", NavigationPage.ToString())
@@ -226,6 +235,7 @@ public sealed class MainWindow : Window, IDisposable
     }
     public void OpenAndExpand()
     {
+        more = overview = false;
         IsOpen = true;
         if (config.Collapsed) ToggleCollapse();
     }
@@ -486,12 +496,15 @@ public sealed class MainWindow : Window, IDisposable
         ImGui.TextWrapped("Appearance preferences apply to Hub. Consumers retain their own settings.");
         var theme = config.Theme;
         ImGui.SetNextItemWidth(-1);
-        if (ImGui.Combo("##Theme", ref theme, new[] { "Classic", "Sentinel Modern" }, 2))
+        if (ImGui.Combo("##Theme", ref theme, new[] { "Classic", "Modern 2", "Modern 3 / Obsidian" }, 3))
         {
             if (config.Collapsed) ToggleCollapse();
-            config.Theme = theme; save();
+            config.Theme = theme;
+            if (theme == Obsidian.Theme && frameSize.X < 910 * ImGuiHelpers.GlobalScale)
+                pendingSize = new Vector2(1084,702);
+            save();
         }
-        ImGui.TextWrapped("Theme");
+        if (obsidian) config.Design.Draw(save, false);
         var reduced = config.ReducedMotion;
         var changed = modern
             ? SentinelModernSwitch.Draw("reduced", "Reduced motion", ref reduced, shell.Motion, ImGuiHelpers.GlobalScale)

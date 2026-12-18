@@ -47,7 +47,7 @@ public sealed class TreasureQueueWindow : Window, IDisposable
         PopWindowOverrides(); style.Pop();
         if (modern && settings.Theme != 1 && settings.TreasureMaps.FloatingCollapsed)
             pendingSize = new(settings.TreasureMaps.FloatingWidth, settings.TreasureMaps.FloatingHeight);
-        modern = settings.Theme == 1;
+        modern = settings.Theme is 1 or 2;
         var scale = ImGuiHelpers.GlobalScale; var collapsed = modern && settings.TreasureMaps.FloatingCollapsed;
         Flags = modern ? SentinelModernWindowChrome.UseCustomHeader(ImGuiWindowFlags.None) : ImGuiWindowFlags.None;
         var opacity = settings.TreasureMaps.FloatingOpacity;

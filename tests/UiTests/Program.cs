@@ -49,6 +49,7 @@ internal static class Program
             {
                 var font = io.Fonts.AddFontFromFileTTF(Environment.GetEnvironmentVariable("DALAMUD_ICON_FONT")!, 16, null, range);
                 Check(io.Fonts.Build(), "Font atlas");
+                ObsidianTests.Run();
                 DeathRecapUiTests.Run(font);
                 ReadinessUiTests.Run();
                 CollectionListUiTests.Run();
