@@ -9,9 +9,11 @@ public static class Catalog
     public static readonly Dependency[] Dependencies =
     [
         new("vnavmesh", "vnavmesh", ["vnavmesh"], "S Rank Sentinel, Sentinel Train, Sentinel Leves, Sentinel Workshop", "Movement for enabled automation; not globally required.", "vnavmesh.Nav.IsReady"),
-        new("Lifestream", "Lifestream", ["Lifestream"], "S Rank Sentinel", "Optional SRank travel companion alongside native world travel.", "Lifestream.IsBusy"),
+        new("Lifestream", "Lifestream", ["Lifestream"], "S Rank Sentinel, Sentinel Workshop", "Optional world and inn travel.", "Lifestream.IsBusy"),
         new("GatherBuddyReborn", "GatherBuddy Reborn", ["GatherBuddyReborn"], "Sentinel Workshop", "Optional gathering automation."),
         new("BossMod", "BossMod", ["BossMod","BossModReborn"], "S Rank Sentinel, Sentinel Train", "Movement and combat for selected modes."),
+        new("WahTools", "WahTools", ["WahTools","Wah Tools"], "Sentinel Scheduler", "Optional fishing forecasts and fishing integration."),
+        new("AutoPvPSeriesGrind", "Auto PvP Series Grind", ["AutoPvPSeriesGrind","AutoPvPSeriesGrinder"], "Sentinel Scheduler", "Optional PvP activity between fishing windows."),
         new("Artisan", "Artisan", ["Artisan"], "Sentinel Workshop", "Avoid running two crafting controllers."),
         new("Splatoon", "Splatoon", ["Splatoon"], "Sentinel HUD", "Optional visual danger integration; response does not prove geometry availability.", "Splatoon.IsLoaded"),
         new("HuntAlerts", "HuntAlerts", ["HuntAlerts"], "S Rank Sentinel", "Optional report provider. Current public SRank keeps direct Faloop dormant."),

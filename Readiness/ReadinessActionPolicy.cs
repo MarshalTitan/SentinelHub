@@ -17,7 +17,8 @@ internal static class ReadinessActionPolicy
     public static bool RepairAllowed(bool fighting, RodActivity rod, bool critical)
         => !fighting && (rod == RodActivity.Clear || (critical && rod == RodActivity.BetweenCasts));
     public static bool CanSelfRepair(int level, int required) => level >= Math.Max(1, required - 10);
-    public static bool EnoughDarkMatter(int count, int damaged) => damaged > 0 && count >= damaged;
+    public static bool EnoughDarkMatter(int count, int damaged, int reserve = 0) =>
+        damaged > 0 && reserve >= 0 && count >= damaged && count - damaged >= reserve;
 
     public static uint FoodId(ReadinessSettings s) => s.AutoFood && s.FoodItemId is > 0 and < 500_000
         ? s.FoodItemId + (s.FoodHq ? 1_000_000u : 0u) : 0;

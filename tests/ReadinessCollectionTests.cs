@@ -8,6 +8,12 @@ internal static class ReadinessCollectionTests
 {
     public static void Run(Action<string, Action> test)
     {
+        test("Repair honors Workshop reserves and rejects missing or overflowing counts", () =>
+        {
+            if (!EnoughDarkMatter(4,4) || !EnoughDarkMatter(14,4,10) || EnoughDarkMatter(13,4,10) ||
+                EnoughDarkMatter(14,4,-1) || EnoughDarkMatter(int.MaxValue,4,int.MaxValue) || EnoughDarkMatter(4,0,1))
+                throw new Exception("Repair material floor");
+        });
         test("Automatic actions are opt-in and persist independently of reminders", () =>
         {
             var s = JsonSerializer.Deserialize<ReadinessSettings>("{\"RepairWarning\":32}")!;

@@ -40,6 +40,22 @@ public static class StatusPolicy
         input is { Length: <= 40 } && System.Version.TryParse(input, out var version) ? version.ToString() : "Unknown";
     public static bool CanOpen(Component? component, IEnumerable<InstalledPlugin> current, bool available) =>
         available && component is not null && SelectPlugin(current, component.Id) is { Loaded: true, Restricted: false };
+    public static IEnumerable<string> IntegrationDetails(HubSnapshot current, string id)
+    {
+        var row = SentinelCore.Ipc.HubDirectory.Find(id);
+        if (row == null) yield break;
+        var ids = row.Integrations.Concat(Catalog.Dependencies.Where(d => d.Uses.Split(", ").Contains(row.Name))
+            .Select(d => d.Id)).Distinct(StringComparer.Ordinal);
+        foreach (var key in ids)
+        {
+            var plugin = current.Plugins.FirstOrDefault(x => x.Component.Id == key);
+            if (plugin != null) yield return $"{plugin.Component.Name} · {PresenceText(plugin.State)}";
+            else if (current.Dependencies.FirstOrDefault(x => x.Dependency.Id == key) is { } d)
+                yield return $"{d.Dependency.Name} · {DependencyText(d)}";
+            else yield return $"{key} · Unknown";
+        }
+    }
+
     public static string DependencyText(DependencyStatus status) => status.State != Presence.Loaded ? PresenceText(status.State) : status.Response switch
     {
         Response.Ready => "Ready (mesh available)",

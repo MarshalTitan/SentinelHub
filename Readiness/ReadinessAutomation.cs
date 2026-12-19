@@ -424,6 +424,8 @@ public sealed partial class ReadinessController
         return (trigger, damaged, low, critical);
     }
 
+    internal Func<int>? WorkshopReserve { get; set; }
+
     private unsafe bool TryRepair(long now, bool betweenCasts)
     {
         nextRepair = now + 4000;
@@ -435,10 +437,19 @@ public sealed partial class ReadinessController
             repairNote = low ? "Check the required crafter levels and repair material." : null;
             return false;
         }
-        var manager = InventoryManager.Instance();
-        if (manager == null || !EnoughDarkMatter(manager->GetInventoryItemCount(GradeEight, false, false, false), damaged))
+        int reserve;
+        try { reserve = WorkshopReserve?.Invoke() ?? 0; }
+        catch { reserve = -1; }
+        if (reserve < 0)
         {
-            repairNote = "Need one Grade 8 Dark Matter per damaged, repairable piece in equipped gear.";
+            repairNote = "Waiting for Workshop to confirm its Dark Matter reserve.";
+            return false;
+        }
+        var manager = InventoryManager.Instance();
+        if (manager == null || !EnoughDarkMatter(manager->GetInventoryItemCount(GradeEight, false, false, false), damaged, reserve))
+        {
+            repairNote = reserve > 0 ? $"Need {damaged} Grade 8 Dark Matter plus the Workshop reserve of {reserve}." :
+                "Need one Grade 8 Dark Matter per damaged, repairable piece in equipped gear.";
             return false;
         }
         if (!ready)

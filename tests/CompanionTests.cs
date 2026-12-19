@@ -7,6 +7,18 @@ internal static class CompanionTests
         string[] ids = ["SentinelRewind", "SentinelDuo", "SentinelGoals", "SentinelInventory", "SentinelSpoils", "SentinelFarms", "SentinelReset", "SentinelRoster", "SentinelWorkshop", "SentinelExchange", "SentinelGlamour", "SentinelAtlas"];
         var installed = ids.Select(id => new InstalledPlugin(id, true, "0.1.0.0")).ToArray();
         var all = StatusPolicy.Build(installed, true, _ => Response.Unknown);
+        test("All registered integrations map to a monitored plugin or dependency", () =>
+        {
+            foreach (var r in SentinelCore.Ipc.HubDirectory.Entries)
+            {
+                foreach (var id in r.Integrations)
+                    check(Catalog.Find(id) != null || Catalog.Dependencies.Any(d=>d.Id==id));
+                check(StatusPolicy.IntegrationDetails(HubSnapshot.Unknown,r.Id).All(x=>x.EndsWith("Unknown")));
+            }
+            var links = StatusPolicy.IntegrationDetails(all,"SentinelWorkshop").ToArray();
+            check(links.Any(x=>x=="Sentinel Exchange · Loaded / readiness unknown") &&
+                  links.Any(x=>x=="vnavmesh · Not installed"));
+        });
         test("All twelve independent companion commands open from a fresh loaded snapshot", () =>
         {
             var calls = new List<string>();

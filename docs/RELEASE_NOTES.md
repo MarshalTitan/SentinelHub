@@ -1,3 +1,14 @@
+# Sentinel Hub 0.17.0.1
+
+- Review the availability of each registered integration on the Plugins page. Missing optional integrations do not block unrelated features.
+- Readiness checks the Workshop Grade 8 Dark Matter reserve before automatic repairs. Repair settings remain under your control.
+
+# Sentinel Hub 0.17.0.0
+
+- Open **Dashboard > Customize** in Obsidian to add any of the 21 Sentinel cards. Drag titles to reorder cards or shortcuts. Choose Standard, Wide, Tall or Large for each card.
+- Keep separate activity layouts and up to twelve shortcuts in each. Try Crafting, Hunting, Fishing or Daily Tasks, then save your own copy. Existing preferences carry into Home.
+- SentinelCore 0.7.0.1 supplies shared registration and settings routes. Older plugins use built-in compatibility adapters. Use the same plugin commands when Hub is absent.
+
 # Sentinel Hub 0.16.0.0
 
 Adjust transparency from the floating window header. Treasure Maps keeps separate background and card settings. The Plugins page now highlights loaded plugins across each row and keeps optional unavailable plugins neutral. The shared Core 0.6.1.1 controls preserve existing layouts and gameplay settings.

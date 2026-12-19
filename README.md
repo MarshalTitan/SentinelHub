@@ -4,7 +4,17 @@ Optional ecosystem control center for MarshalTitan Sentinel plugins. Open with `
 
 ## Install or update
 
-In **Dalamud Settings → Experimental → Custom Plugin Repositories**, add `https://raw.githubusercontent.com/MarshalTitan/Sentinel/main/repo.json` if needed. Open `/xlplugins`, search for **Sentinel Hub** and install or update it. Version **0.16.0.0** includes the required SentinelCore libraries. Install the companions you want separately from the same catalog.
+In **Dalamud Settings → Experimental → Custom Plugin Repositories**, add `https://raw.githubusercontent.com/MarshalTitan/Sentinel/main/repo.json` if needed. Open `/xlplugins`, search for **Sentinel Hub** and install or update it. Version **0.17.0.1** includes the required SentinelCore libraries. Install the companions you want separately from the same catalog.
+
+## Dashboard layouts
+
+Choose Modern 3 Obsidian in Appearance and open **Dashboard → Customize**. Your earlier cards and shortcuts become Home. Select Crafting, Hunting, Fishing or Daily Tasks to start from an activity preset. Enter a unique name and choose **Save as copy** to keep a custom preset.
+
+Add a module or registered plugin, drag titles to change their order, or use Up and Down. Standard and Tall fit one column. Wide and Large span two. Narrow windows use a single column. Set up to twelve Quick Launch shortcuts for each layout. Preview leaves the saved layout untouched. **Save layout** applies the draft, including edited presets. Cancel drops it. Reset restores the selected preset.
+
+Every registered plugin remains visible when missing or disabled. Review its optional integration states on Plugins. A click checks availability again before opening settings. Previews cannot dispatch actions. Each plugin keeps its own permissions and automation controls.
+
+Workshop can report a protected Grade 8 Dark Matter quantity. Automatic repairs require the normal Hub setting and enough additional material for every eligible damaged piece.
 
 ## Floating windows and plugin status
 

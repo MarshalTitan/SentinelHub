@@ -107,6 +107,11 @@ public sealed partial class Plugin : IDalamudPlugin
         minions = new(Data, Unlocks, Client, Player, Objects, Condition, settings.Minions, Pi.GetPluginConfigDirectory());
         readiness = new(settings.Readiness, Client, Player, Condition, Objects, Party, Duties, Data, Unlocks, Inventory,
             () => faults.Record(FaultCode.ReadinessUnavailable), GameGui);
+        readiness.WorkshopReserve = () =>
+        {
+            var gate = Pi.GetIpcSubscriber<int>("Sentinel.SentinelWorkshop.RepairReserve.v1");
+            return gate.HasFunction ? gate.InvokeFunc() : 0;
+        };
         notificationWindow = new(settings, readiness, false, Save, DrawCollectionIcon);
         partyReadinessWindow = new(settings, readiness, true, Save, DrawCollectionIcon);
         fashion = new(Data, Unlocks, Client, Player, Objects, Condition, faults);

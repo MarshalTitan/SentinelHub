@@ -339,9 +339,12 @@ public sealed partial class MainWindow : Window, IDisposable
                 details.Add("Installed version: " + plugin.Version);
                 details.Add(plugin.IsDev ? "Installation: development" : "Installation: live");
             }
-            var deps = Catalog.Dependencies.Where(d => d.Uses.Contains(plugin.Component.Name, StringComparison.Ordinal))
-                .Select(d => d.Name);
-            details.Add("Tracked dependencies: " + (deps.Any() ? string.Join(", ", deps) : "None"));
+            var links = StatusPolicy.IntegrationDetails(current, plugin.Component.Id).ToArray();
+            if (links.Length > 0)
+            {
+                details.Add("Integrations depend on the features you enable");
+                details.AddRange(links);
+            }
             var check = observedHealth.Checks.FirstOrDefault(c => c.Id == plugin.Component.Id);
             if (observedHealth.Available && check is not null)
             {
