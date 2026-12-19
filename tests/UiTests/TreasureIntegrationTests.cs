@@ -272,6 +272,18 @@ internal static class TreasureIntegrationTests
         pvp = true; Check(native.Share(original.Location) == TreasureShareResult.Unavailable, "Native adapter did not reject PvP before native access");
         Console.WriteLine("PASS PvP ingress/transition/drain gating, Party/Alliance/CrossParty filters, preserved queue, distinct one-click Share dispatch, exact flag identity, cooldown, delayed echoes, fallback and unavailable-party/chat/session handling.");
     }
+    // Isolate the idle measurement from OSR and from the reflection proxies used
+    // by the lifecycle test. No warm-up ticks or allocation tolerance.
+    [System.Runtime.CompilerServices.MethodImpl(
+        System.Runtime.CompilerServices.MethodImplOptions.NoInlining |
+        System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
+    private static long MeasureIdleTicks(TreasureController controller)
+    {
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 10000; i++) controller.Tick();
+        return GC.GetAllocatedBytesForCurrentThread() - before;
+    }
+
     private static void Lifecycle()
     {
         var subscriptions = 0; var removals = 0; var reads = 0; var saved = 0; var loggedIn = true;
@@ -301,9 +313,9 @@ internal static class TreasureIntegrationTests
             IdlePerformanceTests.Fake<IGameGui>(), inventory, IdlePerformanceTests.Fake<IDataManager>(),
             IdlePerformanceTests.Fake<ISigScanner>(), IdlePerformanceTests.Fake<IGameInteropProvider>(), () => saved++, _ => throw new Exception("Unexpected clipboard action"));
         controller.Tick(); Check(controller.View.Available && controller.View.Entries.Length == 1, "Saved queue not restored");
-        reads = 0; var bytes = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 10000; i++) controller.Tick();
-        Check(reads == 0 && GC.GetAllocatedBytesForCurrentThread() == bytes, "Enabled idle Treasure Maps performed reads or allocations");
+        reads = 0;
+        var bytes = MeasureIdleTicks(controller);
+        Check(reads == 0 && bytes == 0, $"Enabled idle Treasure Maps performed {reads} reads and allocated {bytes} bytes over 10,000 ticks");
         IdlePerformanceTests.Measure("treasure-enabled-idle", controller.Tick);
         var original = controller.View.Entries[0].Id;
         frameworkThread = false; controller.Request(TreasureAction.Complete, original); controller.Tick();
