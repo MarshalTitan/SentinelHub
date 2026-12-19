@@ -331,9 +331,10 @@ internal static class TreasureIntegrationTests
         cid = 456; loggedIn = true; login!.DynamicInvoke(); controller.Tick();
         Check(controller.View.Available && controller.View.Entries.Length == 0, "Character queues mixed");
         settings.Enabled = false; controller.Configure(); controller.Tick();
-        reads = 0; bytes = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 10000; i++) controller.Tick();
-        Check(reads == 0 && GC.GetAllocatedBytesForCurrentThread() == bytes, "Disabled idle Treasure Maps did work");
+        reads = 0;
+        bytes = MeasureIdleTicks(controller);
+        Check(reads == 0 && bytes == 0, $"Disabled idle Treasure Maps performed {reads} reads and allocated {bytes} bytes over 10,000 ticks");
+        Console.WriteLine("PASS Enabled and disabled Treasure Maps each performed zero reads and allocated zero bytes over 10,000 idle ticks.");
         controller.Dispose(); controller.Tick();
         Check(subscriptions == removals && saved > 0, "Subscriptions leaked or pending persistence was not flushed");
     }
