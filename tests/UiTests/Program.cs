@@ -536,8 +536,7 @@ internal static partial class Program
 
     private static unsafe CardBounds FirstStatusCard(Vector2 position, Vector2 size, bool loaded)
     {
-        var tint = new Vector4(0.40f, 0.80f, 0.57f, 1f);
-        var background = loaded ? Vector4.Lerp(SentinelModernPalette.Surface, tint, 0.13f) : SentinelModernPalette.Surface;
+        var background = loaded ? Obsidian.Color(0x12362c) : SentinelModernPalette.Surface;
         var target = ImGui.ColorConvertFloat4ToU32(background);
         var data = ImGui.GetDrawData();
         for (var listIndex = 0; listIndex < data.CmdListsCount; listIndex++)

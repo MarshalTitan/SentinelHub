@@ -15,8 +15,15 @@ public sealed class DeathSettings
     public int MaximumHistory { get; set; } = 30;
     public DeathPopupMode Popup { get; set; } = DeathPopupMode.Both;
     public bool KeepPopupOpen { get; set; } = true;
+    public float PopupOpacity { get; set; } = 1f;
+    public bool PopupMinimized { get; set; }
+    public float PopupWidth { get; set; } = 440;
+    public float PopupHeight { get; set; } = 420;
     public void Normalize()
     {
+        PopupOpacity = float.IsFinite(PopupOpacity) ? Math.Clamp(PopupOpacity, .2f, 1f) : 1f;
+        PopupWidth = float.IsFinite(PopupWidth) ? Math.Clamp(PopupWidth, 320, 1600) : 440;
+        PopupHeight = float.IsFinite(PopupHeight) ? Math.Clamp(PopupHeight, 240, 1600) : 420;
         if (ReviewSeconds is not (10 or 30 or 60)) ReviewSeconds = 30;
         if (ThreatSeconds is not (15 or 30)) ThreatSeconds = 15;
         MaximumHistory = Math.Clamp(MaximumHistory, 5, 100);

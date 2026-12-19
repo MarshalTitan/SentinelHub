@@ -5,6 +5,7 @@ public enum HealthState { Unknown, Missing, Disabled, Loaded, Ready, Degraded, D
 public sealed record HealthCheck(string Id, HealthState State, string RuntimeVersion, string PublicVersion, bool DevelopmentOverride, string Explanation)
 {
     public int? ProviderHealth {get;init;}
+    public bool Loaded { get; init; }
 }
 public sealed record HealthView(DateTimeOffset At, bool Available, HealthCheck[] Checks, DateTimeOffset? CatalogAt, string CatalogStatus)
 {
@@ -40,7 +41,7 @@ public static class HealthPolicy
             HealthState.IpcUnavailable=>"Loaded, but the optional Sentinel health endpoint is unavailable or unsupported.",
             _=>"Loaded; internal enable/readiness is not exposed by this build. DLL presence is not proof of readiness.",
         };
-        return new(component.Id,state,version,published,dev,text){ProviderHealth=response};
+        return new(component.Id,state,version,published,dev,text){ProviderHealth=response,Loaded=available && loaded is { Restricted: false }};
     }
     public static HealthCheck Dependency(DependencyStatus d) => new(d.Dependency.Id,
         d.State switch { Presence.Missing=>HealthState.DependencyMissing,Presence.Disabled=>HealthState.DependencyDisabled,
@@ -49,5 +50,5 @@ public static class HealthPolicy
                 Response.NotReady=>HealthState.Degraded,_=>HealthState.Loaded } },
         StatusPolicy.NumericVersion(d.Version),"Unknown",false,
         StatusPolicy.DependencyText(d)+". "+d.Dependency.Purpose+
-        (d.Dependency.Probe is null?" No supported readiness probe; internal enabled state unknown.":" Read-only probe; feature configuration is owned by its plugin."));
+        (d.Dependency.Probe is null?" No supported readiness probe; internal enabled state unknown.":" Read-only probe; feature configuration is owned by its plugin.")) { Loaded = d.State == Presence.Loaded };
 }

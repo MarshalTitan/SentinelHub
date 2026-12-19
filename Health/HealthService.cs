@@ -19,7 +19,7 @@ public sealed class HealthService(IDalamudPluginInterface pi,Func<InstalledPlugi
                 c.Id=="SentinelHub"?0:Probe(c.Id,all))).Concat(s.Dependencies.Select(HealthPolicy.Dependency)).ToList();
             var core=typeof(SentinelCore.Ipc.SentinelIpcContract).Assembly.GetName().Version?.ToString();
             checks.Add(new("SentinelCore",HealthState.Loaded,StatusPolicy.NumericVersion(core),"Unknown",false,
-                "Hub's bundled shared assembly is loaded. Other plugins own their bundled Core copies; no global Core service is assumed."));
+                "Hub's bundled shared assembly is loaded. Other plugins own their bundled Core copies; no global Core service is assumed.") { Loaded = true });
             checks.Add(new("Faloop",HealthState.Unknown,"Unknown","Unknown",false,
                 "Direct Faloop is dormant in audited SRank 0.7.62.0. Live feed state is not exposed here; HuntAlerts/Sonar installation does not prove a live report feed."));
             View=new(DateTimeOffset.UtcNow,s.DiscoveryAvailable,checks.ToArray(),catalog.At,catalog.Status);

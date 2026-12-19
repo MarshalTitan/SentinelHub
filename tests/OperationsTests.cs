@@ -36,6 +36,16 @@ internal static class OperationsTests
             check(HealthPolicy.Dependency(new(d,Presence.Loaded,"1.0",Response.Unavailable)).State==HealthState.IpcUnavailable);
             check(HealthPolicy.Dependency(new(d,Presence.Loaded,"1.0",Response.NotReady)).State==HealthState.Degraded);
         });
+        test("Card load state remains separate from operational readiness and missing optional dependencies",()=>{
+            var installed = new InstalledPlugin("SRankSentinel",true,"0.7.62.0");
+            foreach(var result in new[] { -1, 0, 1, 2 })
+                check(HealthPolicy.Plugin(component,[installed],true,versions,result).Loaded);
+            check(!HealthPolicy.Plugin(component,[installed],false,versions,0).Loaded);
+            check(!HealthPolicy.Plugin(component,[installed with { Loaded = false }],true,versions).Loaded);
+            check(!HealthPolicy.Plugin(component,[installed with { Restricted = true }],true,versions).Loaded);
+            foreach(var state in Enum.GetValues<Presence>())
+                check(HealthPolicy.Dependency(new(Catalog.Dependencies[0],state,"1.0",Response.NotReady)).Loaded == (state == Presence.Loaded));
+        });
         test("Public version parsing rejects duplicate/invalid/oversized catalogs and projects only known identities",()=>{
             var good=Encoding.UTF8.GetBytes("[{\"InternalName\":\"SRankSentinel\",\"AssemblyVersion\":\"0.7.62.0\",\"Token\":\"SECRET\"},{\"InternalName\":\"other\",\"AssemblyVersion\":\"PRIVATE\"}]");
             check(PublicCatalog.Parse(good).Count==1);

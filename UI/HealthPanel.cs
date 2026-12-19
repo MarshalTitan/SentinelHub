@@ -18,15 +18,9 @@ public sealed class HealthPanel(Func<HealthView> view,Action refresh,Action publ
         if(!v.Available)ImGui.TextWrapped("Current inventory unavailable. No cached state is presented as current.");
         foreach (var check in v.Checks)
         {
-            var tone = check.State switch
-            {
-                HealthState.Ready or HealthState.Loaded => SentinelCardTone.Enabled,
-                HealthState.Degraded => SentinelCardTone.Error,
-                HealthState.IpcUnavailable or HealthState.VersionMismatch or HealthState.DependencyMissing or HealthState.DependencyDisabled => SentinelCardTone.Warning,
-                _ => SentinelCardTone.Neutral,
-            };
             var status = check.State switch
             {
+                HealthState.Disabled when check.Loaded => "PAUSED",
                 HealthState.Missing or HealthState.DependencyMissing => "NOT INSTALLED",
                 HealthState.DependencyDisabled => "DISABLED",
                 HealthState.IpcUnavailable => "IPC UNAVAILABLE",
@@ -39,7 +33,10 @@ public sealed class HealthPanel(Func<HealthView> view,Action refresh,Action publ
             {
                 0 => "Ready", 1 => "Automation disabled/paused", 2 => "Degraded", _ => "IPC unavailable / unsupported",
             };
-            SentinelStatusCard.Draw(check.Id, name, status, tone, ImGuiHelpers.GlobalScale, check.Explanation,
+            // The owner decides which optional mode needs these integrations. Hub health
+            // separates installation from runtime readiness in the label and explanation.
+            SentinelStatusCard.DrawPlugin(check.Id, name, status, check.Loaded, false,
+                ObsidianStyle.Active ? ObsidianStyle.Scale : ImGuiHelpers.GlobalScale, check.Explanation,
                 ["Runtime: " + check.RuntimeVersion + (check.DevelopmentOverride ? " DEV" : ""),
                     "Public catalog: " + check.PublicVersion, "Provider observation: " + provider]);
         }

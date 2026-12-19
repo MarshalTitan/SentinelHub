@@ -166,6 +166,31 @@ internal static unsafe class DeathRecapUiTests
                 var closedReads = reads; Frame(); Frame(); Check(reads == closedReads && actions == 0, "Closed popup rendered or sent an action");
                 Check(JsonSerializer.Serialize(settings) == initial, "Death drawing changed saved settings");
                 Frame(true); Frame(true);
+                if (theme is 1 or 2)
+                {
+                    popup.Show(record);
+                    Frame(); Frame();
+                    void ClickTitle(float right)
+                    {
+                        io.AddMousePosEvent(40 + (width - right) * scale, 40 + 21 * scale); Frame();
+                        io.AddMouseButtonEvent(0, true); Frame();
+                        io.AddMouseButtonEvent(0, false); Frame();
+                        io.AddMousePosEvent(-100, -100); Frame();
+                    }
+                    ClickTitle(143);
+                    Check(settings.DeathRecaps.PopupOpacity is > .2f and < .9f &&
+                        settings.WindowOpacity == 1 && settings.TreasureMaps.FloatingOpacity == 1,
+                        "Recap title did not control its independent opacity.");
+                    ClickTitle(60);
+                    var beforeMinimized = reads; Frame(); Frame();
+                    var roundTrip = JsonSerializer.Deserialize<HubSettings>(JsonSerializer.Serialize(settings))!;
+                    roundTrip.Normalize();
+                    Check(roundTrip.DeathRecaps.PopupMinimized && reads == beforeMinimized &&
+                        roundTrip.DeathRecaps.PopupOpacity == settings.DeathRecaps.PopupOpacity &&
+                        Math.Abs(roundTrip.DeathRecaps.PopupHeight - 560) < 1, "Collapsed recap changed size, lost opacity or rendered its body.");
+                    ClickTitle(60);
+                    Check(!settings.DeathRecaps.PopupMinimized && reads > beforeMinimized && actions == 0, "Expanding recap changed capture state.");
+                }
                 foreach (var mode in Enum.GetValues<DeathPopupMode>()) {
                     settings.DeathRecaps.Popup = mode; popup.IsOpen = false; popup.Show(record with { Synthetic = false });
                     Check(popup.IsOpen == (mode == DeathPopupMode.Both || mode == DeathPopupMode.PvE && !pvp || mode == DeathPopupMode.PvP && pvp), "Popup content filter incorrect");

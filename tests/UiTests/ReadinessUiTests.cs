@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.Json;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game;
@@ -48,7 +49,9 @@ internal static class ReadinessUiTests
                 window.PreOpenCheck();
                 Check(!window.IsOpen, "Disabled readiness opened a window.");
                 controller.ShowPreview();
-                Vector2 closePoint = default;
+                Vector2 closePoint = default, minPoint = default, sliderPoint = default;
+                float frameHeight = 0;
+                var expectedOpacity = .46f;
                 void Frame(bool settled = false)
                 {
                     ImGui.NewFrame();
@@ -59,7 +62,7 @@ internal static class ReadinessUiTests
                     if (window.IsOpen)
                     {
                         window.PreDraw();
-                        Check(window.Flags.HasFlag(ImGuiWindowFlags.NoMove) && window.BgAlpha == .46f, "Preview ignored window options.");
+                        Check(window.Flags.HasFlag(ImGuiWindowFlags.NoMove) && window.BgAlpha == expectedOpacity, "Preview ignored window options.");
                         ImGui.SetNextWindowPos(new(50, 50), ImGuiCond.Always);
                         var constraints = window.SizeConstraints!.Value;
                         var uiScale = Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale;
@@ -69,6 +72,15 @@ internal static class ReadinessUiTests
                             window.Draw();
                             closePoint = (ImGui.GetItemRectMin() + ImGui.GetItemRectMax()) / 2;
                             var root = context.CurrentWindow;
+                            frameHeight = root.Size.Y;
+                            if (theme is 1 or 2)
+                            {
+                                float unit = uiScale * scale;
+                                closePoint = root.Pos + new Vector2(root.Size.X - 23 * unit, 21 * unit);
+                                minPoint = root.Pos + new Vector2(root.Size.X - 60 * unit, 21 * unit);
+                                sliderPoint = root.Pos + new Vector2(root.Size.X - 110 * unit, 21 * unit);
+                            }
+                            expectedOpacity = config.Readiness.Window.BackgroundOpacity;
                             if (settled) Check(root.ContentSize.X <= root.Size.X + 1 && !root.ScrollbarX,
                                 $"Readiness preview overflowed its compact width. Theme {theme}, scale {scale}, content {root.ContentSize}, size {root.Size}.");
                         }
@@ -80,6 +92,29 @@ internal static class ReadinessUiTests
                 }
                 Frame(); Frame(); Frame(true);
                 Check(ImGui.GetDrawData().TotalVtxCount > 0 && controller.Notices.Length == 0, "Preview failed to render or created real alerts.");
+                void Click(Vector2 position)
+                {
+                    io.AddMousePosEvent(position.X, position.Y); Frame();
+                    io.AddMouseButtonEvent(0, true); Frame();
+                    io.AddMouseButtonEvent(0, false); Frame(); Frame();
+                    io.AddMousePosEvent(-100,-100); Frame();
+                }
+                if (theme is 1 or 2)
+                {
+                    Click(sliderPoint);
+                    Check(expectedOpacity > .55f && config.Readiness.Party.Window.BackgroundOpacity == .82f,
+                        "Notification title bar did not change just its own opacity.");
+                    Click(minPoint);
+                    Check(config.Readiness.Window.Minimized && controller.Preview && frameHeight < 80 * scale,
+                        "Minimized notification retained its full height or closed preview.");
+                    var recovered = JsonSerializer.Deserialize<HubSettings>(JsonSerializer.Serialize(config))!;
+                    recovered.Normalize();
+                    Check(recovered.Readiness.Window.BackgroundOpacity == expectedOpacity &&
+                        recovered.Readiness.Window.Minimized && !recovered.Readiness.Party.Window.Minimized,
+                        "Notification title settings were lost or affected the party tracker.");
+                    Click(minPoint);
+                    Check(!config.Readiness.Window.Minimized && frameHeight > 80 * scale, "Notification failed to expand.");
+                }
                 io.AddMousePosEvent(closePoint.X, closePoint.Y); Frame();
                 io.AddMouseButtonEvent(0, true); Frame();
                 io.AddMouseButtonEvent(0, false); Frame(); Frame();

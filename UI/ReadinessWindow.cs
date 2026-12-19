@@ -24,6 +24,11 @@ internal sealed class ReadinessWindow : Window, IDisposable
     internal ObsidianFonts? Fonts { get; set; }
     private ObsidianStyle.Scope obsidianScope;
     private bool pushed;
+    private readonly Action<float> setOpacity;
+    private readonly Action toggle, close;
+    private readonly Action<ObsidianCanvas> content;
+    private float? bodyHeight;
+    private float Scale => ObsidianStyle.Active ? ObsidianStyle.Scale : ImGuiHelpers.GlobalScale * Options.Scale;
     private ReadinessWindowOptions Options => party ? config.Readiness.Party.Window : config.Readiness.Window;
 
     public ReadinessWindow(HubSettings config, ReadinessController controller, bool party, Action save, Action<uint, Vector2> icon)
@@ -34,6 +39,16 @@ internal sealed class ReadinessWindow : Window, IDisposable
         this.party = party;
         this.save = save;
         this.icon = icon;
+        setOpacity = value => Options.BackgroundOpacity = value;
+        toggle = () => { Options.Minimized = !Options.Minimized; save(); };
+        close = () => IsOpen = false;
+        content = _ =>
+        {
+            var start = ImGui.GetCursorPosY();
+            if (party) DrawParty(); else DrawNotices();
+            // Keep auto-fit as notices change, with an independent scroll viewport on small displays.
+            bodyHeight = Math.Max(32, (ImGui.GetCursorPosY() - start) / Scale);
+        };
         Position = new(Options.X, Options.Y);
         PositionCondition = ImGuiCond.FirstUseEver;
     }
@@ -45,21 +60,37 @@ internal sealed class ReadinessWindow : Window, IDisposable
     {
         var obsidian = config.Theme == Obsidian.Theme;
         obsidianScope = obsidian ? ObsidianStyle.Push(config.Design, Fonts, Options.Scale) : default;
-        var scale = obsidian ? ObsidianStyle.Scale : ImGuiHelpers.GlobalScale * Options.Scale;
-        if (config.Theme is 1 or 2) style.Push(scale);
+        var scale = Scale;
+        var modern = config.Theme is 1 or 2;
+        if (modern) style.Push(scale);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0);
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(8, 6) * scale);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, modern ? Vector2.Zero : new Vector2(8, 6) * scale);
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(5, 5) * scale);
         pushed = true;
         BgAlpha = Options.BackgroundOpacity;
         ImGui.SetNextWindowBgAlpha(Options.BackgroundOpacity);
         AllowBackgroundBlur = false;
-        Flags = ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse;
+        Flags = modern
+            ? SentinelModernWindowChrome.UseCustomHeader(ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoBackground)
+            : ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse;
+        if (modern) ImGui.SetNextWindowCollapsed(false, ImGuiCond.Always);
         if (Options.Locked) Flags |= ImGuiWindowFlags.NoMove;
         var width = Math.Max(160, Math.Min((party ? 335 : 345) * Options.Scale * (obsidian ? config.Design.TextScale : 1),
             (ImGui.GetIO().DisplaySize.X - 12) / ImGuiHelpers.GlobalScale));
         var height = Math.Max(100, (ImGui.GetIO().DisplaySize.Y - 20) / ImGuiHelpers.GlobalScale);
-        SizeConstraints = new() { MinimumSize = new(width, 0), MaximumSize = new(width, height) };
+        if (modern)
+        {
+            var logical = SentinelFloating.HeaderHeight + (Options.Minimized ? 0 : 16 + (bodyHeight ?? (party ? 120 : 220)));
+            var fit = new Vector2(width, MathF.Min(height, MathF.Ceiling(logical * scale) / ImGuiHelpers.GlobalScale));
+            Size = fit;
+            SizeCondition = ImGuiCond.Always;
+            SizeConstraints = new() { MinimumSize = fit, MaximumSize = fit };
+        }
+        else
+        {
+            Size = null;
+            SizeConstraints = new() { MinimumSize = new(width, 0), MaximumSize = new(width, height) };
+        }
     }
 
     public override void PostDraw()
@@ -82,8 +113,18 @@ internal sealed class ReadinessWindow : Window, IDisposable
     public override void Draw()
     {
         ImGui.SetWindowFontScale(ObsidianStyle.Active ? 1 : Options.Scale);
-        if (party) DrawParty();
-        else DrawNotices();
+        var opacity = new SentinelWindowOpacity(Options.BackgroundOpacity, setOpacity, save);
+        if (config.Theme is 1 or 2)
+        {
+            SentinelFloating.Draw(party ? "Party Readiness" : "Readiness", party ? ObsidianIcon.Shield : ObsidianIcon.Bell,
+                Scale, opacity, Options.Minimized, toggle, close, content,
+                ObsidianStyle.Active, Options.Locked, independentContent: true, padding: 8);
+        }
+        else
+        {
+            opacity.DrawClassic(Scale);
+            if (party) DrawParty(); else DrawNotices();
+        }
         if (!Options.Locked && !ImGui.IsMouseDown(ImGuiMouseButton.Left))
         {
             var position = ImGui.GetWindowPos();

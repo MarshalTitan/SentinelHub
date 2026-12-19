@@ -19,7 +19,7 @@ internal static unsafe class TreasureQueueUiTests
         var actionCases = 0; var placementCases = 0;
         try
         {
-            foreach (var floating in new[] { false, true }) foreach (var theme in new[] { 0, 1 })
+            foreach (var floating in new[] { false, true }) foreach (var theme in new[] { 0, 1, 2 })
             foreach (var scale in new[] { 1f, 1.5f, 2f }) foreach (var width in new[] { 320f, 620f, 900f })
             {
                 scenario = $"floating={floating}, theme={theme}, scale={scale}, width={width}";
@@ -42,7 +42,7 @@ internal static unsafe class TreasureQueueUiTests
                 {
                     if (scroll is not null || activate is not null)
                     {
-                    var body = BodyWindow(floating, floating && theme == 1);
+                    var body = BodyWindow(floating, theme);
                     if (scroll is { } y) body.ScrollTarget.Y = y;
                     if (activate is not null)
                     {
@@ -65,7 +65,7 @@ internal static unsafe class TreasureQueueUiTests
                     var fonts = context.FontStack.Size;
                     if (floating) { window.PreOpenCheck(); window.PreDraw(); }
                     else if (theme == 1) style.PushAppShell(Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale);
-                    var requestedWidth = floating && theme == 1 ? Math.Max(width, 300 * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale) : width;
+                    var requestedWidth = floating && theme is 1 or 2 ? Math.Max(width, 300 * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale) : width;
                     ImGui.SetNextWindowPos(new(15, 15), ImGuiCond.Always); ImGui.SetNextWindowSize(new(requestedWidth, 700), ImGuiCond.Always);
                     var open = true;
                     ImGui.Begin(floating ? TreasureQueueWindow.WindowId : "Queue actions Hub", ref open, floating ? window.Flags : ImGuiWindowFlags.None);
@@ -91,7 +91,7 @@ internal static unsafe class TreasureQueueUiTests
                     io.AddMousePosEvent(-100, -100);
                 }
                 for (var i = 0; i < 3; i++) Frame();
-                var body = BodyWindow(floating, floating && theme == 1);
+                var body = BodyWindow(floating, theme);
                 Check(body.ScrollMax.Y > 0, "Full queue is not scrollable");
                 Check(body.ContentSize.X <= body.Size.X + 1 && !body.ScrollbarX, "Queue controls overflow narrow content");
                 Frame(0, "Next Map"); Frame(0);
@@ -380,14 +380,15 @@ internal static unsafe class TreasureQueueUiTests
         finally { io.DisplaySize = oldDisplay; io.FontGlobalScale = oldScale; io.AddMousePosEvent(-100, -100); }
         Console.WriteLine($"PASS {cases} native mouse drag/drop flows across themes/scales and between queue windows; before/after, self-drop, cancel and disabled guards.");
     }
-    private static ImGuiWindowPtr BodyWindow(bool floating, bool modern = false)
+    private static ImGuiWindowPtr BodyWindow(bool floating, int theme = 0)
     {
         var windows = ImGui.GetCurrentContext().Windows;
         for (var i = 0; i < windows.Size; i++)
         {
             var w = windows[i]; var name = System.Runtime.InteropServices.Marshal.PtrToStringUTF8((nint)w.Name)!;
-            if (floating && modern && name.StartsWith(TreasureQueueWindow.WindowId + "/") && name.Contains("##Modern2Page")) return w;
-            if (!(floating && modern) && (floating ? name == TreasureQueueWindow.WindowId : name.Contains("queue-scroll"))) return w;
+            if (floating && theme != 0 && name.StartsWith(TreasureQueueWindow.WindowId + "/") &&
+                name.Contains(theme == 2 ? "##SentinelFloatingContent" : "##Modern2Page")) return w;
+            if (!(floating && theme != 0) && (floating ? name == TreasureQueueWindow.WindowId : name.Contains("queue-scroll"))) return w;
         }
         throw new Exception("Queue content window not found");
     }

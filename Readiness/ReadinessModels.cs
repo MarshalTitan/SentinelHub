@@ -27,6 +27,7 @@ public sealed class ReadinessWindowOptions
     public float Scale { get; set; } = 1;
     public float BackgroundOpacity { get; set; } = .82f;
     public bool Locked { get; set; }
+    public bool Minimized { get; set; }
     public bool Sound { get; set; }
     public ReadinessSound Tone { get; set; }
 

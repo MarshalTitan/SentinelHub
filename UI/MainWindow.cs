@@ -358,25 +358,21 @@ public sealed partial class MainWindow : Window, IDisposable
                 Presence.Degraded => "RESTRICTED",
                 _ => "UNKNOWN",
             };
-            var tone = plugin.State switch
-            {
-                Presence.Loaded => SentinelCardTone.Enabled,
-                Presence.Degraded => SentinelCardTone.Error,
-                _ => SentinelCardTone.Neutral,
-            };
             SentinelCardAction settings = new("Open settings", plugin.State == Presence.Loaded,
                 () => Open(plugin.Component.Id, false));
             SentinelCardAction? diagnostics = detailed && plugin.Component.DiagnosticsCommand is not null
                 ? new("Open diagnostics", plugin.State == Presence.Loaded, () => Open(plugin.Component.Id, true)) : null;
-            presentation = new(status, tone, details.ToArray(), settings, diagnostics);
+            presentation = new(status, details.ToArray(), settings, diagnostics);
             pluginPresentations[(plugin, detailed)] = presentation;
         }
 
-        SentinelStatusCard.Draw(plugin.Component.Id, plugin.Component.Name, presentation.Status, presentation.Tone,
-            ControlScale, plugin.Component.Purpose, presentation.Details, presentation.Settings, presentation.Diagnostics);
+        // Each sibling is independently installable. Neither a missing plugin nor a paused
+        // automation means the Hub itself is missing a required dependency.
+        SentinelStatusCard.DrawPlugin(plugin.Component.Id, plugin.Component.Name, presentation.Status,
+            plugin.State == Presence.Loaded, false, ControlScale, plugin.Component.Purpose, presentation.Details, presentation.Settings, presentation.Diagnostics);
     }
 
-    private sealed record PluginPresentation(string Status, SentinelCardTone Tone, string[] Details,
+    private sealed record PluginPresentation(string Status, string[] Details,
         SentinelCardAction Settings, SentinelCardAction? Diagnostics);
 
     private void DrawProfiles()

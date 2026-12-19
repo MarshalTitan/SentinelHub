@@ -150,6 +150,12 @@ public sealed class DeathRecapsPanel(DeathSettings settings, Func<DeathView> vie
         var popup = (int)settings.Popup; ImGui.SetNextItemWidth(-1);
         string[] modes = ["Popup disabled", "Popup in PvE and PvP", "Popup in PvE only", "Popup in PvP only"];
         if (ImGui.Combo("##DeathPopupMode", ref popup, modes, modes.Length)) { settings.Popup = (DeathPopupMode)popup; changed(); save(); }
+        var opacity = (int)MathF.Round(settings.PopupOpacity * 100);
+        ImGui.TextWrapped("Death popup background opacity");
+        ImGui.SetNextItemWidth(-1);
+        if (ImGui.SliderInt("##DeathPopupOpacity", ref opacity, 20, 100, "%d%%", ImGuiSliderFlags.AlwaysClamp))
+            settings.PopupOpacity = opacity / 100f;
+        if (ImGui.IsItemDeactivatedAfterEdit()) save();
         Toggle("Keep death popup open until dismissed", settings.KeepPopupOpen, v => settings.KeepPopupOpen = v);
         ImGui.TextWrapped("History stays local. No uploads, live target recommendations, automated targeting, movement or combat actions.");
     }

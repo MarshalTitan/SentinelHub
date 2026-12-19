@@ -4,7 +4,19 @@ Optional ecosystem control center for MarshalTitan Sentinel plugins. Open with `
 
 ## Install or update
 
-In **Dalamud Settings → Experimental → Custom Plugin Repositories**, add `https://raw.githubusercontent.com/MarshalTitan/Sentinel/main/repo.json` if needed. Open `/xlplugins`, search for **Sentinel Hub** and install or update it. Version **0.15.0.0** includes the required SentinelCore libraries. Install the companions you want separately from the same catalog.
+In **Dalamud Settings → Experimental → Custom Plugin Repositories**, add `https://raw.githubusercontent.com/MarshalTitan/Sentinel/main/repo.json` if needed. Open `/xlplugins`, search for **Sentinel Hub** and install or update it. Version **0.16.0.0** includes the required SentinelCore libraries. Install the companions you want separately from the same catalog.
+
+## Floating windows and plugin status
+
+Use the title slider on Treasure Maps, Party Readiness, notifications or a death recap to
+adjust that window independently. Ctrl+click enters a percentage. The same value appears in
+the corresponding settings panel. Treasure map and notification card opacity stay separate.
+Use minus to minimize and plus to restore. Background tracking continues while minimized.
+
+The Plugins and Health pages show loaded plugins in emerald. Optional missing and disabled
+plugins remain neutral. Check each status and explanation for paused automation, unsupported
+health checks and version differences. The owning plugin determines which dependencies its
+active mode requires.
 
 ## Companion cards in 0.15.0.0
 

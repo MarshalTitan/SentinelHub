@@ -1,3 +1,7 @@
+# Sentinel Hub 0.16.0.0
+
+Adjust transparency from the floating window header. Treasure Maps keeps separate background and card settings. The Plugins page now highlights loaded plugins across each row and keeps optional unavailable plugins neutral. The shared Core 0.6.1.1 controls preserve existing layouts and gameplay settings.
+
 # Sentinel Hub 0.15.0.0
 
 - Find Sentinel Spoils, Sentinel Farms and Sentinel Reset under **Plugins**. Add each to **Dashboard → Customize** as a card or Quick launch shortcut. Existing layouts, themes and the four shortcut slots carry over.

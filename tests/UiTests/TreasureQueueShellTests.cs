@@ -93,12 +93,28 @@ internal static unsafe class TreasureQueueShellTests
                 Check(opacityRoundTrip.TreasureMaps.FloatingCardOpacity == .85f, "Invalid card opacity did not restore default");
                 opacityRoundTrip.TreasureMaps.FloatingCardOpacity = -1f; opacityRoundTrip.Normalize();
                 Check(opacityRoundTrip.TreasureMaps.FloatingCardOpacity == .2f, "Card opacity fell below minimum");
-                var header = Child("##Modern2Header");
-                Check((header.Flags & ImGuiWindowFlags.NoScrollbar) != 0, "Core header scrolls");
-                Check(Math.Abs(header.Size.Y - TreasureQueueWindow.HeaderHeight * scale) <= 1, "Floating header did not shrink");
-                var page = Child("##Modern2Page");
+                if (theme == 1)
+                {
+                    var header = Child("##Modern2Header");
+                    Check((header.Flags & ImGuiWindowFlags.NoScrollbar) != 0, "Core header scrolls");
+                    Check(Math.Abs(header.Size.Y - TreasureQueueWindow.HeaderHeight * scale) <= 1, "Floating header did not shrink");
+                    Check(motionReads > 0, "Core shell omitted the system reduced-motion provider");
+                }
+                var inset = theme == 2 ? 12f * scale : 0;
+                var page = Child(theme == 2 ? "##SentinelFloatingContent" : "##Modern2Page");
+                if (theme == 2)
+                {
+                    Check(Math.Abs(page.Pos.Y - 50 - inset - TreasureQueueWindow.HeaderHeight * scale) <= 2,
+                        "Obsidian title overlaps the scrolling page.");
+                    var savesBefore = saves;
+                    Click(new Vector2(50 + rootSize.X - 111 * scale, 50 + 21 * scale));
+                    Check(settings.TreasureMaps.FloatingOpacity > .65f && settings.TreasureMaps.FloatingCardOpacity == .65f &&
+                        settings.WindowOpacity == 1f && saves == savesBefore + 1, "Title slider failed to persist independent queue opacity.");
+                    settings.TreasureMaps.FloatingOpacity = .45f;
+                    Frame();
+                }
                 Check(page.ScrollMax.Y > 0 && !page.ScrollbarX, "Core queue page is not scrollable or overflows horizontally");
-                Check(Math.Abs(page.Pos.X - 50) <= 1 && Math.Abs(page.Size.X - rootSize.X) <= 1,
+                Check(Math.Abs(page.Pos.X - 50 - inset) <= 1 && Math.Abs(page.Size.X + 2 * inset - rootSize.X) <= 1,
                     "Floating queue did not reclaim the full former navigation width");
                 var activeWindows = ImGui.GetCurrentContext().Windows;
                 for (var i = 0; i < activeWindows.Size; i++)
@@ -108,7 +124,6 @@ internal static unsafe class TreasureQueueShellTests
                     Check(!(child.Active && name.StartsWith(TreasureQueueWindow.WindowId + "/") && name.Contains("##Modern2Rail")),
                         "Floating queue still created a navigation rail");
                 }
-                Check(motionReads > 0, "Core shell omitted the system reduced-motion provider");
                 var fullHeight = settings.TreasureMaps.FloatingHeight;
                 Click(minPoint);
                 Check(settings.TreasureMaps.FloatingCollapsed && Math.Abs(rootSize.Y - TreasureQueueWindow.HeaderHeight * scale) < 1, "Core minimize did not produce a header-only window");
