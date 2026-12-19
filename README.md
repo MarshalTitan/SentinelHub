@@ -2,6 +2,29 @@
 
 Optional ecosystem control center for MarshalTitan Sentinel plugins. Open with `/shub`; export sanitized diagnostics with `/shub export`.
 
+## Install or update
+
+In **Dalamud Settings → Experimental → Custom Plugin Repositories**, add `https://raw.githubusercontent.com/MarshalTitan/Sentinel/main/repo.json` if needed. Open `/xlplugins`, search for **Sentinel Hub** and install or update it. Version **0.14.0.0** includes the required SentinelCore libraries. Install the companions you want separately from the same catalog.
+
+## Companion cards in 0.14.0.0
+
+Open **Dashboard → Customize** in Modern 3. Add any of the following cards or choose the same plugins as Quick launch shortcuts. Use **Up** and **Down** to reorder, **Remove** to hide, and **Save layout** to keep the change. Existing layouts and theme preferences carry over. **Reset layout** in the editor returns to the original four cards and shortcuts. Preview is read-only.
+
+| Plugin | Command | Card |
+| --- | --- | --- |
+| Sentinel Rewind | `/srewind` | Recent warning and error counts, recording state and Capture Issue |
+| Sentinel Duo | `/sduo` | Partner availability and suggested shared activity from the latest shared snapshot |
+| Sentinel Goals | `/sgoals` | Up to two pinned goals, progress and today's gains |
+| Sentinel Inventory | `/sinventory` | Free slots, cleanup candidates and low supply count |
+
+Click a card to open its plugin. **Capture Issue** requests a local preview in Rewind. Review the capture there before exporting. In Duo, enable **Expose availability and suggested activity to local plugins** to show shared information. Availability reflects the imported snapshot and can expire. A plugin that is missing or disabled stays listed under **Plugins** without running its command.
+
+Enable **Share warnings with Hub Readiness** in Inventory and configure supply limits. Hub shows low supplies in Readiness, Treasure Maps and Plugins. A gold marker on the Readiness card or a Maps, Scheduler or Train shortcut shows where to check before leaving. Hover for details. Warnings are advisory and never start an action.
+
+**Up next** reads the Big Fish window from Sentinel Scheduler 0.1.1.3 or later. It shows minutes until opening, **Open** or **Busy**. Missing or stale forecasts show **Unavailable**. The card never starts a session.
+
+Hub requests summaries from loaded plugins only while their cards are visible. It checks each requested channel at most once every two seconds and clears the session cache on a character or territory change. Summary text stays out of Hub settings and diagnostic exports. Optional local Core signals describe accepted queue changes, health transitions, faults, readiness requests and ongoing extraction or inventory transfers. Goals counts newly queued map entries, including accepted party flags. Restoring a removed entry grants no new progress. A removal alone cannot establish that a treasure hunt succeeded.
+
 ## Readiness and Minions
 
 Under **Readiness**, configure character reminders, the Party Readiness overlay and optional automatic self-repair, materia extraction, meals and main-tank stance. Each action starts off. Browse native minion ownership and acquisition details from **Mount Collection → Minions**. See [settings, data sources and in-game checks](docs/READINESS_COLLECTIONS.md).

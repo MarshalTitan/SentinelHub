@@ -1,3 +1,14 @@
+# Sentinel Hub 0.14.0.0
+
+- Discover Sentinel Rewind, Duo, Goals and Inventory under **Plugins**. Choose any of them in **Dashboard → Customize** for companion cards and Quick launch shortcuts. Existing layouts and themes stay in place.
+- **Capture Issue** opens Rewind's local preview. Duo respects its sharing preference. Goals shows pinned progress and Inventory shows capacity, review candidates and low supplies.
+- Check shared low supply warnings under **Readiness**, **Treasure Maps** and **Plugins**, or hover the highlighted dashboard controls before a map, fishing session or train.
+- Local Core events feed Rewind and Goals without sending chat, character names, map locations, item names or custom labels. The optional plugins can be absent or disabled.
+- **Up next** shows Scheduler’s next Big Fish window, open or busy state when available. Scheduler remains optional.
+- Diagnostics now include status slots for the complete supported catalog.
+
+---
+
 # Sentinel Hub 0.13.0.0
 
 - Open **Dashboard → Customize** to add a Hub page or widget. Move it up or down, remove it, or choose up to four Quick launch shortcuts. **Preview** shows a read-only layout. **Save layout** keeps it, **Cancel** discards edits, and **Reset layout** restores the original four cards and shortcuts in the editor.

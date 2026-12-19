@@ -3,6 +3,7 @@ using Dalamud.Interface.Windowing;
 using Dalamud.IoC;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
+using SentinelCore.Diagnostics;
 using SentinelHub.Diagnostics;
 using SentinelHub.Ecosystem;
 using SentinelHub.UI;
@@ -65,6 +66,8 @@ public sealed class Plugin : IDalamudPlugin
     private readonly CompatibilityScanner compatibility;
     private readonly PlayerInspector inspector;
     private readonly ActivityService activity;
+    private readonly SentinelCore.UI.SentinelSignals signals;
+    private readonly HubTimeline timeline;
     private readonly HubOperationsIpc operationsIpc;
     private readonly ProfilesIntegration profiles;
     private readonly TreasureController treasures;
@@ -84,8 +87,12 @@ public sealed class Plugin : IDalamudPlugin
     {
         settings = Pi.GetPluginConfig() as Configuration.Configuration ?? new() { Theme = SentinelCore.UI.Obsidian.Theme, ExpandedWidth = 1084, ExpandedHeight = 702 };
         settings.Normalize();
+        signals = new(Pi, SignalSource.Hub);
+        timeline = new(signals.Emit);
+        faults.Recorded += timeline.Fault;
         if(!LegacyActivityCleanup.TryRemove(Pi.GetPluginConfigDirectory()))faults.Record(FaultCode.ActivityHistoryCleanupUnavailable);
         activity=new();
+        activity.Journal.Recorded += timeline.Recorded;
         operationsIpc=new(Pi,Framework,activity.Journal,faults);
         discovery = new(Pi, faults);
         discovery.Refresh(true);
@@ -125,6 +132,16 @@ public sealed class Plugin : IDalamudPlugin
             deathView:()=>deaths.View,deathRequest:(action,id)=>deaths.Request(action,id),deathChanged:ConfigureDeaths,
             readinessController: readiness, minionView: () => minions.View, refreshMinions: minions.Refresh,
             crest: new SentinelCore.UI.SentinelPluginCrest(Textures, Path.Combine(Pi.AssemblyLocation?.DirectoryName ?? string.Empty, "assets", "icon.png")));
+        window.Companions = new(channel =>
+        {
+            var provider = Pi.GetIpcSubscriber<string>(channel);
+            return provider.HasFunction ? provider.InvokeFunc() : null;
+        }, () => StatusPolicy.CanOpen(Catalog.Find(CompanionCards.Rewind), discovery.Capture(), true)
+            && Pi.GetIpcSubscriber<bool>(CompanionCards.CaptureChannel).InvokeFunc(), () =>
+        {
+            var provider = Pi.GetIpcSubscriber<int>(CompanionCards.WindowChannel);
+            return provider.HasFunction ? provider.InvokeFunc() : -1;
+        });
         window.Art = new(Textures, Path.Combine(Pi.AssemblyLocation?.DirectoryName ?? string.Empty, "Assets", "Zones", "manifest.json"));
         deathWindow=new(settings,()=>deaths.View,(action,id)=>deaths.Request(action,id),ConfigureDeaths,Save,
             ()=>{settings.Page=Configuration.HubPage.DeathRecaps;window.OpenAndExpand();Save();},()=>Pi.UiBuilder.ShouldUseReducedMotion,DrawCollectionIcon);
@@ -133,6 +150,8 @@ public sealed class Plugin : IDalamudPlugin
             ticket=>{inspector.Select(ticket);window.OpenPlayerInspector();});
         fonts = new(Pi);
         window.Fonts = treasureWindow.Fonts = deathWindow.Fonts = notificationWindow.Fonts = partyReadinessWindow.Fonts = fonts;
+        treasures.QueueChanged += timeline.Map;
+        readiness.ActionSubmitted += timeline.ActionRequest;
         windows.AddWindow(window);
         windows.AddWindow(treasureWindow);
         windows.AddWindow(deathWindow);
@@ -148,6 +167,7 @@ public sealed class Plugin : IDalamudPlugin
         Client.TerritoryChanged+=OnTerritory;
         Client.InstanceChanged+=OnTerritory;
         Condition.ConditionChange+=OnCondition;
+        signals.Emit(SignalKind.Started);
     }
     private InstalledPlugin[] ReadInventory()=>discovery.Available?discovery.Inventory:throw new InvalidOperationException("Plugin inventory unavailable.");
     private void InvalidateSession()=>sessionInvalidated=true;
@@ -165,11 +185,12 @@ public sealed class Plugin : IDalamudPlugin
     {
         if(disposed)return;
         performance.Context(HasOpenWindow);using var updateTiming=performance.Measure(HubService.Update);
-        if(sessionInvalidated){sessionInvalidated=false;mounts.Invalidate();minions.Invalidate();fashion.Invalidate();identifyMenu.Invalidate();inspector.Clear();quest.Invalidate();}
+        if(sessionInvalidated){sessionInvalidated=false;window.Companions?.Reset();mounts.Invalidate();minions.Invalidate();fashion.Invalidate();identifyMenu.Invalidate();inspector.Clear();quest.Invalidate();}
         var expanded=window.IsOpen&&!settings.Collapsed;
         var forceHealth=healthRefreshRequested;healthRefreshRequested=false;
         var opened=expanded&&!wasExpanded;wasExpanded=expanded;
         using(performance.Measure(HubService.Discovery))discovery.Refresh(forceHealth||opened,expanded);
+        window.Companions?.Tick(expanded, discovery.Snapshot, Environment.TickCount64);
         bool healthChanged,compatibilityChanged;
         using(performance.Measure(HubService.Health))healthChanged=health.Tick(forceHealth||opened,expanded);
         using(performance.Measure(HubService.Compatibility))compatibilityChanged=compatibility.Tick(forceHealth,settings.LatencyMode!=Utilities.LatencyMode.Off,settings.QuestConvenienceEnabled,expanded&&settings.Page==Configuration.HubPage.Utilities);
@@ -190,6 +211,8 @@ public sealed class Plugin : IDalamudPlugin
         if(expanded && settings.Theme == SentinelCore.UI.Obsidian.Theme && settings.Page == Configuration.HubPage.Dashboard)
             window.SampleDashboard(readiness, opened);
         if(exportRequested){exportRequested=false;using(performance.Measure(HubService.Export))WriteExport();}
+        timeline.InventoryBusy(readiness.InventoryActionPending);
+        timeline.Drain();
     }
     private void DrawCollectionIcon(uint id, Vector2 size)
     {
@@ -244,6 +267,14 @@ public sealed class Plugin : IDalamudPlugin
     {
         disposed = true;
         Framework.Update -= Update;
+        faults.Recorded -= timeline.Fault;
+        activity.Journal.Recorded -= timeline.Recorded;
+        treasures.QueueChanged -= timeline.Map;
+        readiness.ActionSubmitted -= timeline.ActionRequest;
+        timeline.InventoryBusy(false);
+        timeline.Drain(256);
+        signals.Emit(SignalKind.Stopped);
+        signals.Dispose();
         Client.Login-=InvalidateSession;Client.Logout-=OnLogout;Client.TerritoryChanged-=OnTerritory;Client.InstanceChanged-=OnTerritory;
         Condition.ConditionChange-=OnCondition;
         performance.Stop();profiles.Dispose();

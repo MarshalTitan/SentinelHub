@@ -29,11 +29,11 @@ try {
  $catalog = @(Get-Content repo.json -Raw | ConvertFrom-Json)[0]
  $description = [string]$project.Project.PropertyGroup.Description
  if ([string]::IsNullOrWhiteSpace($description) -or $m.Description -cne $description -or $template.Description -cne $description -or $catalog.Description -cne $description) { throw 'Project, template, child catalog and packaged descriptions must agree' }
- foreach ($consumer in @('SRankSentinel','PvPSentinel','SentinelHUD','ClassySentinel','SentinelProfiles','SentinelRelay','SentinelHunts')) {
+ foreach ($consumer in @('SRankSentinel','PvPSentinel','SentinelHUD','ClassySentinel','SentinelProfiles','SentinelRelay','SentinelHunts','SentinelTrain','SentinelLeves','SentinelScheduler','SentinelRewind','SentinelDuo','SentinelGoals','SentinelInventory')) {
   if ($names -contains "$consumer.dll") { throw 'Hub must not bundle or require consumer assemblies' }
  }
  foreach ($dll in @('SentinelCore','SentinelCore.UI')) {
-  $pkg = [IO.Compression.ZipFile]::OpenRead((Resolve-Path ".packages/MarshalTitan.$dll.0.5.1.1.nupkg"))
+  $pkg = [IO.Compression.ZipFile]::OpenRead((Resolve-Path ".packages/MarshalTitan.$dll.0.6.0.1.nupkg"))
   try {
    $source = @($pkg.Entries | Where-Object { $_.FullName -like "lib/*/$dll.dll" })
    if ($source.Count -ne 1) { throw 'Unexpected Core package library layout' }

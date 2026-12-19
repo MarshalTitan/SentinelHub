@@ -30,6 +30,11 @@ public sealed class TreasureController : IDisposable
     private readonly Func<uint, uint, int, int, byte[], TreasureLocation?> resolveChatLocation;
     private readonly Func<Dalamud.Game.Text.SeStringHandling.Payloads.PlayerPayload, TreasureOwner>? resolveChatOwner;
     private readonly TreasureQueue queue = new();
+    internal event Action<MapChange, int> QueueChanged
+    {
+        add => queue.Changed += value;
+        remove => queue.Changed -= value;
+    }
     private readonly ConcurrentQueue<Work> incoming = new();
     private volatile bool sessionDirty = true, configureDirty = true, disposed;
     private int epoch, pending, dropped;

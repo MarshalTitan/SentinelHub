@@ -284,6 +284,7 @@ public sealed partial class MainWindow : Window, IDisposable
             ImGui.Separator();
         }
         if (config.Page is HubPage.Mounts or HubPage.Fashion) DrawIdentification();
+        if (config.Page is HubPage.Readiness or HubPage.TreasureMaps or HubPage.Plugins) DrawSupplyWarning();
         switch (config.Page)
         {
             case HubPage.Dashboard: DrawDashboard(); break;

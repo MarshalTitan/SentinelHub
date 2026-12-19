@@ -37,6 +37,7 @@ public static class ActivityCatalog
 }
 public sealed class ActivityJournal
 {
+    internal event Action<ActivityCode>? Recorded;
     public const int Capacity=200;
     public static readonly TimeSpan Retention=TimeSpan.FromDays(7);
     private readonly List<ActivityEntry> entries=[];
@@ -48,7 +49,7 @@ public sealed class ActivityJournal
         var index=entries.FindLastIndex(e=>e.Source==source&&e.Code==code&&now>=e.LastAt&&now-e.LastAt<TimeSpan.FromSeconds(60));
         if(index>=0)entries[index]=entries[index] with{LastAt=now,Count=Math.Min(9999,entries[index].Count+1)};
         else{if(entries.Count>=Capacity)entries.RemoveAt(entries.FindIndex(e=>e.LastAt==entries.Min(v=>v.LastAt)));entries.Add(new(now,now,source,code,1));}
-        cached=null;return true;
+        cached=null;Recorded?.Invoke(code);return true;
     }
     private void Prune(DateTimeOffset now){
         for(var i=entries.Count-1;i>=0;i--)if(entries[i].LastAt<now-Retention||entries[i].LastAt>now.AddMinutes(5)){entries.RemoveAt(i);cached=null;}

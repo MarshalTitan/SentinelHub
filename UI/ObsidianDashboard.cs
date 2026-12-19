@@ -181,7 +181,14 @@ public sealed partial class MainWindow
 
     private void ReadinessCard(ObsidianCanvas b, HubOverview m)
     {
-        b.Card("Readiness", ObsidianIcon.BagCheck, true);
+        var warning = SupplyWarning();
+        b.Card("Readiness", ObsidianIcon.BagCheck, true, warning == null ? 0 : 144);
+        if (warning != null)
+        {
+            b.Pill("Supplies", b.Width - 190, 13, 128, 36, Gold, true);
+            if (ImGui.IsWindowHovered() && ImGui.IsMouseHoveringRect(b.Point(b.Width - 190, 13), b.Point(b.Width - 62, 49)))
+                ImGui.SetTooltip(warning);
+        }
         if (draft == null && b.Hit("##OpenReadiness", 0, 0, b.Width, 61)) Navigate((int)HubPage.Readiness);
         var prefs = config.Readiness;
         var repair = m.Condition is { } p ? ReadinessPolicy.Repair(p, prefs.RepairWarning, prefs.RepairCritical) : ReadinessSeverity.Unavailable;
@@ -220,8 +227,10 @@ public sealed partial class MainWindow
         }
         var step = (b.Height - 78) / 2;
         b.Line(22, 70 + step, b.Width - 22, 70 + step);
-        Event(0, "Big Fish", ObsidianArt.Fish, m.Fish ?? "Unavailable", m.Fish != null,
-            "No read-only Big Fish forecast is connected. Check your selected fish in Scheduler.");
+        var forecast = state == Presence.Loaded ? Companions?.RequestForecast(Environment.TickCount64) ?? default : default;
+        var fish = forecast.Line ?? m.Fish;
+        Event(0, "Big Fish", ObsidianArt.Fish, fish ?? "Unavailable", fish is not (null or "Busy"),
+            forecast.Detail ?? "No read-only Big Fish forecast is available. Check your selected fish in Scheduler.");
         Event(1, "Ocean Fishing", ObsidianArt.Ship, m.Ocean, m.Ocean == "Boarding",
             "Scheduled registration every two hours UTC. Does not check maintenance or your queue.");
         void Event(int i, string title, ObsidianArt art, string value, bool highlight, string hint)
@@ -252,14 +261,16 @@ public sealed partial class MainWindow
             var launch = DashboardItem.Get(entries[i]);
             var state = Availability(launch.PluginId);
             var ready = state == Presence.Loaded;
+            var warning = ready && launch.Id is "treasure-maps" or "SentinelTrain" or "SentinelScheduler" ? SupplyWarning() : null;
             var x = 13 + step * i;
             b.Fill(x + 12, 90, step - 24, height, 0x191b1d, 11);
             b.Edge(x + 12, 90, step - 24, height, 0x73777a, 11);
             b.Icon(launch.Icon, x + step / 2, 90 + height / 2, Math.Min(64, height * .74f), ready ? Mint : Muted);
+            if (warning != null) b.Icon(ObsidianIcon.Warning, x + step - 30, 108, 23, Gold);
             b.Text(launch.ShortTitle ?? launch.Title, x, b.Height - 47, 22, step, ready ? Ink : Silver, align: .5f);
             if (!ready) b.Text(state.ToString(), x, b.Height - 20, 16, step, Muted, align: .5f);
             if (draft == null && b.Hit(launch.Id, x + 10, 87, step - 20, height + 5,
-                ready ? "Open " + launch.Title : state + " · View plugins"))
+                warning ?? (ready ? "Open " + launch.Title : state + " · View plugins")))
                 OpenDashboardItem(launch);
         }
     }

@@ -1,5 +1,7 @@
 namespace SentinelHub.TreasureMaps;
 
+internal enum MapChange { Added, Removed, Restored, Cleared }
+
 // One character at a time. Undo is a single short-lived RAM-only slot, not a history.
 public sealed class TreasureQueue
 {
@@ -8,6 +10,7 @@ public sealed class TreasureQueue
     private (TreasureEntry Entry, int Index, long Expires)? undo;
     // Bounded RAM-only tickets for several distinct shares awaiting local chat echoes.
     private readonly List<(TreasureLocation Location, TreasureOwner Self, long Expires)> reposts = new(24);
+    internal event Action<MapChange, int>? Changed;
     public TreasureEntry[] Entries => snapshot;
     public OwnTreasureMap? Current { get => state.Current; set => state.Current = value; }
     public bool CanUndo(long now) => undo is { } u && now < u.Expires;
@@ -17,7 +20,8 @@ public sealed class TreasureQueue
     {
         if (!owner.Valid || !location.Valid || state.Entries.Count >= maximum) return false;
         if (!additional && state.Entries.Any(e => e.Owner.Key == owner.Key && e.Location.SameFlag(location))) return false;
-        state.Entries.Add(new(Guid.NewGuid(), owner, location, received)); Rebuild(); return true;
+        state.Entries.Add(new(Guid.NewGuid(), owner, location, received));
+        Rebuild(); Changed?.Invoke(MapChange.Added, snapshot.Length); return true;
     }
     public bool Remove(Guid id, bool complete, long now)
     {
@@ -25,14 +29,15 @@ public sealed class TreasureQueue
         var value = state.Entries[index]; state.Entries.RemoveAt(index);
         if (complete) undo = (value, index, now + 15_000);
         else if (undo?.Entry.Id == id) undo = null;
-        Rebuild(); return true;
+        Rebuild(); Changed?.Invoke(MapChange.Removed, snapshot.Length); return true;
     }
     public bool Undo(long now, int maximum)
     {
         if (!CanUndo(now) || state.Entries.Count >= maximum) return false;
         var u = undo!.Value; undo = null;
         if (state.Entries.Any(e => e.Id == u.Entry.Id)) return false;
-        state.Entries.Insert(Math.Clamp(u.Index, 0, state.Entries.Count), u.Entry); Rebuild(); return true;
+        state.Entries.Insert(Math.Clamp(u.Index, 0, state.Entries.Count), u.Entry);
+        Rebuild(); Changed?.Invoke(MapChange.Restored, snapshot.Length); return true;
     }
     public bool Move(Guid id, int delta)
     {
@@ -40,7 +45,12 @@ public sealed class TreasureQueue
         if (from < 0 || to < 0 || to >= state.Entries.Count || Math.Abs(delta) != 1) return false;
         (state.Entries[from], state.Entries[to]) = (state.Entries[to], state.Entries[from]); Rebuild(); return true;
     }
-    public void Clear() { state.Entries.Clear(); undo = null; reposts.Clear(); Rebuild(); }
+    public void Clear()
+    {
+        var count = state.Entries.Count;
+        state.Entries.Clear(); undo = null; reposts.Clear(); Rebuild();
+        if (count > 0) Changed?.Invoke(MapChange.Cleared, 0);
+    }
     public bool MoveRelative(Guid id, Guid targetId, bool after)
     {
         var from = state.Entries.FindIndex(e => e.Id == id);

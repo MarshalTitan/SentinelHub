@@ -63,7 +63,11 @@ internal sealed record DashboardItem(string Id, string Title, ObsidianIcon Icon,
         Companion("ClassySentinel", "Classy", ObsidianIcon.Bag),
         Companion("SentinelLeves", "Leves", ObsidianIcon.Book),
         Companion("SentinelRelay", "Relay", ObsidianIcon.Plug),
-        Companion("SentinelProfiles", "S. Profiles", ObsidianIcon.Layers)
+        Companion("SentinelProfiles", "S. Profiles", ObsidianIcon.Layers),
+        Companion("SentinelRewind", "Rewind", ObsidianIcon.History),
+        Companion("SentinelDuo", "Duo", ObsidianIcon.Layers),
+        Companion("SentinelGoals", "Goals", ObsidianIcon.Star),
+        Companion("SentinelInventory", "Inventory", ObsidianIcon.BagCheck)
     ];
 
     private static DashboardItem Companion(string id, string label, ObsidianIcon icon) =>
@@ -71,7 +75,7 @@ internal sealed record DashboardItem(string Id, string Title, ObsidianIcon Icon,
 
     private static readonly Dictionary<string, DashboardItem> ById = Items.ToDictionary(item => item.Id);
     public static DashboardItem Get(string id) => ById[id];
-    public static bool CanPin(string? id) => id != null && ById.TryGetValue(id, out var item) && item.PluginId == null;
+    public static bool CanPin(string? id) => id != null && ById.TryGetValue(id, out var item) && (item.PluginId == null || CompanionCards.Supports(item.Id));
     public static bool CanLaunch(string? id) => id != null && ById.TryGetValue(id, out var item)
         && (item.Page != null || item.PluginId != null || id == "overview");
 }

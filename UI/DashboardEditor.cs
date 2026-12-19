@@ -79,7 +79,7 @@ public sealed partial class MainWindow
             ImGui.Spacing();
             ImGui.Separator();
             ImGui.TextColored(Color(Mint), shortcuts ? $"Quick launch   {list.Count} / {DashboardItem.MaxShortcuts}" : "Dashboard cards");
-            var canAdd = shortcuts ? list.Count < DashboardItem.MaxShortcuts : list.Count < DashboardItem.Items.Count(i => i.PluginId == null);
+            var canAdd = shortcuts ? list.Count < DashboardItem.MaxShortcuts : list.Count < DashboardItem.Items.Count(i => DashboardItem.CanPin(i.Id));
             if (canAdd)
             {
                 ImGui.SetNextItemWidth(-1);
@@ -136,6 +136,11 @@ public sealed partial class MainWindow
 
     private void DrawPin(ObsidianCanvas box, DashboardItem item)
     {
+        if (item.PluginId is { } plugin)
+        {
+            DrawCompanion(box, item, plugin);
+            return;
+        }
         box.Card(item.Title, item.Icon, true);
         var now = Environment.TickCount64;
         if (!pinSummaries.TryGetValue(item.Id, out var text) || now >= text.Expires)

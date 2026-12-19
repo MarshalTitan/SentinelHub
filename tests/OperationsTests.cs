@@ -56,6 +56,15 @@ internal static class OperationsTests
             foreach(var entry in zip.Entries){using var reader=new StreamReader(entry.Open());var text=reader.ReadToEnd();check(!text.Contains(secret)&&!text.Contains("PRIVATE_CANARY")&&!text.Contains("webhooks/"));}
             check(bytes.Length<65536&&provider.State==ProviderState.Ready&&provider.Warnings==2);
         });
+        test("Sanitized diagnostics retain every known component including companion cards", () =>
+        {
+            var providers = Catalog.Components.Select(c => new ProviderDiagnostic(c.Id, ProviderState.Unavailable, 0, 0, 0)).ToArray();
+            var bytes = DiagnosticsBundle.Create(HubSnapshot.Unknown, HealthView.Empty, [], providers, 1, 0, 0);
+            using var zip = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read);
+            using var report = JsonDocument.Parse(zip.GetEntry("report.json")!.Open());
+            check(report.RootElement.GetProperty("Providers").EnumerateArray().Select(p => p.GetProperty("Id").GetString())
+                .SequenceEqual(Catalog.Components.Select(c => c.Id)));
+        });
         test("Diagnostic provider corruption, missing fields and unknown schemas fail closed",()=>{
             foreach(var json in new string?[]{null,"{","{}","{\"Schema\":2,\"State\":1,\"Warnings\":0,\"Errors\":0}","{\"Schema\":1,\"State\":999,\"Warnings\":0,\"Errors\":0}",new string('x',16385)})
                 check(DiagnosticProviderPolicy.Parse("SentinelRelay",json).State==ProviderState.Unavailable);

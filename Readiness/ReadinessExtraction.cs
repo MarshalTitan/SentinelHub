@@ -124,6 +124,7 @@ public sealed partial class ReadinessController
         public bool Withdrawn;
     }
 
+    internal bool InventoryActionPending => extraction != null || transfer != null;
     private Extraction? extraction;
     private Transfer? transfer;
     private string? extractionNote;
@@ -447,6 +448,8 @@ public sealed partial class ReadinessController
         var self = actor.GameObjectId;
         var start = Extraction.Submit(ref extraction, now, slot, gear, current, self,
             static (command, bag, index) => GameMain.ExecuteCommand(command, bag, index), UseExtractionAction);
+        if (start != ExtractionStart.Blocked)
+            ActionSubmitted?.Invoke(ReadinessCheck.Materia, start == ExtractionStart.Submitted);
         switch (start)
         {
             case ExtractionStart.Submitted:

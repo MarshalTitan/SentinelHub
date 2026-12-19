@@ -9,6 +9,23 @@ internal static class TreasureTests
     {
         var a = new TreasureOwner("First Player", 20); var b = new TreasureOwner("Second Player", 30);
         var time = DateTimeOffset.Parse("2026-10-27T12:00:00Z");
+        test("Map progress signals exclude rejected entries, undo, rebind and bulk clear", () =>
+        {
+            var queue = new TreasureQueue();
+            var changes = new List<(MapChange, int)>();
+            queue.Changed += (kind, count) => changes.Add((kind, count));
+            queue.Bind(new());
+            check(queue.Add(a, Location(), time, 10));
+            check(!queue.Add(a, Location(), time, 10));
+            check(!queue.Remove(Guid.Empty, true, 0));
+            check(queue.Remove(queue.Entries[0].Id, true, 0));
+            check(queue.Undo(100, 10));
+            queue.Clear();
+            queue.Clear();
+            queue.Detach();
+            check(changes.SequenceEqual([(MapChange.Added, 1), (MapChange.Removed, 0),
+                (MapChange.Restored, 1), (MapChange.Cleared, 0)]));
+        });
         test("Treasure binding selects the rank/spot call and rejects the unrelated singleton call", () => {
             var call = Convert.FromHexString("0FB6D04533C9440FB7C3488BCFE8000000004084F6");
             System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(call.AsSpan(14, 4), 0x1800 - (0x1200 + 18));

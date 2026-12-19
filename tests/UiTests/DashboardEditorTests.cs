@@ -21,8 +21,13 @@ internal static partial class Program
         config = JsonSerializer.Deserialize<HubSettings>(JsonSerializer.Serialize(config))!;
         int saves = 0;
         void Unexpected() => throw new InvalidOperationException("Unexpected dashboard action");
-        using var w = new MainWindow(config, () => HubSnapshot.Unknown, new(), () => saves++,
-            Unexpected, (_, _) => throw new Exception("Plugin command from preview"), Unexpected, () => true, () => font);
+        var loaded = StatusPolicy.Build(Catalog.Components.Select(c => new InstalledPlugin(c.Id, true, "1.0")), true, _ => Response.Ready);
+        var commands = new List<string>();
+        var captures = 0;
+        using var w = new MainWindow(config, () => loaded, new(), () => saves++,
+            Unexpected, (id, _) => { commands.Add(id); return true; }, Unexpected, () => true, () => font);
+        w.Companions = new CompanionCards(key => key.EndsWith(".Readiness.v1") ? "Low supplies · Bait 2/10" : "Summary\nDetail",
+            () => { captures++; return true; });
         var size = new Vector2(1506, 974);
         void Render() => Frame(w, size, io.FontGlobalScale);
         void Click(Vector2 p)
@@ -60,6 +65,28 @@ internal static partial class Program
             Click(origin + new Vector2(580, 40));  // Cancel
             Check(before == JsonSerializer.Serialize(config), "Cancel replaced the saved dashboard");
 
+            // Actual native click targets. A capture action only queues a preview and
+            // must never fall through to the wider card or dispatch while customizing.
+            config.Cards = ["SentinelRewind", "quick-launch", "readiness", "SentinelInventory"];
+            config.Shortcuts = ["SentinelDuo"];
+            Render(); Render();
+            w.Companions.Tick(true, loaded, Environment.TickCount64);
+            Click(origin + new Vector2(100, 540));
+            Check(captures == 0 && commands.Count == 0, "Capture performed work in Draw");
+            w.Companions.Tick(true, loaded, Environment.TickCount64);
+            Check(captures == 1, "The Capture Issue button did not queue one preview");
+            Click(origin + new Vector2(100, 390));
+            Click(origin + new Vector2(860, 460));
+            Check(commands.SequenceEqual(["SentinelRewind", "SentinelDuo"]), "Companion card or shortcut dispatched incorrectly");
+            Click(origin + new Vector2(1060, 40));
+            Click(origin + new Vector2(140, 40));
+            Click(origin + new Vector2(100, 540));
+            Click(origin + new Vector2(860, 460));
+            w.Companions.Tick(true, loaded, Environment.TickCount64);
+            Check(commands.Count == 2 && captures == 1, "Preview launched a companion or captured an issue");
+            Click(origin + new Vector2(580, 40));
+            Console.WriteLine("PASS companion card, quick launch, deferred Capture Issue and read-only preview clicks.");
+
             // Reuse a live instance across theme changes. Also exercise the empty layout and
             // an editor long enough to scroll, at opposite ends of the persistent text scale.
             foreach (var resolution in new[] { new Vector2(1920, 1080), new Vector2(2560, 1440), new Vector2(3840, 2160) })
@@ -69,7 +96,7 @@ internal static partial class Program
                 io.DisplaySize = resolution;
                 io.FontGlobalScale = ui;
                 config.Design.TextScale = text;
-                config.Cards = text < 1 ? [] : DashboardItem.Items.Where(i => i.PluginId == null).Select(i => i.Id).ToArray();
+                config.Cards = text < 1 ? [] : DashboardItem.Items.Where(i => DashboardItem.CanPin(i.Id)).Select(i => i.Id).ToArray();
                 size = new(480, 500);
                 foreach (var theme in new[] { 1, 2, 0, 2 })
                 {

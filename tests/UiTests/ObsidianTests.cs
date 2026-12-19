@@ -8,7 +8,7 @@ using SentinelHub.Ecosystem;
 using SentinelHub.Configuration;
 using SentinelHub.Activity;
 
-internal static class ObsidianTests
+internal static partial class ObsidianTests
 {
     private static void NoAction() => throw new InvalidOperationException("Unexpected dispatch from presentation");
 
@@ -34,7 +34,11 @@ internal static class ObsidianTests
         var settings = new HubSettings { Theme = Obsidian.Theme };
         settings.Design.Artwork = !fallback;
         settings.Readiness.FoodMinutes = 10;
-        var w = Example(settings);
+        return CaptureWindow(Example(settings));
+    }
+
+    private static Action CaptureWindow(MainWindow w)
+    {
         return () =>
         {
             w.PreDraw();
@@ -48,6 +52,7 @@ internal static class ObsidianTests
     internal static void Run()
     {
         void Require(bool condition) { if (!condition) throw new Exception("Dashboard regression"); }
+        CompanionRegression();
         var start = DateTimeOffset.FromUnixTimeSeconds(0);
         Require(HubOverview.OceanWindow(start) == "Boarding" && HubOverview.OceanWindow(start.AddMinutes(15)) == "105 min"
             && HubOverview.OceanWindow(start.AddSeconds(7199)) == "1 min");

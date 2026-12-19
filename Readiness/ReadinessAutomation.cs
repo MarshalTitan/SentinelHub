@@ -17,6 +17,7 @@ internal readonly record struct MealChoice(uint Id, bool Hq, string Label);
 
 public sealed partial class ReadinessController
 {
+    internal event System.Action<ReadinessCheck, bool>? ActionSubmitted;
     private readonly IGameInventory bags;
     private readonly IGameGui? gui;
     private readonly ReadinessActionGate stanceGate = new(), foodGate = new(), repairGate = new();
@@ -301,8 +302,9 @@ public sealed partial class ReadinessController
         if (statuses == null || statuses->HasStatus(status) || actions->GetAdjustedActionId(id) != id) return false;
         stanceGate.Submitted(now, 6000);
         nextAction = now + 1500;
-        stanceNote = actions->UseAction(ActionType.Action, id, self, mode: ActionManager.UseActionMode.Macro)
-            ? "Waiting for stance." : "Stance action unavailable.";
+        var accepted = actions->UseAction(ActionType.Action, id, self, mode: ActionManager.UseActionMode.Macro);
+        stanceNote = accepted ? "Waiting for stance." : "Stance action unavailable.";
+        ActionSubmitted?.Invoke(ReadinessCheck.Stance, accepted);
         return true;
     }
 
@@ -386,6 +388,7 @@ public sealed partial class ReadinessController
         nextAction = now + 2250;
         var accepted = actions->UseAction(ActionType.Item, id, 0xE000_0000, ushort.MaxValue, ActionManager.UseActionMode.Macro);
         if (accepted) mealReceipt.Submitted(id, count);
+        ActionSubmitted?.Invoke(ReadinessCheck.Food, accepted);
         mealNote = accepted ? "Waiting for Well Fed." : "Meal could not be used.";
         return true;
     }
@@ -448,7 +451,9 @@ public sealed partial class ReadinessController
             || !RepairAllowed(InCombatNow(), ReadRod(actor.ClassJob.RowId), critical)) return false;
         repairGate.Submitted(now, 15000);
         nextAction = now + 2250;
-        repairNote = repair->RepairEquipped(false) ? "Waiting for equipment condition to update." : "Self-repair unavailable.";
+        var accepted = repair->RepairEquipped(false);
+        repairNote = accepted ? "Waiting for equipment condition to update." : "Self-repair unavailable.";
+        ActionSubmitted?.Invoke(ReadinessCheck.Repair, accepted);
         return true;
     }
 }

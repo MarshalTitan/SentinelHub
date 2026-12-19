@@ -14,6 +14,10 @@ public static class Catalog
         new("SentinelTrain", "Sentinel Train", "/strain config", "Hunt train riding and regional A-rank reports."),
         new("SentinelLeves", "Sentinel Leves", "/sentinelleves", "Selected kill-enemies battleleves."),
         new("SentinelScheduler", "Sentinel Scheduler", "/sscheduler", "Fishing forecasts and supervised sessions."),
+        new("SentinelRewind", "Sentinel Rewind", "/srewind", "Local diagnostics timeline and issue capture."),
+        new("SentinelDuo", "Sentinel Duo", "/sduo", "Partner availability and shared activities."),
+        new("SentinelGoals", "Sentinel Goals", "/sgoals", "Pinned goals, progress and milestones."),
+        new("SentinelInventory", "Sentinel Inventory", "/sinventory", "Item search, cleanup suggestions and low supplies."),
         new("SentinelHub", "Sentinel Hub", "/shub", "Optional ecosystem control center."),
     ];
     public static readonly Dependency[] Dependencies =

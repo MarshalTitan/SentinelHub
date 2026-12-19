@@ -3,6 +3,7 @@ public enum FaultCode { DiscoveryUnavailable, DependencyStatusUnavailable, OpenS
 public sealed record Fault(DateTimeOffset At, FaultCode Code);
 public sealed class FaultJournal
 {
+    internal event Action<FaultCode>? Recorded;
     private readonly Queue<Fault> entries = new();
     private readonly Dictionary<FaultCode, DateTimeOffset> last = new();
     public void Record(FaultCode code)
@@ -12,6 +13,7 @@ public sealed class FaultJournal
         last[code] = now;
         if (entries.Count == 64) entries.Dequeue();
         entries.Enqueue(new(now, code));
+        Recorded?.Invoke(code);
     }
     public Fault[] Snapshot() => entries.ToArray();
     public void Clear() { entries.Clear(); last.Clear(); }
