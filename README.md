@@ -4,9 +4,9 @@ Optional ecosystem control center for MarshalTitan Sentinel plugins. Open with `
 
 ## Install or update
 
-In **Dalamud Settings → Experimental → Custom Plugin Repositories**, add `https://raw.githubusercontent.com/MarshalTitan/Sentinel/main/repo.json` if needed. Open `/xlplugins`, search for **Sentinel Hub** and install or update it. Version **0.14.0.0** includes the required SentinelCore libraries. Install the companions you want separately from the same catalog.
+In **Dalamud Settings → Experimental → Custom Plugin Repositories**, add `https://raw.githubusercontent.com/MarshalTitan/Sentinel/main/repo.json` if needed. Open `/xlplugins`, search for **Sentinel Hub** and install or update it. Version **0.15.0.0** includes the required SentinelCore libraries. Install the companions you want separately from the same catalog.
 
-## Companion cards in 0.14.0.0
+## Companion cards in 0.15.0.0
 
 Open **Dashboard → Customize** in Modern 3. Add any of the following cards or choose the same plugins as Quick launch shortcuts. Use **Up** and **Down** to reorder, **Remove** to hide, and **Save layout** to keep the change. Existing layouts and theme preferences carry over. **Reset layout** in the editor returns to the original four cards and shortcuts. Preview is read-only.
 
@@ -16,6 +16,11 @@ Open **Dashboard → Customize** in Modern 3. Add any of the following cards or 
 | Sentinel Duo | `/sduo` | Partner availability and suggested shared activity from the latest shared snapshot |
 | Sentinel Goals | `/sgoals` | Up to two pinned goals, progress and today's gains |
 | Sentinel Inventory | `/sinventory` | Free slots, cleanup candidates and low supply count |
+| Sentinel Spoils | `/sspoils` | Maps opened, portals, clears and pooled gil |
+| Sentinel Farms | `/sfarms` | Active farm clears, wipes and reviewed drops |
+| Sentinel Reset | `/sreset` | Confirmed tasks and time until the daily reset |
+
+With **Treasure Maps** enabled, Spoils can request the current queue size and the rank of your deciphered map. The read-only local endpoint `Sentinel.SentinelHub.Treasure.v1` returns `count|rank` with rank zero when there is no current map, or an empty string when the queue is unavailable. It excludes names, locations and chat. Party flags and map queue changes do not establish ownership, portal outcomes or loot. Confirm those details in Spoils.
 
 Click a card to open its plugin. **Capture Issue** requests a local preview in Rewind. Review the capture there before exporting. In Duo, enable **Expose availability and suggested activity to local plugins** to show shared information. Availability reflects the imported snapshot and can expire. A plugin that is missing or disabled stays listed under **Plugins** without running its command.
 

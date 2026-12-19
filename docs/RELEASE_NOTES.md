@@ -1,3 +1,11 @@
+# Sentinel Hub 0.15.0.0
+
+- Find Sentinel Spoils, Sentinel Farms and Sentinel Reset under **Plugins**. Add each to **Dashboard → Customize** as a card or Quick launch shortcut. Existing layouts, themes and the four shortcut slots carry over.
+- Spoils can request the current map rank and remaining queue size when Treasure Maps is enabled. The request cannot modify the queue or reveal links, coordinates or party members. A queued flag remains a hint until you confirm a chest.
+- The Hub installer and bundled crest now use the Obsidian shield. All 350 zone illustrations and 1,126 territory mappings remain in the package.
+
+---
+
 # Sentinel Hub 0.14.0.0
 
 - Discover Sentinel Rewind, Duo, Goals and Inventory under **Plugins**. Choose any of them in **Dashboard → Customize** for companion cards and Quick launch shortcuts. Existing layouts and themes stay in place.

@@ -87,6 +87,19 @@ internal static partial class Program
             Click(origin + new Vector2(580, 40));
             Console.WriteLine("PASS companion card, quick launch, deferred Capture Issue and read-only preview clicks.");
 
+            commands.Clear();
+            foreach (var id in new[] { "SentinelSpoils", "SentinelFarms", "SentinelReset" })
+            {
+                config.Cards = [id, "quick-launch"];
+                config.Shortcuts = [id];
+                Render(); Render();
+                Click(origin + new Vector2(100, 390));
+                Click(origin + new Vector2(860, 460));
+                Check(commands.SequenceEqual([id, id]), $"Incorrect dispatch for {id} card or shortcut");
+                commands.Clear();
+            }
+            Console.WriteLine("PASS Spoils, Farms and Reset native dashboard card and shortcut dispatch.");
+
             // Reuse a live instance across theme changes. Also exercise the empty layout and
             // an editor long enough to scroll, at opposite ends of the persistent text scale.
             foreach (var resolution in new[] { new Vector2(1920, 1080), new Vector2(2560, 1440), new Vector2(3840, 2160) })

@@ -12,7 +12,7 @@ using SentinelHub.TreasureMaps;
 
 internal static partial class ObsidianTests
 {
-    private static readonly string[] Companions = ["SentinelRewind", "SentinelDuo", "SentinelGoals", "SentinelInventory"];
+    private static readonly string[] Companions = ["SentinelRewind", "SentinelDuo", "SentinelGoals", "SentinelInventory", "SentinelSpoils", "SentinelFarms", "SentinelReset"];
 
     private static HubSnapshot LoadedCompanions() => StatusPolicy.Build(
         Companions.Select(id => new InstalledPlugin(id, true, "0.1.0.0")), true, _ => Response.Unknown);
@@ -23,13 +23,21 @@ internal static partial class ObsidianTests
         "Sentinel.SentinelDuo.Summary.v1" => "Partner  ·  Available\nTreasure maps",
         "Sentinel.SentinelGoals.Summary.v1" => "S rank hunts  146/200  +3 today\nBattleleves  84/100  +4 today",
         "Sentinel.SentinelInventory.Summary.v1" => "24 free slots · 9 to review\n2 low supplies",
+        "Sentinel.SentinelSpoils.Summary.v1" => "8 maps · 5 portals\n2 clears · 82,400 pooled gil",
+        "Sentinel.SentinelFarms.Summary.v1" => "16 clears · 3 wipes\n2 drops seen · 0 won",
+        "Sentinel.SentinelReset.Summary.v1" => "6 / 16 confirmed\nDaily in 19h 20m",
         "Sentinel.SentinelInventory.Readiness.v1" => "Low supplies · Grade 8 Dark Matter  5/20",
         _ => throw new Exception("Unexpected endpoint")
     }, () => throw new Exception("Unexpected capture"));
 
     internal static Action CaptureCompanions()
     {
-        var settings = new HubSettings { Theme = Obsidian.Theme, Cards = [..Companions], Shortcuts = [..Companions] };
+        var settings = new HubSettings
+        {
+            Theme = Obsidian.Theme,
+            Cards = ["SentinelSpoils", "SentinelFarms", "SentinelReset", "quick-launch"],
+            Shortcuts = ["SentinelSpoils", "SentinelFarms", "SentinelReset", "treasure-maps"]
+        };
         settings.Normalize();
         settings.RepairLayout();
         var window = Example(settings);
@@ -57,7 +65,13 @@ internal static partial class ObsidianTests
         settings = JsonSerializer.Deserialize<HubSettings>(JsonSerializer.Serialize(settings))!;
         settings.Normalize();
         settings.RepairLayout();
-        Require(settings.Cards!.SequenceEqual([Companions[3], ..Companions.Take(3)]) && settings.Shortcuts!.SequenceEqual(Companions));
+        Require(settings.Cards!.SequenceEqual([Companions[3], ..Companions.Take(3), ..Companions.Skip(4)]) && settings.Shortcuts!.SequenceEqual(Companions.Take(DashboardItem.MaxShortcuts)));
+        foreach (var id in Companions)
+        {
+            var shortcut = new HubSettings { Shortcuts = [id] };
+            shortcut.RepairLayout();
+            Require(shortcut.Shortcuts!.Single() == id);
+        }
 
         var loaded = LoadedCompanions();
         var opened = new List<string>();

@@ -3,7 +3,9 @@ using Dalamud.Game.Chat;
 using Dalamud.Game.Text;
 using Dalamud.Game.Text.SeStringHandling.Payloads;
 using Dalamud.Game.ClientState.Objects.SubKinds;
+using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
+using SentinelHub.Coordination;
 using SentinelHub.TreasureMaps;
 
 internal static class TreasureIntegrationTests
@@ -29,10 +31,34 @@ internal static class TreasureIntegrationTests
         Check(TreasureLinks.Capture(14, new SeString(), decoded, true, true, false).Count == 0,
             "A non-player label was invented as an owner");
         Lifecycle();
+        HintLifecycle();
         DisplaySettings();
         QueueOrderAndRecovery();
         CaptureAndShare();
         Console.WriteLine("PASS Treasure structured payload round-trip, text/channel rejection, shared controller queue, lifecycle cleanup and zero-allocation dormant ticks.");
+    }
+    private static void HintLifecycle()
+    {
+        Func<string>? request = null;
+        var calls = 0;
+        var unregisters = 0;
+        var pi = IdlePerformanceTests.Fake<IDalamudPluginInterface>((method, args) =>
+        {
+            if (method.Name != "GetIpcProvider" || (string)args![0]! != "Sentinel.SentinelHub.Treasure.v1")
+                return IdlePerformanceTests.Default(method.ReturnType);
+            return IdlePerformanceTests.Proxy(method.ReturnType, (call, values) =>
+            {
+                if (call.Name == "RegisterFunc") request = (Func<string>)values![0]!;
+                if (call.Name == "UnregisterFunc") unregisters++;
+                return IdlePerformanceTests.Default(call.ReturnType);
+            });
+        });
+        using var ipc = new HubOperationsIpc(pi, IdlePerformanceTests.Fake<IFramework>(), new(), new());
+        ipc.BindTreasure(pi, () => { calls++; return "3|4"; }, new());
+        Check(calls == 0 && request != null && request() == "3|4" && calls == 1, "Hint was polled or not exposed");
+        ipc.Dispose();
+        Check(unregisters == 1 && request!() == "" && calls == 1, "Disposed provider exposed a stale map");
+        Console.WriteLine("PASS Spoils hint registration, on-demand reads and disposal.");
     }
     private static void DisplaySettings()
     {
@@ -58,16 +84,21 @@ internal static class TreasureIntegrationTests
                 (rank, spot) => rank == 3 && spot == 0 ? new(3, 0, 2001000, location) : null,
                 value => value.Valid, () => now,
                 shareFlag: v => { Check(v == location, "Share changed the detected map"); posted++; return TreasureShareResult.Submitted; });
+            Check(controller.QueueHint() == "", "Hint exposed a stale session before initialization");
             controller.Tick();
+            Check(controller.QueueHint() == "0|0", "An empty queue fabricated a rank");
             if (order == 0) controller.ObserveKeyAdded(2001000);
             controller.ObserveMapView(3, 0);
             if (order == 1) controller.ObserveKeyAdded(2001000);
             controller.Tick(); now = 500; controller.Tick();
             Check(opened == (order == 2 ? viewed ? 1 : 0 : after ? 1 : 0), "Decipher/view settings changed with notification order");
             Check(controller.View.Entries.Length == 1 && controller.View.Current?.Location.MapId == 401, "Own map not retained/queued");
+            Check(controller.QueueHint() == "1|3", "Hint must contain only count and rank");
             var before = opened; controller.Request(TreasureAction.Share, controller.View.Entries[0].Id); controller.Tick();
             Check(opened == before && copied.Count == 0 && posted == 1,
                 "Share did not use its distinct confirmed-click submission path");
+            settings.Enabled = false;
+            Check(controller.QueueHint() == "", "Disabled maps continued serving old hints");
         }
         Console.WriteLine("PASS 12 decipher/view setting and inventory-event-order cases, exact map opening and separate explicit Share dispatch.");
     }

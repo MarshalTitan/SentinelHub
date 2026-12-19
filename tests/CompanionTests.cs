@@ -4,17 +4,17 @@ internal static class CompanionTests
 {
     internal static void Run(Action<string, Action> test, Action<bool> check)
     {
-        string[] ids = ["SentinelRewind", "SentinelDuo", "SentinelGoals", "SentinelInventory"];
+        string[] ids = ["SentinelRewind", "SentinelDuo", "SentinelGoals", "SentinelInventory", "SentinelSpoils", "SentinelFarms", "SentinelReset"];
         var installed = ids.Select(id => new InstalledPlugin(id, true, "0.1.0.0")).ToArray();
         var all = StatusPolicy.Build(installed, true, _ => Response.Unknown);
-        test("All four independent companion commands open from a fresh loaded snapshot", () =>
+        test("All seven independent companion commands open from a fresh loaded snapshot", () =>
         {
             var calls = new List<string>();
             var router = new QuickOpen(() => installed, cmd => { calls.Add(cmd); return true; }, new());
             foreach (var id in ids)
                 check(CompanionCards.Supports(id) && all.Plugins.Single(p => p.Component.Id == id).State == Presence.Loaded
                     && router.Open(id) && !router.Open(id, true));
-            check(calls.SequenceEqual(["/srewind", "/sduo", "/sgoals", "/sinventory"]));
+            check(calls.SequenceEqual(["/srewind", "/sduo", "/sgoals", "/sinventory", "/sspoils", "/sfarms", "/sreset"]));
             check(!CompanionCards.Supports("SentinelAdventures") && !router.Open("SentinelAdventures"));
         });
         test("Visible cards share a bounded two-second cache and never call IPC during draw", () =>
@@ -39,13 +39,13 @@ internal static class CompanionTests
                 check(reads.Contains($"Sentinel.{id}.Summary.v1"));
                 check(cards.Request(id) == new CardSummary("First line", "Details"));
             }
-            check(cards.RequestSupplies() == "Low supplies · Bait 2/10" && reads.Count == 5);
+            check(cards.RequestSupplies() == "Low supplies · Bait 2/10" && reads.Count == ids.Length + 1);
             cards.Tick(true, all, 2099);
-            check(reads.Count == 5);
+            check(reads.Count == ids.Length + 1);
             cards.RequestSupplies();
             cards.RequestSupplies();
             cards.Tick(true, all, 2100);
-            check(reads.Count == 6 && reads[^1] == "Sentinel.SentinelInventory.Readiness.v1");
+            check(reads.Count == ids.Length + 2 && reads[^1] == "Sentinel.SentinelInventory.Readiness.v1");
             cards.Reset();
             check(cards.RequestSupplies() == null && cards.Request(ids[0]) == default);
         });

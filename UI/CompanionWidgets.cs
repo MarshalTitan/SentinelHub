@@ -27,6 +27,9 @@ public sealed partial class MainWindow
             CompanionCards.Rewind => (ObsidianIcon.Bell, ObsidianIcon.Clock),
             "SentinelDuo" => (ObsidianIcon.Pulse, ObsidianIcon.Calendar),
             "SentinelGoals" => (ObsidianIcon.Target, ObsidianIcon.Target),
+            "SentinelSpoils" => (ObsidianIcon.Bag, ObsidianIcon.Map),
+            "SentinelFarms" => (ObsidianIcon.Target, ObsidianIcon.Star),
+            "SentinelReset" => (ObsidianIcon.Calendar, ObsidianIcon.Clock),
             _ => (ObsidianIcon.Bag, ObsidianIcon.Bell)
         };
         var ready = loaded && summary.Line != null && summary != CardSummary.Unavailable;

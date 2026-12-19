@@ -67,7 +67,10 @@ internal sealed record DashboardItem(string Id, string Title, ObsidianIcon Icon,
         Companion("SentinelRewind", "Rewind", ObsidianIcon.History),
         Companion("SentinelDuo", "Duo", ObsidianIcon.Layers),
         Companion("SentinelGoals", "Goals", ObsidianIcon.Star),
-        Companion("SentinelInventory", "Inventory", ObsidianIcon.BagCheck)
+        Companion("SentinelInventory", "Inventory", ObsidianIcon.BagCheck),
+        Companion("SentinelSpoils", "Spoils", ObsidianIcon.Bag),
+        Companion("SentinelFarms", "Farms", ObsidianIcon.Target),
+        Companion("SentinelReset", "Reset", ObsidianIcon.Calendar)
     ];
 
     private static DashboardItem Companion(string id, string label, ObsidianIcon icon) =>

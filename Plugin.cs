@@ -151,6 +151,7 @@ public sealed class Plugin : IDalamudPlugin
         fonts = new(Pi);
         window.Fonts = treasureWindow.Fonts = deathWindow.Fonts = notificationWindow.Fonts = partyReadinessWindow.Fonts = fonts;
         treasures.QueueChanged += timeline.Map;
+        operationsIpc.BindTreasure(Pi, treasures.QueueHint, faults);
         readiness.ActionSubmitted += timeline.ActionRequest;
         windows.AddWindow(window);
         windows.AddWindow(treasureWindow);

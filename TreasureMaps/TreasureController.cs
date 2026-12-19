@@ -49,6 +49,16 @@ public sealed class TreasureController : IDisposable
     private bool decipherHandled;
     private string notice = "";
     public TreasureView View { get; private set; } = TreasureView.Empty;
+    // Optional, read-only Spoils hint. Never supply owners, links, territory or coordinates.
+    internal string QueueHint()
+    {
+        if (disposed || sessionDirty || configureDirty || !settings.Enabled || !framework.IsInFrameworkUpdateThread)
+            return "";
+        var view = View;
+        return view.Available
+            ? FormattableString.Invariant($"{view.Entries.Length}|{view.Current?.RankId ?? 0}")
+            : "";
+    }
     public TreasureController(TreasureSettings settings, IChatGui chat, IClientState client, IPlayerState player,
         IObjectTable objects, IFramework framework, IGameGui gui, IGameInventory inventory, IDataManager data,
         ISigScanner scanner, IGameInteropProvider interop, Action save, Action<string> clipboard,

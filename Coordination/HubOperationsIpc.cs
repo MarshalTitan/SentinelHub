@@ -9,6 +9,7 @@ public sealed class HubOperationsIpc : IDisposable
     private readonly ICallGateProvider<string,int,bool>? publish;
     private readonly ICallGateProvider<int>? health;
     private readonly ICallGateProvider<string>? diagnostics;
+    private ICallGateProvider<string>? treasureHint;
     private bool disposed;
     public HubOperationsIpc(IDalamudPluginInterface pi,IFramework framework,ActivityJournal journal,FaultJournal faults)
     {
@@ -26,5 +27,24 @@ public sealed class HubOperationsIpc : IDisposable
         diagnostics.RegisterFunc(()=>System.Text.Json.JsonSerializer.Serialize(new{Schema=1,State=(int)ProviderState.Ready,Warnings=faults.Snapshot().Length,Errors=0}));
         }catch{Dispose();faults.Record(FaultCode.OperationsContractUnavailable);}
     }
-    public void Dispose(){if(disposed)return;disposed=true;try{publish?.UnregisterFunc();}catch{}try{health?.UnregisterFunc();}catch{}try{diagnostics?.UnregisterFunc();}catch{}}
+    internal void BindTreasure(IDalamudPluginInterface pi, Func<string> read, FaultJournal faults)
+    {
+        if (disposed || treasureHint != null) return;
+        try
+        {
+            var provider = pi.GetIpcProvider<string>("Sentinel.SentinelHub.Treasure.v1");
+            provider.RegisterFunc(() => disposed ? "" : read());
+            treasureHint = provider;
+        }
+        catch { faults.Record(FaultCode.OperationsContractUnavailable); }
+    }
+    public void Dispose()
+    {
+        if (disposed) return;
+        disposed = true;
+        try { treasureHint?.UnregisterFunc(); } catch { }
+        try { publish?.UnregisterFunc(); } catch { }
+        try { health?.UnregisterFunc(); } catch { }
+        try { diagnostics?.UnregisterFunc(); } catch { }
+    }
 }

@@ -122,7 +122,11 @@ internal static class ServiceSchedulingTests
         all=[];available=true;
         var actual=new CompatibilityScanner(pi,()=>all,()=>available);
         actual.Tick(latencyEnabled:true);
-        Check(actual.LatencyReadiness()==LatencyState.Compensating,"Native fixture did not establish fresh eligibility.");
+        // The module probe uses kernel32. A host without that API must fail closed.
+        if (OperatingSystem.IsWindows())
+            Check(actual.LatencyReadiness()==LatencyState.Compensating,"Native fixture did not establish fresh eligibility.");
+        else
+            Check(actual.LatencyReadiness()==LatencyState.ConflictCheckUnavailable, "An unsupported native probe granted eligibility.");
         all=[new("NoClippy",true,"1.0.0.0")];
         Check(actual.LatencyReadiness()==LatencyState.ConflictCheckUnavailable,"Unconsumed inventory change reused stale native eligibility.");
         actual.Tick(latencyEnabled:true);Check(actual.LatencyReadiness()==LatencyState.NoClippyConflict,"Refreshed inventory failed to protect native writes.");

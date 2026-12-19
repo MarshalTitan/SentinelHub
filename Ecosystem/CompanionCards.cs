@@ -37,13 +37,17 @@ internal sealed class CompanionCards(Func<string, string?> read, Func<bool> capt
         ["SentinelDuo"] = new("SentinelDuo", "Sentinel.SentinelDuo.Summary.v1"),
         ["SentinelGoals"] = new("SentinelGoals", "Sentinel.SentinelGoals.Summary.v1"),
         [Inventory] = new(Inventory, "Sentinel.SentinelInventory.Summary.v1"),
+        ["SentinelSpoils"] = new("SentinelSpoils", "Sentinel.SentinelSpoils.Summary.v1"),
+        ["SentinelFarms"] = new("SentinelFarms", "Sentinel.SentinelFarms.Summary.v1"),
+        ["SentinelReset"] = new("SentinelReset", "Sentinel.SentinelReset.Summary.v1"),
         [Supplies] = new(Inventory, Supplies),
         [WindowChannel] = new("SentinelScheduler", WindowChannel)
     };
     private bool pendingCapture, requested;
     private long captureUntil;
     private string? captureStatus;
-    internal static bool Supports(string? id) => id is Rewind or "SentinelDuo" or "SentinelGoals" or Inventory;
+    internal static bool Supports(string? id) => id is Rewind or "SentinelDuo" or "SentinelGoals" or Inventory
+        or "SentinelSpoils" or "SentinelFarms" or "SentinelReset";
 
     internal CardSummary Request(string id)
     {

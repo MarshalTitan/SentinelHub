@@ -18,6 +18,9 @@ public static class Catalog
         new("SentinelDuo", "Sentinel Duo", "/sduo", "Partner availability and shared activities."),
         new("SentinelGoals", "Sentinel Goals", "/sgoals", "Pinned goals, progress and milestones."),
         new("SentinelInventory", "Sentinel Inventory", "/sinventory", "Item search, cleanup suggestions and low supplies."),
+        new("SentinelSpoils", "Sentinel Spoils", "/sspoils", "Treasure chests, portals, loot and party splits."),
+        new("SentinelFarms", "Sentinel Farms", "/sfarms", "Repeat runs, clear times, loot and token exchanges."),
+        new("SentinelReset", "Sentinel Reset", "/sreset", "Daily and weekly checklists, timers and allowances."),
         new("SentinelHub", "Sentinel Hub", "/shub", "Optional ecosystem control center."),
     ];
     public static readonly Dependency[] Dependencies =

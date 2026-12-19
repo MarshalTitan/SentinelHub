@@ -27,9 +27,19 @@ try {
  [xml]$project = Get-Content SentinelHub.csproj -Raw
  $template = Get-Content SentinelHub.json -Raw | ConvertFrom-Json
  $catalog = @(Get-Content repo.json -Raw | ConvertFrom-Json)[0]
+ if ($m.IconUrl -cne $template.IconUrl -or $m.IconUrl -cne $catalog.IconUrl -or $m.IconUrl -cne $project.Project.PropertyGroup.IconUrl) {
+  throw 'Hub icon URL differs across the source, catalog or package'
+ }
+ $icon = $entries | Where-Object { $_.FullName.Replace('\','/') -ceq 'assets/icon.png' } | Select-Object -First 1
+ $iconStream = $icon.Open()
+ try { $iconHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($iconStream)) }
+ finally { $iconStream.Dispose() }
+ if ($iconHash -ne (Get-FileHash -Path assets/icon.png -Algorithm SHA256).Hash) {
+  throw 'Packaged shield differs from the source PNG'
+ }
  $description = [string]$project.Project.PropertyGroup.Description
  if ([string]::IsNullOrWhiteSpace($description) -or $m.Description -cne $description -or $template.Description -cne $description -or $catalog.Description -cne $description) { throw 'Project, template, child catalog and packaged descriptions must agree' }
- foreach ($consumer in @('SRankSentinel','PvPSentinel','SentinelHUD','ClassySentinel','SentinelProfiles','SentinelRelay','SentinelHunts','SentinelTrain','SentinelLeves','SentinelScheduler','SentinelRewind','SentinelDuo','SentinelGoals','SentinelInventory')) {
+ foreach ($consumer in @('SRankSentinel','PvPSentinel','SentinelHUD','ClassySentinel','SentinelProfiles','SentinelRelay','SentinelHunts','SentinelTrain','SentinelLeves','SentinelScheduler','SentinelRewind','SentinelDuo','SentinelGoals','SentinelInventory','SentinelSpoils','SentinelFarms','SentinelReset')) {
   if ($names -contains "$consumer.dll") { throw 'Hub must not bundle or require consumer assemblies' }
  }
  foreach ($dll in @('SentinelCore','SentinelCore.UI')) {
