@@ -4,17 +4,17 @@ internal static class CompanionTests
 {
     internal static void Run(Action<string, Action> test, Action<bool> check)
     {
-        string[] ids = ["SentinelRewind", "SentinelDuo", "SentinelGoals", "SentinelInventory", "SentinelSpoils", "SentinelFarms", "SentinelReset"];
+        string[] ids = ["SentinelRewind", "SentinelDuo", "SentinelGoals", "SentinelInventory", "SentinelSpoils", "SentinelFarms", "SentinelReset", "SentinelRoster", "SentinelWorkshop", "SentinelExchange", "SentinelGlamour", "SentinelAtlas"];
         var installed = ids.Select(id => new InstalledPlugin(id, true, "0.1.0.0")).ToArray();
         var all = StatusPolicy.Build(installed, true, _ => Response.Unknown);
-        test("All seven independent companion commands open from a fresh loaded snapshot", () =>
+        test("All twelve independent companion commands open from a fresh loaded snapshot", () =>
         {
             var calls = new List<string>();
             var router = new QuickOpen(() => installed, cmd => { calls.Add(cmd); return true; }, new());
             foreach (var id in ids)
                 check(CompanionCards.Supports(id) && all.Plugins.Single(p => p.Component.Id == id).State == Presence.Loaded
                     && router.Open(id) && !router.Open(id, true));
-            check(calls.SequenceEqual(["/srewind", "/sduo", "/sgoals", "/sinventory", "/sspoils", "/sfarms", "/sreset"]));
+            check(calls.SequenceEqual(["/srewind", "/sduo", "/sgoals", "/sinventory", "/sspoils", "/sfarms", "/sreset", "/sroster", "/sworkshop", "/sexchange", "/sglamour", "/satlas"]));
             check(!CompanionCards.Supports("SentinelAdventures") && !router.Open("SentinelAdventures"));
         });
         test("Visible cards share a bounded two-second cache and never call IPC during draw", () =>

@@ -30,7 +30,7 @@ public sealed partial class MainWindow
             "SentinelSpoils" => (ObsidianIcon.Bag, ObsidianIcon.Map),
             "SentinelFarms" => (ObsidianIcon.Target, ObsidianIcon.Star),
             "SentinelReset" => (ObsidianIcon.Calendar, ObsidianIcon.Clock),
-            _ => (ObsidianIcon.Bag, ObsidianIcon.Bell)
+            _ => (item.Icon, ObsidianIcon.Pulse)
         };
         var ready = loaded && summary.Line != null && summary != CardSummary.Unavailable;
         box.Icon(ready ? first : ObsidianIcon.Plug, 44, mid - offset, 30, ready ? Mint : Muted);

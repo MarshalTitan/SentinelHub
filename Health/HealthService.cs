@@ -33,7 +33,7 @@ public sealed class HealthService(IDalamudPluginInterface pi,Func<InstalledPlugi
             var provider = pi.GetIpcSubscriber<int>("Sentinel."+id+".Health.v1");
             // Companion cards only require Summary. A missing optional health contract
             // says nothing about the readiness of a successfully loaded plugin.
-            if (CompanionCards.Supports(id) && !provider.HasFunction) return null;
+            if (id != "SRankSentinel" && CompanionCards.Supports(id) && !provider.HasFunction) return null;
             var result=provider.InvokeFunc();return result is >=0 and <=2?result:-1;
         }
         catch{

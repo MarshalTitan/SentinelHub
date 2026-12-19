@@ -22,15 +22,17 @@ public sealed partial class MainWindow
     private readonly Func<FashionView> fashionSummary;
     private readonly Dictionary<string, (long Expires, string Line, string Detail)> pinSummaries = [];
     private DashboardDraft? draft;
+    internal Action<string, Vector2>? CardHandleMeasured { get; set; }
 
     internal bool ProfilesPinned => !more && !overview && config.Page == HubPage.Dashboard
-        && config.Theme == Obsidian.Theme && Array.IndexOf(config.Cards!, "profiles") >= 0;
+        && config.Theme == Obsidian.Theme && (Array.IndexOf(config.Cards!, "profiles") >= 0 || Array.IndexOf(config.Cards!, "SentinelProfiles") >= 0);
 
     internal void EditDashboard() => draft = new(config);
 
     internal void OpenDashboardItem(DashboardItem item)
     {
         if (draft != null) return; // The preview is read-only, including plugin commands.
+        if (item.Id == "SentinelHub") { Navigate((int)HubPage.Appearance); return; }
         if (item.PluginId is { } id)
         {
             if (Availability(id) != Presence.Loaded || !open(id, false)) Navigate((int)HubPage.Plugins);
@@ -64,14 +66,55 @@ public sealed partial class MainWindow
         }
         if (edit.Preview) return false;
         c.Cursor(0, 83);
-        if (ImGui.Button("Reset layout")) edit.Reset();
+        LayoutSelector(edit);
         ImGui.TextWrapped("Preview your changes, then save to keep them. Cancel restores the previous layout.");
         DrawEditorList(edit.Cards, false);
         DrawEditorList(edit.Shortcuts, true);
+        if (dragging != null && ImGui.IsMouseDragging(ImGuiMouseButton.Left))
+        {
+            ImGui.SetTooltip("Move " + DashboardItem.Get(dragging).Title);
+            var mouse = ImGui.GetMousePos().Y - ImGui.GetWindowPos().Y;
+            var edge = ImGui.GetFrameHeight() * 2;
+            if (mouse < edge || mouse > ImGui.GetWindowHeight() - edge)
+                ImGui.SetScrollY(ImGui.GetScrollY() + (mouse < edge ? -1 : 1) * 420 * ImGui.GetIO().DeltaTime);
+        }
+        if (!ImGui.IsMouseDown(ImGuiMouseButton.Left)) dragging = null;
         return true;
     }
 
-    private static void DrawEditorList(List<string> list, bool shortcuts)
+    private static readonly CardSize[] CardSizes = Enum.GetValues<CardSize>();
+    private string? dragging;
+    private bool draggingShortcuts;
+    private static void LayoutSelector(DashboardDraft edit)
+    {
+        ImGui.TextColored(Color(Mint), "Active layout");
+        ImGui.SetNextItemWidth(-1);
+        if (ImGui.BeginCombo("##layouts", edit.Name))
+        {
+            try
+            {
+                foreach (var name in edit.Names.ToArray())
+                    if (ImGui.Selectable(name, edit.Name == name)) edit.Switch(name);
+            }
+            finally { ImGui.EndCombo(); }
+        }
+        ImGui.SetNextItemWidth(-1);
+        ImGui.InputTextWithHint("##newLayout", "Name a copy of this layout", ref edit.NewName, 33);
+        var next = edit.NewName.Trim();
+        ImGui.BeginDisabled(next != DashboardLayout.Name(next) || edit.Names.Contains(next, StringComparer.OrdinalIgnoreCase) || edit.Saved.Count >= 64);
+        if (ImGui.Button("Save as copy")) edit.Duplicate();
+        ImGui.EndDisabled();
+        ImGui.SameLine();
+        if (ImGui.Button("Reset layout")) edit.Reset();
+        if (!DashboardDraft.Presets.Contains(edit.Name))
+        {
+            if (ImGui.GetContentRegionAvail().X > 400) ImGui.SameLine();
+            if (ImGui.Button("Remove layout")) edit.Delete();
+        }
+        ImGui.TextWrapped("Drag a title to reorder. Wide spans both columns. Large also adds height.");
+    }
+
+    private void DrawEditorList(List<string> list, bool shortcuts)
     {
         ImGui.PushID(shortcuts ? "shortcuts" : "cards");
         try
@@ -98,25 +141,41 @@ public sealed partial class MainWindow
             }
             var gap = ImGui.GetStyle().ItemSpacing.X;
             var button = ImGui.CalcTextSize("Remove").X + 2 * ImGui.GetStyle().FramePadding.X;
-            var actions = button * 3 + gap * 2;
+            var actions = button * (shortcuts ? 3 : 4.75f) + gap * (shortcuts ? 2 : 3);
             var region = ImGui.GetContentRegionAvail().X;
-            var inline = region >= actions + ImGui.CalcTextSize("Ecosystem overview").X + gap;
-            var w = inline ? button : Math.Max(1, (region - 2 * gap) / 3);
+            var inline = region >= actions + ImGui.CalcTextSize("Sentinel Workshop").X + gap * 2;
+            var w = inline ? button : Math.Max(1, (region - (shortcuts ? 2 : 3)*gap) / (shortcuts ? 3 : 4.75f));
+            var width = Math.Max(1,inline ? region-actions-gap : region);
+            var line = ImGui.GetFrameHeight();
             for (int i = 0; i < list.Count; i++)
             {
                 var item = DashboardItem.Get(list[i]);
                 ImGui.PushID(item.Id);
                 try
                 {
-                    ImGui.AlignTextToFramePadding();
-                    if (inline)
+                    var top = ImGui.GetCursorScreenPos();
+                    ImGui.Selectable("=  " + item.Title + "##drag", dragging == item.Id && draggingShortcuts == shortcuts,
+                        ImGuiSelectableFlags.None, new Vector2(width, line));
+                    if (!shortcuts) CardHandleMeasured?.Invoke(item.Id, top + new Vector2(width / 2, line / 2));
+                    if (ImGui.IsItemActivated() && ImGui.IsMouseDown(ImGuiMouseButton.Left))
+                    { dragging = item.Id; draggingShortcuts = shortcuts; }
+                    if (ImGui.IsItemHovered()) ImGui.SetTooltip("Drag to reorder " + item.Title);
+                    if (inline) ImGui.SameLine();
+                    if (!shortcuts)
                     {
-                        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + region - actions - gap);
-                        ImGui.TextUnformatted(item.Title);
-                        ImGui.PopTextWrapPos();
-                        ImGui.SameLine(ImGui.GetCursorPosX() + region - actions);
+                        var size = draft!.Sizes.GetValueOrDefault(item.Id);
+                        ImGui.SetNextItemWidth(1.75f*w);
+                        if (ImGui.BeginCombo("##size",size.ToString()))
+                        {
+                            try
+                            {
+                                foreach (var value in CardSizes)
+                                    if (ImGui.Selectable(value.ToString(),value==size)) draft.Sizes[item.Id] = value;
+                            }
+                            finally { ImGui.EndCombo(); }
+                        }
+                        ImGui.SameLine();
                     }
-                    else ImGui.TextWrapped(item.Title);
                     ImGui.BeginDisabled(i == 0);
                     var up = ImGui.Button("Up", new Vector2(w, 0));
                     ImGui.EndDisabled();
@@ -127,6 +186,17 @@ public sealed partial class MainWindow
                     ImGui.SameLine();
                     if (ImGui.Button("Remove", new Vector2(w, 0))) { list.RemoveAt(i); break; }
                     if (up || down) { DashboardDraft.Move(list, i, i + (up ? -1 : 1)); break; }
+                    var end = top + new Vector2(region, ImGui.GetCursorScreenPos().Y-top.Y);
+                    if (dragging != null && draggingShortcuts == shortcuts && ImGui.IsMouseHoveringRect(top, end))
+                    {
+                        var from = list.IndexOf(dragging);
+                        if (from >= 0 && from != i)
+                        {
+                            var edge = from < i ? end.Y : top.Y;
+                            ImGui.GetWindowDrawList().AddLine(new(top.X, edge),new(end.X, edge),ImGui.GetColorU32(Color(Mint)),2);
+                            if (ImGui.IsMouseReleased(ImGuiMouseButton.Left)) { DashboardDraft.Move(list,from,i); break; }
+                        }
+                    }
                 }
                 finally { ImGui.PopID(); }
             }

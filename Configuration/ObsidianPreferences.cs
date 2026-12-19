@@ -12,12 +12,19 @@ public partial class HubSettings
     // v0.12 preferences. Only consult these when upgrading. An empty v0.13 list means hide all.
     public HubWidget[] WidgetOrder { get; set; } = Enum.GetValues<HubWidget>();
     public HashSet<HubWidget> HiddenWidgets { get; set; } = [];
+    public string ActiveLayout { get; set; } = "Home";
+    public Dictionary<string, DashboardLayout> Layouts { get; set; } = [];
+    public Dictionary<string, CardSize> CardSizes { get; set; } = [];
     public string[]? Cards { get; set; }
     public string[]? Shortcuts { get; set; }
 
     internal void RepairLayout()
     {
         Design ??= new();
+        ActiveLayout = DashboardLayout.Name(ActiveLayout);
+        Layouts = (Layouts ?? []).Where(x => x.Value != null && DashboardLayout.Name(x.Key) == x.Key)
+            .ToDictionary(x => x.Key, x => x.Value.Clean());
+        CardSizes = DashboardLayout.SafeSizes(CardSizes);
         HiddenWidgets ??= [];
         var all = Enum.GetValues<HubWidget>();
         WidgetOrder = (WidgetOrder ?? []).Where(Enum.IsDefined).Concat(all).Distinct().ToArray();
@@ -32,7 +39,7 @@ public partial class HubSettings
 internal sealed record DashboardItem(string Id, string Title, ObsidianIcon Icon, HubPage? Page = null,
     string? PluginId = null, string? ShortTitle = null)
 {
-    public const int MaxShortcuts = 4;
+    public const int MaxShortcuts = 12;
     public static readonly string[] DefaultCards = ["readiness", "up-next", "quick-launch", "activity"];
     public static readonly string[] DefaultShortcuts = ["SRankSentinel", "SentinelTrain", "treasure-maps", "SentinelScheduler"];
 
@@ -56,21 +63,8 @@ internal sealed record DashboardItem(string Id, string Title, ObsidianIcon Icon,
         new("inspector", "Player Inspector", ObsidianIcon.Search, HubPage.PlayerInspector, ShortTitle: "Inspector"),
         new("health", "Health", ObsidianIcon.Pulse, HubPage.Dependencies),
         new("about", "About", ObsidianIcon.Crest, HubPage.About),
-        Companion("SRankSentinel", "S Rank", ObsidianIcon.Target),
-        Companion("SentinelTrain", "Train", ObsidianIcon.Train),
-        Companion("SentinelScheduler", "Scheduler", ObsidianIcon.Clock),
-        Companion("SentinelHUD", "HUD", ObsidianIcon.Grid),
-        Companion("ClassySentinel", "Classy", ObsidianIcon.Bag),
-        Companion("SentinelLeves", "Leves", ObsidianIcon.Book),
-        Companion("SentinelRelay", "Relay", ObsidianIcon.Plug),
-        Companion("SentinelProfiles", "S. Profiles", ObsidianIcon.Layers),
-        Companion("SentinelRewind", "Rewind", ObsidianIcon.History),
-        Companion("SentinelDuo", "Duo", ObsidianIcon.Layers),
-        Companion("SentinelGoals", "Goals", ObsidianIcon.Star),
-        Companion("SentinelInventory", "Inventory", ObsidianIcon.BagCheck),
-        Companion("SentinelSpoils", "Spoils", ObsidianIcon.Bag),
-        Companion("SentinelFarms", "Farms", ObsidianIcon.Target),
-        Companion("SentinelReset", "Reset", ObsidianIcon.Calendar)
+        .. SentinelCore.Ipc.HubDirectory.Entries.Select(e =>
+            Companion(e.Id,e.ShortTitle, Enum.TryParse<ObsidianIcon>(e.Icon, out var icon) ? icon : ObsidianIcon.Puzzle))
     ];
 
     private static DashboardItem Companion(string id, string label, ObsidianIcon icon) =>
@@ -84,7 +78,7 @@ internal sealed record DashboardItem(string Id, string Title, ObsidianIcon Icon,
 }
 
 // Edits stay local until Save. Cancel, sidebar navigation or closing the editor never replaces saved preferences.
-internal sealed class DashboardDraft(HubSettings settings)
+internal sealed partial class DashboardDraft(HubSettings settings)
 {
     public List<string> Cards { get; } = [..settings.Cards!];
     public List<string> Shortcuts { get; } = [..settings.Shortcuts!];
@@ -92,10 +86,12 @@ internal sealed class DashboardDraft(HubSettings settings)
 
     public void Reset()
     {
+        Sizes.Clear();
         Cards.Clear();
         Cards.AddRange(DashboardItem.DefaultCards);
         Shortcuts.Clear();
         Shortcuts.AddRange(DashboardItem.DefaultShortcuts);
+        Preset();
     }
 
     public static void Move(List<string> list, int from, int to)
@@ -108,6 +104,10 @@ internal sealed class DashboardDraft(HubSettings settings)
 
     public void Apply()
     {
+        Store();
+        settings.Layouts = Saved.ToDictionary(k => k.Key, k => k.Value.Clean());
+        settings.ActiveLayout = Name;
+        settings.CardSizes = new(Sizes);
         settings.Cards = [..Cards];
         settings.Shortcuts = [..Shortcuts];
         settings.RepairLayout();

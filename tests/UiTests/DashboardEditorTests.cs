@@ -10,6 +10,36 @@ internal static partial class Program
 {
     private static void DashboardEditorTests(ImFontPtr font)
     {
+        var basis = new HubSettings { Cards=["treasure-maps","SentinelLeves"], Shortcuts=["SentinelScheduler"] };
+        basis.RepairLayout();
+        var custom = new DashboardDraft(basis);
+        custom.Switch("Crafting");
+        Check(custom.Cards.Contains("SentinelWorkshop") && custom.Cards.Contains("SentinelExchange"),"Crafting preset");
+        custom.NewName = "Craft routes";
+        Check(custom.Duplicate(),"New named layout");
+        custom.Sizes["SentinelWorkshop"] = CardSize.Large;
+        DashboardDraft.Move(custom.Cards,0,3);
+        custom.Switch("Fishing");
+        Check(custom.Cards.Contains("SentinelScheduler"),"Fishing preset");
+        custom.Switch("Hunting");
+        Check(custom.Cards.Contains("SRankSentinel"),"Hunting preset");
+        custom.Switch("Daily Tasks");
+        Check(custom.Cards.Contains("SentinelReset"),"Daily tasks preset");
+        custom.Switch("Home");
+        Check(custom.Cards.SequenceEqual(basis.Cards!) && custom.Shortcuts.SequenceEqual(basis.Shortcuts!),"Upgrade keeps custom layout");
+        custom.Switch("Craft routes");
+        Check(basis.Layouts.Count==0,"Draft mutated settings before Save");
+        custom.Apply();
+        basis=JsonSerializer.Deserialize<HubSettings>(JsonSerializer.Serialize(basis))!;
+        basis.RepairLayout();
+        Check(basis.ActiveLayout=="Craft routes" && basis.Cards![3]=="SentinelWorkshop" &&
+            basis.CardSizes["SentinelWorkshop"] == CardSize.Large, "Order and size survive reload");
+        var changed=new DashboardDraft(basis);
+        changed.Delete();changed.Apply();
+        Check(!basis.Layouts.ContainsKey("Craft routes") && basis.ActiveLayout=="Home","Layout removal");
+        foreach(var e in SentinelCore.Ipc.HubDirectory.Entries)
+            Check(DashboardItem.CanLaunch(e.Id) && DashboardItem.CanPin(e.Id) && Catalog.Find(e.Id)?.SettingsCommand==e.Command,"Directory mismatch for "+e.Id);
+        Console.WriteLine("PASS Hub directory, activity layouts, migration, draft isolation, custom size, reorder and reload");
         var io = ImGui.GetIO();
         var display = io.DisplaySize;
         var scale = io.FontGlobalScale;
@@ -57,8 +87,22 @@ internal static partial class Program
             Check(config.Page == HubPage.Profiles && saves == 2, "Profiles pin did not open the full page");
             config.Page = HubPage.Dashboard;
             Render(); Render();
+            var handles = new Dictionary<string,Vector2>();
+            w.CardHandleMeasured = (key,center) => handles[key]=center;
             var before = JsonSerializer.Serialize(config);
             Click(origin + new Vector2(1060, 40)); // Customize
+            Render(); Render();
+            var start = handles["treasure-maps"];
+            var finish = handles["profiles"];
+            io.AddMousePosEvent(start.X,start.Y); Render();
+            io.AddMouseButtonEvent(0,true); Render();
+            io.AddMousePosEvent(finish.X,finish.Y); Render(); Render();
+            io.AddMouseButtonEvent(0,false); Render(); Render();
+            io.AddMousePosEvent(-100,-100); Render();
+            Check(handles["profiles"].Y < handles["treasure-maps"].Y && before == JsonSerializer.Serialize(config),
+                "Native drag did not reorder the draft independently of saved cards");
+            w.CardHandleMeasured = null;
+            Console.WriteLine("PASS Mouse-driven card drag and drop");
             Click(origin + new Vector2(140, 40));  // Preview
             Click(origin + new Vector2(100, 390)); // No navigation in preview
             Check(config.Page == HubPage.Dashboard && saves == 2, "Preview dispatched a card");
@@ -88,7 +132,7 @@ internal static partial class Program
             Console.WriteLine("PASS companion card, quick launch, deferred Capture Issue and read-only preview clicks.");
 
             commands.Clear();
-            foreach (var id in new[] { "SentinelSpoils", "SentinelFarms", "SentinelReset" })
+            foreach (var id in Catalog.Components.Where(x => x.Id != "SentinelHub").Select(x => x.Id))
             {
                 config.Cards = [id, "quick-launch"];
                 config.Shortcuts = [id];
@@ -98,7 +142,7 @@ internal static partial class Program
                 Check(commands.SequenceEqual([id, id]), $"Incorrect dispatch for {id} card or shortcut");
                 commands.Clear();
             }
-            Console.WriteLine("PASS Spoils, Farms and Reset native dashboard card and shortcut dispatch.");
+            Console.WriteLine("PASS All 20 peer plugins have native dashboard card and shortcut dispatch.");
 
             // Reuse a live instance across theme changes. Also exercise the empty layout and
             // an editor long enough to scroll, at opposite ends of the persistent text scale.

@@ -73,7 +73,7 @@ Test("fresh unload observation refuses formerly loaded consumer", () => {
 Test("settings commands contain no gameplay actions", () => {
  Check(Catalog.Components.Select(c => c.SettingsCommand).SequenceEqual(new[] {
  "/sranksentinel", "/shud", "/classysentinel config", "/sprofiles", "/srelay", "/strain config", "/sentinelleves", "/sscheduler",
- "/srewind", "/sduo", "/sgoals", "/sinventory", "/sspoils", "/sfarms", "/sreset", "/shub" }));
+ "/srewind", "/sduo", "/sgoals", "/sinventory", "/sspoils", "/sfarms", "/sreset", "/sroster", "/sworkshop", "/sexchange", "/sglamour", "/satlas", "/shub" }));
  Check(Catalog.Components.Count(c => c.DiagnosticsCommand is not null) == 0);
 });
 Test("settings normalize corrupt values", () => {

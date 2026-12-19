@@ -10,7 +10,18 @@ public sealed class HubOperationsIpc : IDisposable
     private readonly ICallGateProvider<int>? health;
     private readonly ICallGateProvider<string>? diagnostics;
     private ICallGateProvider<string>? treasureHint;
+    private ICallGateProvider<string>? production;
     private bool disposed;
+    internal void BindProduction(IDalamudPluginInterface pi, Func<string> read, FaultJournal faults)
+    {
+        try
+        {
+            var ipc = pi.GetIpcProvider<string>(SentinelCore.Ipc.Production.HubState);
+            ipc.RegisterFunc(() => disposed ? "" : read());
+            production = ipc;
+        }
+        catch { faults.Record(FaultCode.OperationsContractUnavailable); }
+    }
     public HubOperationsIpc(IDalamudPluginInterface pi,IFramework framework,ActivityJournal journal,FaultJournal faults)
     {
         try{
@@ -42,6 +53,7 @@ public sealed class HubOperationsIpc : IDisposable
     {
         if (disposed) return;
         disposed = true;
+        try { production?.UnregisterFunc(); } catch { }
         try { treasureHint?.UnregisterFunc(); } catch { }
         try { publish?.UnregisterFunc(); } catch { }
         try { health?.UnregisterFunc(); } catch { }

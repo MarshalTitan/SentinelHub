@@ -142,9 +142,15 @@ public sealed partial class ReadinessController
     }
 
     // Only the framework sample dispatches actions. Bag events merely schedule a fresh scan.
+    internal string ProductionState() => System.Text.Json.JsonSerializer.Serialize(new SentinelCore.Ipc.Production.Readiness(
+        options.AutoRepair && !disabled, options.RepairAtCritical ? options.RepairCritical : options.RepairWarning,
+        InventoryActionPending || Environment.TickCount64 < nextAction, !options.AutoRepair || disabled ? "Auto repair disabled" : repairNote ?? "Monitoring equipment"));
+
     private unsafe void RunActions(long now, PartyFoodMember local)
     {
         if (character == 0 || territory == 0 || gui == null) return;
+        // Finish an existing inventory transaction, but issue no new actions while production owns the client.
+        if (!InventoryActionPending && SentinelCore.SentinelActivityLease.CurrentOwner.Length != 0) return;
         if (extractionInterrupted)
         {
             extractionInterrupted = false;

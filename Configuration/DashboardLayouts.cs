@@ -1,0 +1,85 @@
+namespace SentinelHub.Configuration;
+
+public enum CardSize { Standard, Wide, Tall, Large }
+
+public sealed class DashboardLayout
+{
+    public string[] Cards { get; set; } = [];
+    public string[] Shortcuts { get; set; } = [];
+    public Dictionary<string, CardSize> Sizes { get; set; } = [];
+    internal static string Name(string? candidate)
+    {
+        var name = candidate?.Trim();
+        return name is { Length: > 0 and <= 32 } && !name.Any(char.IsControl) && !name.Contains('#') ? name : "Home";
+    }
+    internal static Dictionary<string,CardSize> SafeSizes(Dictionary<string,CardSize>? sizes) =>
+        (sizes ?? []).Where(x => DashboardItem.CanPin(x.Key) && Enum.IsDefined(x.Value) && x.Value != CardSize.Standard)
+            .ToDictionary(x => x.Key, x => x.Value);
+    internal DashboardLayout Clean() => new()
+    {
+        Cards = (Cards ?? []).Where(DashboardItem.CanPin).Distinct().ToArray(),
+        Shortcuts = (Shortcuts ?? []).Where(DashboardItem.CanLaunch).Distinct().Take(DashboardItem.MaxShortcuts).ToArray(),
+        Sizes = SafeSizes(Sizes)
+    };
+}
+
+internal sealed partial class DashboardDraft
+{
+    internal string Name = settings.ActiveLayout;
+    internal string NewName = "";
+    internal Dictionary<string,CardSize> Sizes = new(settings.CardSizes);
+    internal readonly Dictionary<string,DashboardLayout> Saved = settings.Layouts.ToDictionary(x => x.Key, x => x.Value.Clean());
+    internal static readonly string[] Presets = ["Home","Crafting","Hunting","Fishing","Daily Tasks"];
+    internal IEnumerable<string> Names => Presets.Concat(Saved.Keys).Append(Name).Distinct();
+    internal void Store() => Saved[Name] = new DashboardLayout
+    {
+        Cards = Cards.ToArray(), Shortcuts = Shortcuts.ToArray(), Sizes = new(Sizes)
+    }.Clean();
+
+    internal bool Duplicate()
+    {
+        var next = NewName.Trim();
+        if (next != DashboardLayout.Name(next) || Names.Contains(next, StringComparer.OrdinalIgnoreCase) || Saved.Count >= 64) return false;
+        Store();
+        Name = next;
+        NewName = "";
+        return true;
+    }
+
+    internal void Switch(string name)
+    {
+        if (!Names.Contains(name) || name == Name) return;
+        Store();
+        Name = name;
+        Reset();
+        if (!Saved.TryGetValue(name, out var item)) return;
+        Cards.Clear();
+        Cards.AddRange(item.Cards);
+        Shortcuts.Clear();
+        Shortcuts.AddRange(item.Shortcuts);
+        Sizes = new(item.Sizes);
+    }
+
+    internal void Delete()
+    {
+        if (Presets.Contains(Name)) return;
+        var old = Name;
+        Switch("Home");
+        Saved.Remove(old);
+    }
+
+    private void Preset()
+    {
+        string[] ids = Name switch
+        {
+            "Crafting" => ["SentinelWorkshop","SentinelExchange","SentinelInventory","SentinelRoster","readiness","SentinelGlamour"],
+            "Hunting" => ["SRankSentinel","SentinelTrain","SentinelAtlas","SentinelFarms","readiness","activity"],
+            "Fishing" => ["SentinelScheduler","up-next","SentinelAtlas","SentinelGoals","SentinelInventory","readiness"],
+            "Daily Tasks" => ["SentinelReset","SentinelRoster","SentinelLeves","SentinelGoals","SentinelDuo","treasure-maps"],
+            _ => []
+        };
+        if (ids.Length == 0) return;
+        Cards.Clear(); Cards.AddRange(ids); Cards.Insert(2,"quick-launch");
+        Shortcuts.Clear(); Shortcuts.AddRange(ids.Where(DashboardItem.CanLaunch).Take(4));
+    }
+}

@@ -155,9 +155,22 @@ public sealed partial class MainWindow
             b.Text(model.JobLabel, 91, mid + gap + 5, 24, textWidth - 70);
         }
         IReadOnlyList<string> cards = draft != null ? draft.Cards : config.Cards!;
+        var sizes = draft?.Sizes ?? config.CardSizes;
+        int shortcutCount = draft?.Shortcuts.Count ?? config.Shortcuts!.Length;
+        float yCard = layout.BannerHeight + 100, xCard = 0, rowHeight = 0;
+        float splitWidth = (c.Width - 18) / 2;
         for (int i = 0; i < cards.Count; i++)
         {
-            var box = layout.Widget(i, cards.Count);
+            bool Wide(string key) => layout.Columns == 1 || sizes.GetValueOrDefault(key) is CardSize.Wide or CardSize.Large;
+            bool last = i + 1 == cards.Count;
+            bool wide = xCard == 0 && (last || Wide(cards[i]) || Wide(cards[i+1]));
+            var h = sizes.GetValueOrDefault(cards[i]) is CardSize.Large or CardSize.Tall ? 342f :
+                yCard == layout.BannerHeight + 100 ? 242f : 265f;
+            if (cards[i] == "quick-launch") h += Math.Max(0,(shortcutCount-1)/4)*158;
+            rowHeight = Math.Max(rowHeight,h);
+            var box = c.At(xCard, yCard, wide ? c.Width : splitWidth, h);
+            if (wide || xCard > 0) { yCard += rowHeight + 17; xCard = 0; rowHeight = 0; }
+            else xCard = splitWidth + 18;
             if (!ImGui.IsRectVisible(box.Origin, box.Point(box.Width, box.Height))) continue;
             var id = cards[i];
             ImGui.PushID(id);
@@ -174,7 +187,7 @@ public sealed partial class MainWindow
             }
             finally { ImGui.PopID(); }
         }
-        layout.End(cards.Count);
+        c.At(0, 0, c.Width, yCard + rowHeight + (cards.Count == 0 ? 10 : -7)).Finish();
         if (cards.Count == 0) ImGui.TextWrapped("Use Customize to add dashboard cards.");
         if (Notice.Length > 0) ImGui.TextWrapped(Notice);
     }
@@ -254,22 +267,25 @@ public sealed partial class MainWindow
             b.Text("Choose shortcuts in Customize", 28, 111, 22, b.Width - 56, Muted);
             return;
         }
-        var step = (b.Width - 26) / entries.Count;
-        var height = b.Height - 159;
+        var step = (b.Width - 26) / Math.Min(entries.Count, 4);
+        int rows = (entries.Count+3)/4;
+        var rowHeight = (b.Height - 90) / rows;
+        var height = rowHeight - 69;
         for (int i = 0; i < entries.Count; i++)
         {
             var launch = DashboardItem.Get(entries[i]);
             var state = Availability(launch.PluginId);
             var ready = state == Presence.Loaded;
             var warning = ready && launch.Id is "treasure-maps" or "SentinelTrain" or "SentinelScheduler" ? SupplyWarning() : null;
-            var x = 13 + step * i;
-            b.Fill(x + 12, 90, step - 24, height, 0x191b1d, 11);
-            b.Edge(x + 12, 90, step - 24, height, 0x73777a, 11);
-            b.Icon(launch.Icon, x + step / 2, 90 + height / 2, Math.Min(64, height * .74f), ready ? Mint : Muted);
-            if (warning != null) b.Icon(ObsidianIcon.Warning, x + step - 30, 108, 23, Gold);
-            b.Text(launch.ShortTitle ?? launch.Title, x, b.Height - 47, 22, step, ready ? Ink : Silver, align: .5f);
-            if (!ready) b.Text(state.ToString(), x, b.Height - 20, 16, step, Muted, align: .5f);
-            if (draft == null && b.Hit(launch.Id, x + 10, 87, step - 20, height + 5,
+            var x = 13 + step * (i % 4);
+            var top = 90 + rowHeight * (i/4);
+            b.Fill(x + 12, top, step - 24, height, 0x191b1d, 11);
+            b.Edge(x + 12, top, step - 24, height, 0x73777a, 11);
+            b.Icon(launch.Icon, x + step / 2, top + height / 2, Math.Min(64, height * .74f), ready ? Mint : Muted);
+            if (warning != null) b.Icon(ObsidianIcon.Warning, x + step - 30, top+18, 23, Gold);
+            b.Text(launch.ShortTitle ?? launch.Title, x, top + rowHeight - 47, 22, step, ready ? Ink : Silver, align: .5f);
+            if (!ready) b.Text(state.ToString(), x, top + rowHeight - 20, 16, step, Muted, align: .5f);
+            if (draft == null && b.Hit(launch.Id, x + 10, top - 3, step - 20, height + 5,
                 warning ?? (ready ? "Open " + launch.Title : state + " · View plugins")))
                 OpenDashboardItem(launch);
         }

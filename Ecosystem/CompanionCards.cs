@@ -31,24 +31,18 @@ internal sealed class CompanionCards(Func<string, string?> read, Func<bool> capt
         internal CardSummary Text;
     }
 
-    private readonly Dictionary<string, Slot> slots = new()
+    private readonly Dictionary<string, Slot> slots = BuildSlots();
+    private static Dictionary<string, Slot> BuildSlots()
     {
-        [Rewind] = new(Rewind, "Sentinel.SentinelRewind.Summary.v1"),
-        ["SentinelDuo"] = new("SentinelDuo", "Sentinel.SentinelDuo.Summary.v1"),
-        ["SentinelGoals"] = new("SentinelGoals", "Sentinel.SentinelGoals.Summary.v1"),
-        [Inventory] = new(Inventory, "Sentinel.SentinelInventory.Summary.v1"),
-        ["SentinelSpoils"] = new("SentinelSpoils", "Sentinel.SentinelSpoils.Summary.v1"),
-        ["SentinelFarms"] = new("SentinelFarms", "Sentinel.SentinelFarms.Summary.v1"),
-        ["SentinelReset"] = new("SentinelReset", "Sentinel.SentinelReset.Summary.v1"),
-        [Supplies] = new(Inventory, Supplies),
-        [WindowChannel] = new("SentinelScheduler", WindowChannel)
-    };
+        var result = SentinelCore.Ipc.HubDirectory.Entries.ToDictionary(e => e.Id, e => new Slot(e.Id, e.Summary));
+        result[Supplies] = new(Inventory, Supplies);
+        result[WindowChannel] = new("SentinelScheduler", WindowChannel);
+        return result;
+    }
     private bool pendingCapture, requested;
     private long captureUntil;
     private string? captureStatus;
-    internal static bool Supports(string? id) => id is Rewind or "SentinelDuo" or "SentinelGoals" or Inventory
-        or "SentinelSpoils" or "SentinelFarms" or "SentinelReset";
-
+    internal static bool Supports(string? id) => SentinelCore.Ipc.HubDirectory.Find(id) != null;
     internal CardSummary Request(string id)
     {
         var slot = slots[id];

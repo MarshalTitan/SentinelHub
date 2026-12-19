@@ -26,7 +26,7 @@ using SentinelHub.Collections;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 namespace SentinelHub;
-public sealed class Plugin : IDalamudPlugin
+public sealed partial class Plugin : IDalamudPlugin
 {
     [PluginService] internal static IDalamudPluginInterface Pi { get; private set; } = null!;
     [PluginService] internal static ICommandManager Commands { get; private set; } = null!;
@@ -118,7 +118,7 @@ public sealed class Plugin : IDalamudPlugin
             shareFlag:partyShare.Share);
         treasureWindow=new(settings,()=>treasures.View,treasures.Request,treasures.Configure,Save,
             systemReducedMotion:()=>Pi.UiBuilder.ShouldUseReducedMotion);
-        quickOpen = new(discovery.Capture, Commands.ProcessCommand, faults);
+        quickOpen = new(discovery.Capture, Commands.ProcessCommand, faults, RevealPlugin);
         deaths=new(settings.DeathRecaps,Pi,Client,Condition,Objects,Party,Player,Data,Interop,SigScanner,()=>discovery.Inventory);
         window = new(settings, () => discovery.Snapshot, faults, Save, () => healthRefreshRequested=true,
             (id, diagnostics) => quickOpen.Open(id, diagnostics), Export,
@@ -134,8 +134,7 @@ public sealed class Plugin : IDalamudPlugin
             crest: new SentinelCore.UI.SentinelPluginCrest(Textures, Path.Combine(Pi.AssemblyLocation?.DirectoryName ?? string.Empty, "assets", "icon.png")));
         window.Companions = new(channel =>
         {
-            var provider = Pi.GetIpcSubscriber<string>(channel);
-            return provider.HasFunction ? provider.InvokeFunc() : null;
+            return ReadCard(channel);
         }, () => StatusPolicy.CanOpen(Catalog.Find(CompanionCards.Rewind), discovery.Capture(), true)
             && Pi.GetIpcSubscriber<bool>(CompanionCards.CaptureChannel).InvokeFunc(), () =>
         {
@@ -151,6 +150,7 @@ public sealed class Plugin : IDalamudPlugin
         fonts = new(Pi);
         window.Fonts = treasureWindow.Fonts = deathWindow.Fonts = notificationWindow.Fonts = partyReadinessWindow.Fonts = fonts;
         treasures.QueueChanged += timeline.Map;
+        operationsIpc.BindProduction(Pi, () => Framework.IsInFrameworkUpdateThread ? readiness.ProductionState() : "", faults);
         operationsIpc.BindTreasure(Pi, treasures.QueueHint, faults);
         readiness.ActionSubmitted += timeline.ActionRequest;
         windows.AddWindow(window);
