@@ -8,8 +8,9 @@ public static class Catalog
         .Select(e => new Component(e.Id, e.Name, e.Command, e.Description)).ToArray();
     public static readonly Dependency[] Dependencies =
     [
-        new("vnavmesh", "vnavmesh", ["vnavmesh"], "S Rank Sentinel, Sentinel Train, Sentinel Leves, Sentinel Workshop", "Movement for enabled automation; not globally required.", "vnavmesh.Nav.IsReady"),
-        new("Lifestream", "Lifestream", ["Lifestream"], "S Rank Sentinel, Sentinel Workshop", "Optional world and inn travel.", "Lifestream.IsBusy"),
+        new("vnavmesh", "vnavmesh", ["vnavmesh"], "S Rank Sentinel, Sentinel Train, Sentinel Leves, Sentinel Workshop, Sentinel Azure", "Movement for enabled automation; not globally required.", "vnavmesh.Nav.IsReady"),
+        new("Lifestream", "Lifestream", ["Lifestream"], "S Rank Sentinel, Sentinel Workshop, Sentinel Azure", "Optional world and inn travel.", "Lifestream.IsBusy"),
+        new("Questionable", "Questionable", ["Questionable"], "Sentinel Azure", "Optional Blue Mage quest support."),
         new("GatherBuddyReborn", "GatherBuddy Reborn", ["GatherBuddyReborn"], "Sentinel Workshop", "Optional gathering automation."),
         new("BossMod", "BossMod", ["BossMod","BossModReborn"], "S Rank Sentinel, Sentinel Train", "Movement and combat for selected modes."),
         new("WahTools", "WahTools", ["WahTools","Wah Tools"], "Sentinel Scheduler", "Optional fishing forecasts and fishing integration."),

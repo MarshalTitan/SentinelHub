@@ -12,7 +12,7 @@ using SentinelHub.TreasureMaps;
 
 internal static partial class ObsidianTests
 {
-    private static readonly string[] Companions = ["SentinelRewind", "SentinelDuo", "SentinelGoals", "SentinelInventory", "SentinelSpoils", "SentinelFarms", "SentinelReset"];
+    private static readonly string[] Companions = ["SentinelRewind", "SentinelDuo", "SentinelGoals", "SentinelInventory", "SentinelSpoils", "SentinelFarms", "SentinelReset", "SentinelAzure"];
 
     private static HubSnapshot LoadedCompanions() => StatusPolicy.Build(
         Companions.Select(id => new InstalledPlugin(id, true, "0.1.0.0")), true, _ => Response.Unknown);
@@ -26,6 +26,7 @@ internal static partial class ObsidianTests
         "Sentinel.SentinelSpoils.Summary.v1" => "8 maps · 5 portals\n2 clears · 82,400 pooled gil",
         "Sentinel.SentinelFarms.Summary.v1" => "16 clears · 3 wipes\n2 drops seen · 0 won",
         "Sentinel.SentinelReset.Summary.v1" => "6 / 16 confirmed\nDaily in 19h 20m",
+        "Sentinel.SentinelAzure.Summary.v1" => "43 spells learned\n3 nearby sources",
         "Sentinel.SentinelInventory.Readiness.v1" => "Low supplies · Grade 8 Dark Matter  5/20",
         _ => throw new Exception("Unexpected endpoint")
     }, () => throw new Exception("Unexpected capture"));
@@ -35,8 +36,8 @@ internal static partial class ObsidianTests
         var settings = new HubSettings
         {
             Theme = Obsidian.Theme,
-            Cards = ["SentinelSpoils", "SentinelFarms", "SentinelReset", "quick-launch"],
-            Shortcuts = ["SentinelSpoils", "SentinelFarms", "SentinelReset", "treasure-maps"]
+            Cards = ["SentinelSpoils", "SentinelFarms", "SentinelReset", "SentinelAzure", "quick-launch"],
+            Shortcuts = ["SentinelSpoils", "SentinelFarms", "SentinelReset", "SentinelAzure", "treasure-maps"]
         };
         settings.Normalize();
         settings.RepairLayout();

@@ -1,3 +1,9 @@
+# Sentinel Hub 0.17.0.2
+
+- Add Sentinel Azure as a card or Quick Launch shortcut in **Dashboard → Customize**. When Azure is loaded, open it with `/sazure` or through Hub.
+- Check vnavmesh, Lifestream and Questionable under **Plugins** for Azure. Questionable reports installation and load status only.
+- Bundled SentinelCore 0.7.0.2 supplies the Azure registration. Azure remains a separate, optional install.
+
 # Sentinel Hub 0.17.0.1
 
 - Review the availability of each registered integration on the Plugins page. Missing optional integrations do not block unrelated features.

@@ -4,7 +4,7 @@ Optional ecosystem control center for MarshalTitan Sentinel plugins. Open with `
 
 ## Install or update
 
-In **Dalamud Settings → Experimental → Custom Plugin Repositories**, add `https://raw.githubusercontent.com/MarshalTitan/Sentinel/main/repo.json` if needed. Open `/xlplugins`, search for **Sentinel Hub** and install or update it. Version **0.17.0.1** includes the required SentinelCore libraries. Install the companions you want separately from the same catalog.
+In **Dalamud Settings → Experimental → Custom Plugin Repositories**, add `https://raw.githubusercontent.com/MarshalTitan/Sentinel/main/repo.json` if needed. Open `/xlplugins`, search for **Sentinel Hub** and install or update it. Version **0.17.0.2** includes the required SentinelCore libraries. Install the companions you want separately from the same catalog.
 
 ## Dashboard layouts
 
@@ -13,6 +13,8 @@ Choose Modern 3 Obsidian in Appearance and open **Dashboard → Customize**. You
 Add a module or registered plugin, drag titles to change their order, or use Up and Down. Standard and Tall fit one column. Wide and Large span two. Narrow windows use a single column. Set up to twelve Quick Launch shortcuts for each layout. Preview leaves the saved layout untouched. **Save layout** applies the draft, including edited presets. Cancel drops it. Reset restores the selected preset.
 
 Every registered plugin remains visible when missing or disabled. Review its optional integration states on Plugins. A click checks availability again before opening settings. Previews cannot dispatch actions. Each plugin keeps its own permissions and automation controls.
+
+Add **Sentinel Azure** as a Blue Mage dashboard card or Quick Launch shortcut. When Azure is loaded, the shortcut opens `/sazure`. The Plugins page shows availability for vnavmesh, Lifestream and Questionable. Hub checks Questionable through the installed plugin list only.
 
 Workshop can report a protected Grade 8 Dark Matter quantity. Automatic repairs require the normal Hub setting and enough additional material for every eligible damaged piece.
 

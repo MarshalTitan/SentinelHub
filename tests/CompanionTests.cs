@@ -4,7 +4,7 @@ internal static class CompanionTests
 {
     internal static void Run(Action<string, Action> test, Action<bool> check)
     {
-        string[] ids = ["SentinelRewind", "SentinelDuo", "SentinelGoals", "SentinelInventory", "SentinelSpoils", "SentinelFarms", "SentinelReset", "SentinelRoster", "SentinelWorkshop", "SentinelExchange", "SentinelGlamour", "SentinelAtlas"];
+        string[] ids = ["SentinelRewind", "SentinelDuo", "SentinelGoals", "SentinelInventory", "SentinelSpoils", "SentinelFarms", "SentinelReset", "SentinelRoster", "SentinelWorkshop", "SentinelExchange", "SentinelGlamour", "SentinelAtlas", "SentinelAzure"];
         var installed = ids.Select(id => new InstalledPlugin(id, true, "0.1.0.0")).ToArray();
         var all = StatusPolicy.Build(installed, true, _ => Response.Unknown);
         test("All registered integrations map to a monitored plugin or dependency", () =>
@@ -19,14 +19,27 @@ internal static class CompanionTests
             check(links.Any(x=>x=="Sentinel Exchange · Loaded / readiness unknown") &&
                   links.Any(x=>x=="vnavmesh · Not installed"));
         });
-        test("All twelve independent companion commands open from a fresh loaded snapshot", () =>
+        test("Azure reports optional integrations once and never assumes quest readiness", () =>
+        {
+            var missing = StatusPolicy.IntegrationDetails(all, "SentinelAzure").ToArray();
+            foreach (var id in new[] { "vnavmesh", "Lifestream", "Questionable" })
+            {
+                check(Catalog.Dependencies.Single(d => d.Id == id).Uses.Split(", ").Contains("Sentinel Azure"));
+                check(missing.Count(x => x == $"{id} · Not installed") == 1);
+            }
+            var snapshot = StatusPolicy.Build([new("Questionable", true, "1.0")], true,
+                _ => throw new Exception("Questionable should use installed status only"));
+            check(StatusPolicy.IntegrationDetails(snapshot, "SentinelAzure")
+                .Single(x => x.StartsWith("Questionable · ")) == "Questionable · Loaded / readiness unknown");
+        });
+        test("All thirteen independent companion commands open from a fresh loaded snapshot", () =>
         {
             var calls = new List<string>();
             var router = new QuickOpen(() => installed, cmd => { calls.Add(cmd); return true; }, new());
             foreach (var id in ids)
                 check(CompanionCards.Supports(id) && all.Plugins.Single(p => p.Component.Id == id).State == Presence.Loaded
                     && router.Open(id) && !router.Open(id, true));
-            check(calls.SequenceEqual(["/srewind", "/sduo", "/sgoals", "/sinventory", "/sspoils", "/sfarms", "/sreset", "/sroster", "/sworkshop", "/sexchange", "/sglamour", "/satlas"]));
+            check(calls.SequenceEqual(["/srewind", "/sduo", "/sgoals", "/sinventory", "/sspoils", "/sfarms", "/sreset", "/sroster", "/sworkshop", "/sexchange", "/sglamour", "/satlas", "/sazure"]));
             check(!CompanionCards.Supports("SentinelAdventures") && !router.Open("SentinelAdventures"));
         });
         test("Visible cards share a bounded two-second cache and never call IPC during draw", () =>
