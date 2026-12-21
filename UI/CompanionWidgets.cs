@@ -46,6 +46,9 @@ public sealed partial class MainWindow
             "SentinelReset" => (ObsidianIcon.Calendar, ObsidianIcon.Clock),
             _ => (item.Icon, ObsidianIcon.Pulse)
         };
+        if (draft==null && hasDetails && ImGui.IsWindowHovered() &&
+            ImGui.IsMouseHoveringRect(box.Point(14,61),box.Point(box.Width-14,bodyBottom)))
+            ImGui.SetTooltip(summary.Line+"\n"+summary.Detail);
         var ready = loaded && summary.Line != null && summary != CardSummary.Unavailable;
         box.Icon(ready ? first : ObsidianIcon.Plug, 44, mid - offset, 30, ready ? Mint : Muted);
         box.Text(summary.Line ?? "Reading summary…", 76, mid - offset, 24, box.Width - 98, bold: true);

@@ -62,7 +62,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private ObsidianStyle.Scope obsidianScope;
     private readonly SentinelModernAppShellState shell = new();
     private readonly SentinelModernNavItem[] navigation;
-    private static readonly HubPage[] PageOrder = [HubPage.Dashboard, HubPage.Workflows, HubPage.Plugins, HubPage.Profiles,
+    private static readonly HubPage[] PageOrder = [HubPage.Dashboard, HubPage.Plugins, HubPage.Profiles,
         HubPage.Utilities, HubPage.TreasureMaps, HubPage.DeathRecaps, HubPage.Readiness, HubPage.Mounts, HubPage.Fashion, HubPage.PlayerInspector, HubPage.RecentActivity, HubPage.Dependencies, HubPage.Diagnostics, HubPage.Appearance, HubPage.About];
     private static readonly string[] PageNames=PageOrder.Select(PageTitle).ToArray();
     private Vector2 frameSize;
@@ -202,7 +202,12 @@ public sealed partial class MainWindow : Window, IDisposable
     private void DrawDefaultCrest(SentinelModernIconDrawContext context)
         => DrawIcon(FontAwesomeIcon.ShieldAlt, context.DrawList, context.Minimum, context.Maximum, SentinelThemePalette.Text);
 
-    private HubPage NavigationPage => config.Page == HubPage.Minions ? HubPage.Mounts : config.Page;
+    private HubPage NavigationPage => config.Page switch
+    {
+        HubPage.Minions => HubPage.Mounts,
+        HubPage.Workflows => HubPage.Dashboard,
+        _ => config.Page
+    };
 
     private void CollectionTab(string label, HubPage target)
     {
@@ -276,6 +281,11 @@ public sealed partial class MainWindow : Window, IDisposable
         {
             ImGui.TextWrapped(PageTitle(config.Page));
             ImGui.Separator(); ImGui.Spacing();
+        }
+        if (config.Page is HubPage.Dashboard or HubPage.Workflows)
+        {
+            if (ImGui.SmallButton(config.Page==HubPage.Workflows?"Back to dashboard":"Active Workflows"))
+                Navigate((int)(config.Page==HubPage.Workflows ? HubPage.Dashboard : HubPage.Workflows));
         }
         if (config.Page is HubPage.Mounts or HubPage.Minions)
         {
