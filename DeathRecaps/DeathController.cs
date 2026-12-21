@@ -22,7 +22,9 @@ public sealed class DeathController : IDisposable
     private readonly IncomingActionCapture incoming;
     private readonly DeathLedger ledger = new();
     private readonly DeathHistory history = new();
-    private readonly Dictionary<uint, string> actions = new(), statuses = new();
+    private readonly Dictionary<uint, string> actions = new();
+    private readonly Dictionary<uint, (string Name, StatusRole Role, byte MaxStacks)> statuses = new();
+    private readonly Dictionary<uint, uint[]> statusOrigins = new();
     private readonly Dictionary<uint, RecapStatus[]> statusSnapshots = new();
     private readonly Dictionary<uint, long> statusDue = new();
     private readonly List<PendingDeath> pending = new(8);
@@ -135,7 +137,7 @@ public sealed class DeathController : IDisposable
             var threat = d.Record.Local && pvp ? hud.Find(d.Record.Territory, d.Entity, d.Record.At, retry: nowTicks >= d.Due) : null;
             if (threat is null && nowTicks < d.Due) continue;
             var events = d.Record.Events.Concat(ledger.Snapshot(d.Entity, d.Record.At.AddMilliseconds(250)))
-                .DistinctBy(e => e.Order).OrderBy(e => e.At).ThenBy(e => e.Order).TakeLast(DeathPolicy.MaximumEvents).ToArray();
+                .Where(e => e.At <= d.Record.At && e.At >= d.Record.At.AddSeconds(-60)).DistinctBy(e => e.Order).OrderBy(e => e.At).ThenBy(e => e.Order).TakeLast(DeathPolicy.MaximumEvents).ToArray();
             // The observation timestamp is explicit; event packets are not proof of a fatal blow.
             var record = d.Record with { Events = events, Threat = threat,
                 Availability = "Death observed from alive-to-zero HP transition (125 ms). " + incoming.Availability + (ledger.Truncated || incoming.Dropped > 0 ? " Event buffer reached its bound; history may be incomplete." : "") };
@@ -147,36 +149,63 @@ public sealed class DeathController : IDisposable
     private void Sample(IBattleChara actor, bool local, DateTimeOffset now)
     {
         var status = ReadStatuses(actor);
-        if (!ledger.Vitals(actor.EntityId, now, actor.CurrentHp, actor.MaxHp, actor.ShieldPercentage, status)) return;
+        if (!ledger.Vitals(actor.EntityId, now, actor.CurrentHp, actor.MaxHp, actor.ShieldPercentage, status, settings.CaptureStatuses)) return;
         if (pending.Count >= 8) return;
         pending.Add(new(actor.EntityId, new(Guid.NewGuid(), now, territory, duty, actor.Name.TextValue, actor.ClassJob.RowId,
             local, pvp, ledger.Snapshot(actor.EntityId, now), null, null, "Death observed from alive-to-zero HP transition (125 ms sampling)."), clock() + (pvp && local ? 1000 : 250)));
     }
     private RecapStatus[] ReadStatuses(IBattleChara actor)
     {
-        if (!settings.CaptureStatuses) return [];
-        if (!statusSnapshots.ContainsKey(actor.EntityId) && statusSnapshots.Count >= 8) { statusSnapshots.Clear(); statusDue.Clear(); }
+        if (!settings.CaptureStatuses) { statusSnapshots.Clear(); statusDue.Clear(); statusOrigins.Clear(); return []; }
+        if (!statusSnapshots.ContainsKey(actor.EntityId) && statusSnapshots.Count >= 8) { statusSnapshots.Clear(); statusDue.Clear(); statusOrigins.Clear(); }
         statusSnapshots.TryGetValue(actor.EntityId, out var old);
         var now = clock();
         if (actor.CurrentHp != 0 && statusDue.TryGetValue(actor.EntityId, out var due) && now < due) return old ?? [];
         statusDue[actor.EntityId] = now + 1000;
         // Compare native status IDs/stacks through the supported wrapper. Retain unchanged arrays.
+        statusOrigins.TryGetValue(actor.EntityId, out var oldOrigins);
         var list = actor.StatusList; var count = 0; var same = old is not null;
         foreach (var s in list) if (s.StatusId != 0) {
-            if (old is null || count >= old.Length || old[count].Id != s.StatusId || old[count].Stacks != s.Param) same = false;
+            if (old is null || count >= old.Length || old[count].Id != s.StatusId ||
+                oldOrigins is null || oldOrigins[count] != s.SourceId ||
+                old[count].Stacks != Stacks(s.Param, s.StatusId)) same = false;
             count++;
         }
         if (same && old!.Length == count) return old;
-        var result = new RecapStatus[Math.Min(count, 60)]; var index = 0;
+        var result = new RecapStatus[Math.Min(count, 60)]; var origins = new uint[result.Length]; var index = 0;
         foreach (var s in list) if (s.StatusId != 0 && index < result.Length) {
-            if (!statuses.TryGetValue(s.StatusId, out var name)) {
-                name = data.GetExcelSheet<Status>().TryGetRow(s.StatusId, out var row) ? row.Name.ToString() : "Status #" + s.StatusId;
-                if (statuses.Count < 512) statuses[s.StatusId] = name;
+            if (!statuses.TryGetValue(s.StatusId, out var meta)) {
+                meta = ("Status #" + s.StatusId, StatusRole.Unknown, 0);
+                try {
+                    if (data.GetExcelSheet<Status>().TryGetRow(s.StatusId, out var row)) {
+                        meta.Name = row.Name.ExtractText();
+                        meta.MaxStacks = row.MaxStacks;
+                        meta.Role = DeathAnalysis.Classify(row.StatusCategory, "", "");
+                        // Names remain localized. Only explicit effects in the English sheet refine a category.
+                        if (data.GetExcelSheet<Status>(Dalamud.Game.ClientLanguage.English).TryGetRow(s.StatusId, out var en))
+                            meta.Role = DeathAnalysis.Classify(row.StatusCategory, en.Name.ExtractText(), en.Description.ExtractText());
+                    }
+                } catch { /* A missing language sheet must not prevent the HP recording. */ }
+                if (statuses.Count < 4096) statuses[s.StatusId] = meta;
             }
-            result[index++] = new(s.StatusId, name, (byte)s.Param);
+            origins[index] = s.SourceId;
+            string? origin = null;
+            if (s.SourceId is not (0 or 0xe0000000)) {
+                if (s.SourceId == actor.EntityId) origin = "Self";
+                else if (objects.SearchByEntityId(s.SourceId) is {} source)
+                    origin = source switch {
+                        IBattleNpc { BattleNpcKind: Dalamud.Game.ClientState.Objects.Enums.BattleNpcSubKind.Combatant } => source.Name.TextValue,
+                        Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter => "Player",
+                        _ => null
+                    };
+            }
+            result[index++] = new(s.StatusId, meta.Name, Stacks(s.Param, s.StatusId)) { Role = meta.Role, Origin = origin };
         }
+        statusOrigins[actor.EntityId] = origins;
         statusSnapshots[actor.EntityId] = result; return result;
     }
+    private byte Stacks(ushort raw, uint id) =>
+        statuses.TryGetValue(id, out var meta) && meta.MaxStacks > 1 && raw <= meta.MaxStacks ? (byte)raw : (byte)0;
     private readonly Queue<(uint Seq, uint Source, uint Target, byte Slot)> seenOrder = new();
     private readonly HashSet<(uint Seq, uint Source, uint Target, byte Slot)> seen = new();
     private void DrainActions()
@@ -193,7 +222,7 @@ public sealed class DeathController : IDisposable
                 if (actions.Count < 1024) actions[a.Action] = ability;
             }
             ledger.Action(a.Target, new(a.At, 0, a.Kind, name, job, a.Action, ability, a.Amount, null, null, null, [],
-                "Observed action-effect amount; not confirmed HP loss, effective healing, or a verified fatal blow.", source is Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter));
+                "Captured action effect. Effective HP change and fatal attribution are unknown.", source is Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter), a.Source);
         }
     }
     private void ResolveDuty()
@@ -207,7 +236,7 @@ public sealed class DeathController : IDisposable
     {
         // Preserve deaths already detected even if a territory/logout arrives during the short IPC grace period.
         foreach (var p in pending) { history.Add(p.Record, settings.MaximumHistory); QueueSave(); }
-        ledger.Clear(); pending.Clear(); statusSnapshots.Clear(); statusDue.Clear(); seen.Clear(); seenOrder.Clear();
+        ledger.Clear(); pending.Clear(); statusSnapshots.Clear(); statusDue.Clear(); statusOrigins.Clear(); seen.Clear(); seenOrder.Clear();
         incoming.SetEnabled(false, false); nativeEnabled = false; nextSample = 0;
     }
     private void Publish() { Revision++; View = new(history.Snapshot, preview ?? history.Snapshot.FirstOrDefault(r => r.Id == selected) ?? history.Snapshot.FirstOrDefault(), capture + " " + incoming.Availability, hud.Availability, preview is not null); }

@@ -10,6 +10,8 @@ namespace SentinelHub.UI;
 
 public sealed partial class MainWindow
 {
+    internal int PvPDeaths, PvPCompleted;
+    internal string PvPActivity = "Outside PvP";
     internal WorkflowBoard? Workflows { get; set; }
     private DashboardDraft? activityLayout;
     private string? expandedError;
@@ -20,7 +22,7 @@ public sealed partial class MainWindow
         if (!config.FollowActivity || draft!=null || Workflows==null) { activityLayout=null; return; }
         string? owner=SentinelActivityLease.CurrentOwner;
         if (owner=="") owner=Workflows.Rows.FirstOrDefault(p=>p.Value.Phase=="Running").Key;
-        var name=Plugin.Client.IsPvP ? "PvP" : owner switch
+        var name=Plugin.Client.IsPvPExcludingDen ? "PvP" : owner switch
         {
             "SentinelWorkshop" => "Crafting", "SRankSentinel" or "SentinelTrain" => "Hunting",
             "SentinelLeves" => "Daily Tasks", "SentinelScheduler" => "Fishing",

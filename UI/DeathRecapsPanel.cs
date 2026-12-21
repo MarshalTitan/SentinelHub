@@ -5,7 +5,7 @@ using SentinelCore.UI;
 using SentinelHub.DeathRecaps;
 namespace SentinelHub.UI;
 
-public sealed class DeathRecapsPanel(DeathSettings settings, Func<DeathView> view, Action<string, Guid> request,
+public sealed partial class DeathRecapsPanel(DeathSettings settings, Func<DeathView> view, Action<string, Guid> request,
     Action changed, Action save, Action<uint, Vector2>? icon = null)
 {
     private DeathRecord? presented;
@@ -13,7 +13,7 @@ public sealed class DeathRecapsPanel(DeathSettings settings, Func<DeathView> vie
     private bool privacy, confirmClear;
     private int seconds, threatSeconds;
     private string title = "", fatal = "", context = "", totals = "";
-    private string[] timeline = [], damage = [], intervals = [], historyLabels = [];
+    private string[] damage = [], intervals = [], historyLabels = [];
     private ThreatSummary? threat;
     public void Draw()
     {
@@ -32,11 +32,7 @@ public sealed class DeathRecapsPanel(DeathSettings settings, Func<DeathView> vie
         Refresh(v);
         Summary(v, false);
         if (v.Selected is { } selected) {
-            if (ImGui.CollapsingHeader("Damage and healing timeline", ImGuiTreeNodeFlags.DefaultOpen)) {
-                ImGui.TextWrapped("Chronological observations. Snapshot HP/shield changes do not prove who caused them; action-effect amounts are not confirmed HP loss or effective healing.");
-                foreach (var line in timeline) ImGui.TextWrapped(line);
-                if (timeline.Length == 0) ImGui.TextDisabled("No events were observed in this review window.");
-            }
+            if (ImGui.CollapsingHeader("Damage and healing timeline", ImGuiTreeNodeFlags.DefaultOpen)) DrawTimeline(selected);
             if (selected.PvP && ImGui.CollapsingHeader("PvP threat analysis", ImGuiTreeNodeFlags.DefaultOpen)) Threat(selected, false);
             ImGui.TextWrapped("Capture availability: " + selected.Availability);
             if (ImGui.Button("Delete selected recap")) request("delete", selected.Id);
@@ -68,6 +64,7 @@ public sealed class DeathRecapsPanel(DeathSettings settings, Func<DeathView> vie
             }
         }
         if (selected.Synthetic) ImGui.TextColored(Obsidian.Color(Obsidian.Gold), "SYNTHETIC PREVIEW");
+        Rewind(selected);
         if (compact && selected.PvP) Threat(selected, true);
     }
     private void Threat(DeathRecord selected, bool compact)
@@ -77,7 +74,12 @@ public sealed class DeathRecapsPanel(DeathSettings settings, Func<DeathView> vie
         ImGui.TextWrapped($"Maximum simultaneous observed targeters: {threat.Maximum}");
         ImGui.TextWrapped($"Observed coverage: {threat.ObservedSeconds:F1}s of requested {settings.ThreatSeconds}s; final sample {threat.SampleAgeSeconds:F2}s before HUD death detection.");
         foreach (var group in threat.Jobs) {
-            if (icon is not null && group.Id is > 0 and < 100) { icon(62000 + group.Id, new(24 * ImGuiHelpers.GlobalScale)); ImGui.SameLine(); }
+            if (group.Id is > 0 and < 100 && (Plugin.Icons != null || icon != null)) {
+                var size = new Vector2(24 * ImGuiHelpers.GlobalScale);
+                if (Plugin.Icons is {} game) game.Draw(GameIconKind.Job, group.Id, size);
+                else icon?.Invoke(62000 + group.Id, size);
+                ImGui.SameLine();
+            }
             ImGui.TextWrapped($"{group.Job} ×{group.Count}");
         }
         ImGui.TextWrapped("Observed targeters are not confirmed attackers or killers. Counts describe hard-target observations, not every enemy that may have damaged you.");
@@ -100,26 +102,23 @@ public sealed class DeathRecapsPanel(DeathSettings settings, Func<DeathView> vie
         }
         if (ReferenceEquals(presented, v.Selected) && privacy == settings.HideNames && seconds == settings.ReviewSeconds && threatSeconds == settings.ThreatSeconds) return;
         presented = v.Selected; privacy = settings.HideNames; seconds = settings.ReviewSeconds; threatSeconds = settings.ThreatSeconds;
-        if (v.Selected is not { } r) return;
+        rewindMessage = "";
+        if (v.Selected is not { } r) { rows = []; activeRows = []; described = null; analysis = null!; return; }
         title = r.PvP ? r.Threat?.Mode.StartsWith("Frontline", StringComparison.OrdinalIgnoreCase) == true ? "FRONTLINE — DEATH RECAP" : "PVP — DEATH RECAP" : "PVE — DEATH RECAP";
         context = $"{r.At.ToLocalTime():G} — {r.Duty}\n{(privacy ? r.Local ? "You" : "Party member" : r.Character)} · Job {r.Job}";
-        fatal = r.Fatal is { } fatalEvent ? $"Confirmed fatal event: {fatalEvent.Ability} — {fatalEvent.Source}\nDamage: {Value(fatalEvent.Amount)} · HP before: {Value(fatalEvent.HpBefore)} · Shield HP before: {Value(fatalEvent.ShieldBefore)} · Overkill: {Value(fatalEvent.Overkill)}"
+        fatal = r.Fatal is { } fatalEvent ? $"Confirmed fatal event: {fatalEvent.Ability} — {(privacy ? "Source hidden" : fatalEvent.Source)}\nDamage: {Value(fatalEvent.Amount)} · HP before: {Value(fatalEvent.HpBefore)} · Shield HP before: {Value(fatalEvent.ShieldBefore)} · Overkill: {Value(DeathAnalysis.Overkill(fatalEvent))}"
             : "Confirmed fatal blow: Unknown\nExact pre-hit HP, shield HP and overkill: Unavailable";
-        var events = r.Events.Where(e => e.At >= r.At.AddSeconds(-seconds)).OrderBy(e => e.At).ThenBy(e => e.Order).ToArray();
-        var hits = events.Where(e => e.Kind == RecapEventKind.Damage && e.Amount.HasValue).ToArray();
-        var heals = events.Where(e => e.Kind == RecapEventKind.Healing && e.Amount.HasValue).ToArray();
-        totals = "Captured action-effect damage: " + (hits.Length == 0 ? "Unavailable" : hits.Sum(e => (long)e.Amount!.Value).ToString("N0"))
-            + " · healing: " + (heals.Length == 0 ? "Unavailable" : heals.Sum(e => (long)e.Amount!.Value).ToString("N0"))
-            + "\nCoverage may be incomplete; shield percentage is an observed percentage, not exact barrier HP.";
-        timeline = events.Select(e => $"{(e.At - r.At).TotalSeconds:+0.000;-0.000;0.000}s · {e.Kind} · {e.Ability}"
-            + (e.Amount is { } a ? $" · {a:N0} · {(privacy && e.SourceIsPlayer ? "Player" : e.Source)}" : $" · HP {Value(e.Hp)}/{Value(e.MaxHp)} · shield {e.ShieldPercent?.ToString() ?? "?"}%")
-            + (e.Statuses.Length > 0 ? "\nStatuses observed: " + string.Join(", ", e.Statuses.Select(s => s.Name + (s.Stacks > 1 ? $" ×{s.Stacks}" : ""))) : "")).ToArray();
-        damage = events.Where(e => e.Kind == RecapEventKind.Damage && e.Amount.HasValue).GroupBy(e => (e.Source, e.SourceJob, e.SourceIsPlayer))
-            .Select(g => $"{(privacy && g.Key.SourceIsPlayer ? "Player" : g.Key.Source)} · Job {g.Key.SourceJob} · {g.Sum(e => (long)e.Amount!.Value):N0} observed action-effect damage").ToArray();
+        analysis = new DeathAnalysis(r, seconds);
+        BuildTimeline(r);
+        totals = $"Captured effects · {analysis.Seconds}s   Damage {Amount(analysis.DamageTotal)}   Healing {Amount(analysis.HealingTotal)}"
+            + "\nCoverage may be incomplete. Shield samples are percentages.";
+        damage = analysis.Effects.Where(e => e.Kind == RecapEventKind.Damage && e.Amount.HasValue)
+            .GroupBy(e => (e.SourceToken, e.Source, e.SourceJob, e.SourceIsPlayer))
+            .Select(g => $"{Source(g.First())} · Job {g.Key.SourceJob} · {g.Sum(e => (long)e.Amount!.Value):N0} observed action-effect damage").ToArray();
         threat = r.Threat is { } d ? DeathPolicy.Summarize(d, settings.ThreatSeconds) : null;
         intervals = [];
         if (r.Threat is { } td && threat is { } summary) {
-            var rows = new List<string>();
+            var focusRows = new List<string>();
             var end = td.LastSampleAt < td.At ? td.LastSampleAt : td.At;
             foreach (var a in summary.Changes.SelectMany(f => f.Targeters).DistinctBy(a => a.Token)) {
                 double duration = 0;
@@ -128,9 +127,9 @@ public sealed class DeathRecapsPanel(DeathSettings settings, Func<DeathView> vie
                     var stop = i + 1 < summary.Changes.Length ? summary.Changes[i + 1].At : end;
                     if (f.Targeters.Any(t => t.Token == a.Token)) duration += Math.Max(0, (stop - start).TotalSeconds);
                 }
-                rows.Add($"{(privacy ? "Enemy " + a.Token : a.Name)} · {a.Job} · approximately {duration:F1}s observed targeting · {a.Classification}");
+                focusRows.Add($"{(privacy ? "Enemy " + a.Token : a.Name)} · {a.Job} · approximately {duration:F1}s observed targeting · {a.Classification}");
             }
-            intervals = rows.ToArray();
+            intervals = focusRows.ToArray();
         }
     }
     private static string Value(uint? value) => value?.ToString("N0") ?? "Unavailable";

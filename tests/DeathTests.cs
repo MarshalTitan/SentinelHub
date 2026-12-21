@@ -6,6 +6,63 @@ internal static class DeathTests
     {
         static void Check(bool v) { if (!v) throw new Exception("Death recap policy regression"); }
         var now = DateTimeOffset.UtcNow;
+        test("interval damage includes boundaries, rejects late hits and ignores HP deltas", () => {
+            var r = DeathPreview.Create(false);
+            var hit = r.Events.Single(e => e.Kind == RecapEventKind.Damage);
+            var events = new[] { 60, 30, 15, 10, 5, 0, 61, -1 }.Select((age, i) => hit with {
+                At = r.At.AddSeconds(-age), Order = i, Amount = 100, SourceToken = i % 2 + 1
+            });
+            var a = new DeathAnalysis(r with { Events = events.Concat(r.Events.Where(e => e.Kind == RecapEventKind.Vitals)).ToArray() }, 10);
+            Check(a.Damage.Select(w => w.Amount).SequenceEqual(new long?[] { 200, 300, 400, 500, 600 }));
+            Check(a.LateEvents == 1 && a.Effects.Length == 3 && a.DamageTotal == 300 && a.HealingTotal == null && a.LastHealingSeconds == null);
+            Check(a.Attackers == 2 && !a.UnknownAttackers && a.Lines.SequenceEqual(a.Lines.OrderBy(l => l.Event.At).ThenBy(l => l.Event.Order)));
+            var missing = new DeathAnalysis(r with { Events = r.Events.Where(e => e.Hp.HasValue).ToArray() }, 30);
+            Check(missing.Damage.All(w => w.Amount == null) && missing.DamageTotal == null && missing.HealingTotal == null && missing.Attackers == 0);
+            Check(DeathAnalysis.Overkill(new("Boss", "Hit", 700, 300, null, null)) == null);
+            Check(DeathAnalysis.Overkill(new("Boss", "Hit", 700, 300, 100, null)) == 300);
+        });
+        test("chronological effects bracketed by samples retain independent shield and status evidence", () => {
+            var r = DeathPreview.Create(false);
+            var a = new DeathAnalysis(r, 10);
+            var d = a.Lines.Single(l => l.Change == RecapChange.Damage);
+            Check(d.SampleBefore == 62000 && d.SampleAfter == 29000 && d.PreviousShield == 10 && d.Event.Amount == 42000);
+            Check(a.LastHealingSeconds == 2 && a.HealingTotal == 8000 && a.LastAlive?.Hp == 37000 && a.LastAlive?.ShieldPercent == 0);
+            Check(a.Active!.Any(s => s.Role == StatusRole.Mitigation) && a.Active!.Any(s => s.Role == StatusRole.Vulnerability));
+            Check(a.Lines.Any(l => l.Change == RecapChange.Applied && l.Status?.Role == StatusRole.PeriodicDamage));
+            Check(a.Lines.Any(l => l.Change == RecapChange.Removed && l.Status?.Role == StatusRole.Shield));
+            var distant = new DeathAnalysis(r with { Events = [r.Events[0], d.Event, r.Events[^1]] }, 30);
+            Check(distant.Lines.Single(l => l.Change == RecapChange.Damage) is { SampleBefore: null, SampleAfter: null });
+            Check(DeathAnalysis.Classify(1, "", "Damage taken is reduced.") == StatusRole.Mitigation);
+            Check(DeathAnalysis.Classify(1, "", "A magicked barrier is nullifying damage.") == StatusRole.Shield);
+            Check(DeathAnalysis.Classify(2, "Vulnerability Up", "") == StatusRole.Vulnerability);
+            Check(DeathAnalysis.Classify(2, "Poison", "Toxins are causing damage over time.") == StatusRole.PeriodicDamage);
+        });
+        test("same-named sources get distinct per-life tokens, self and missing sources are excluded", () => {
+            var r = DeathPreview.Create(false); var ledger = new DeathLedger();
+            ledger.Vitals(9, now.AddSeconds(-2), 500, 600, 8, []);
+            ledger.Vitals(9, now.AddMilliseconds(-200), 500, 600, 8, []);
+            var hit = r.Events.Single(e => e.Kind == RecapEventKind.Damage) with { At = now.AddMilliseconds(-100), SourceToken = 0 };
+            foreach (uint source in new uint[] { 43122, 43122, 43123, 9, 0 }) ledger.Action(9, hit, source);
+            Check(ledger.Vitals(9, now, 0, 600, 0, []));
+            var a = new DeathAnalysis(r with { At = now, Events = ledger.Snapshot(9, now) }, 10);
+            Check(a.Attackers == 2 && a.UnknownAttackers && a.Effects.Select(e => e.SourceToken).SequenceEqual(new[] { 1, 1, 2, -1, 0 }));
+            Check(a.Lines.Where(l => l.Change == RecapChange.Damage).All(l => l.SampleBefore == 500 && l.SampleAfter == 0));
+            ledger.Vitals(9, now.AddSeconds(1), 600, 600, 0, []);
+            ledger.Action(9, hit with { At = now.AddSeconds(1.1) }, 43123);
+            Check(ledger.Snapshot(9, now.AddSeconds(2)).Last().SourceToken == 1);
+        });
+        test("empty, disabled and legacy status samples are distinct", () => {
+            var r = DeathPreview.Create(false);
+            var before = r.Events[0]; var blank = before with { At = before.At.AddSeconds(1), Hp = 60000, Statuses = [], StatusSample = false };
+            var legacy = new DeathAnalysis(r with { Events = [before, blank] }, 10);
+            Check(!legacy.Lines.Any(l => l.Change == RecapChange.Removed));
+            var removed = new DeathAnalysis(r with { Events = [before, blank with { StatusSample = true }] }, 10);
+            Check(removed.Lines.Single(l => l.Change == RecapChange.Removed).Status?.Id == 297 && removed.Active?.Length == 0);
+            var disabled = new DeathAnalysis(r with { Events = [before, blank with { StatusDisabled = true }] }, 10);
+            Check(disabled.Active == null && !disabled.Lines.Any(l => l.Change == RecapChange.Removed));
+            var stack = new DeathAnalysis(r with { Events = [before, blank with { StatusSample = true, Statuses = [before.Statuses[0] with { Stacks = 2 }] }] }, 10);
+            Check(stack.Lines.Count(l => l.Change == RecapChange.Stacks) == 1);
+        });
         test("PvE alive/dead transitions, initial dead and respawn", () => {
             var l = new DeathLedger(); Check(!l.Vitals(1, now, 0, 100, 0, []));
             Check(!l.Vitals(1, now, 100, 100, 10, [])); Check(l.Vitals(1, now.AddSeconds(1), 0, 100, 0, []));

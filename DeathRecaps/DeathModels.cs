@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 namespace SentinelHub.DeathRecaps;
 
 public enum DeathPopupMode { Off, Both, PvE, PvP }
@@ -31,11 +32,32 @@ public sealed class DeathSettings
     }
 }
 public enum RecapEventKind { Vitals, Damage, Healing, Status }
-public sealed record RecapStatus(uint Id, string Name, byte Stacks);
+public enum StatusRole { Unknown, Buff, Debuff, PeriodicDamage, Shield, Mitigation, Vulnerability }
+public sealed record RecapStatus(uint Id, string Name, byte Stacks)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public StatusRole Role { get; init; }
+    // No player names or game object IDs are recorded here.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Origin { get; init; }
+}
 public sealed record RecapEvent(DateTimeOffset At, long Order, RecapEventKind Kind, string Source, uint SourceJob,
     uint ActionId, string Ability, uint? Amount, uint? Hp, uint? MaxHp, byte? ShieldPercent,
-    RecapStatus[] Statuses, string Evidence, bool SourceIsPlayer = false);
-public sealed record RecapFatal(string Source, string Ability, uint? Amount, uint? HpBefore, uint? ShieldBefore, uint? Overkill);
+    RecapStatus[] Statuses, string Evidence, bool SourceIsPlayer = false)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool StatusSample { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool StatusDisabled { get; init; }
+    // Positive numbers identify a source only within one watched life. -1 denotes self.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int SourceToken { get; init; }
+}
+public sealed record RecapFatal(string Source, string Ability, uint? Amount, uint? HpBefore, uint? ShieldBefore, uint? Overkill)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public uint ActionId { get; init; }
+}
 public sealed record DeathRecord(Guid Id, DateTimeOffset At, uint Territory, string Duty, string Character, uint Job,
     bool Local, bool PvP, RecapEvent[] Events, RecapFatal? Fatal, ThreatDeath? Threat, string Availability, bool Synthetic = false);
 public sealed record DeathView(DeathRecord[] History, DeathRecord? Selected, string Capture, string Hud, bool Preview)
@@ -95,7 +117,8 @@ public static class DeathPolicy
     {
         var threat = r.Threat is null ? null : r.Threat with { LocalEntityId = 0, Changes = r.Threat.Changes.Select(f => f with {
             Targeters = f.Targeters.Select(a => saveNames ? a : a with { Name = "Enemy " + a.Token }).ToArray() }).ToArray() };
-        return r with { Character = saveNames ? r.Character : r.Local ? "You" : "Party member", Threat = threat,
+        return r with { Fatal = !saveNames && r.Fatal is {} fatal ? fatal with { Source = "Hidden source" } : r.Fatal,
+            Character = saveNames ? r.Character : r.Local ? "You" : "Party member", Threat = threat,
             Events = saveNames ? r.Events : r.Events.Select(e => e.SourceIsPlayer ? e with { Source = "Player" } : e).ToArray() };
     }
 }

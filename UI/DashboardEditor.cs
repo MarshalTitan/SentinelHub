@@ -246,6 +246,8 @@ public sealed partial class MainWindow
     // Read cached views only. Collection loading, party actions and IPC dispatch stay out of Draw.
     private (string Line, string Detail) Summarize(DashboardItem item)
     {
+        if (item.Id=="pvp-session")
+            return (PvPActivity, $"{PvPCompleted} duties completed this login · {PvPDeaths} deaths observed");
         switch (item.Page)
         {
             case HubPage.Workflows:

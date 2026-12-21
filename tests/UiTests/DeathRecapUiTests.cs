@@ -14,6 +14,7 @@ internal static unsafe class DeathRecapUiTests
     private static void Check(bool value, string why) { if (!value) throw new Exception(why); }
     public static void Integration()
     {
+        RewindFixture();
         PacketFixture();
         DeathLifecycle();
         var available = false; var version = 1; var reads = 0; var removes = 0;
@@ -63,6 +64,34 @@ internal static unsafe class DeathRecapUiTests
         controller.Request("end-preview"); controller.Tick(); Check(!controller.View.Preview, "Preview did not clear");
         controller.Dispose(); Check(subscriptions == 0, "Death controller lifecycle leaked subscriptions");
         Console.WriteLine("PASS Death Recaps IPC unavailable/reload/version/session handling, disposal and 10,000 dormant ticks with zero allocations/service reads.");
+    }
+    private static void RewindFixture()
+    {
+        var preview = DeathPreview.Create();
+        var record = preview with { At = preview.At.ToOffset(TimeSpan.FromHours(-5)), Synthetic = false };
+        var enabled = false; var found = false; var throws = false; var calls = 0;
+        string? endpoint = null; long? stamp = null;
+        var pi = IdlePerformanceTests.Fake<IDalamudPluginInterface>((method, args) => {
+            if (method.Name != "GetIpcSubscriber") return IdlePerformanceTests.Default(method.ReturnType);
+            endpoint = (string?)args![0];
+            return IdlePerformanceTests.Proxy(method.ReturnType, (m, a) => {
+                if (m.Name == "get_HasFunction") return enabled;
+                if (m.Name != "InvokeFunc") return IdlePerformanceTests.Default(m.ReturnType);
+                calls++; stamp = (long)a![0]!;
+                if (throws) throw new InvalidOperationException("Provider unloaded mid-call");
+                return found;
+            });
+        });
+        Check(DeathRecapsPanel.Focus(pi, preview).Contains("Synthetic") && endpoint == null, "Preview sent to Rewind");
+        Check(DeathRecapsPanel.Focus(pi, record).Contains("unavailable") && calls == 0, "Called missing provider");
+        enabled = true;
+        Check(DeathRecapsPanel.Focus(pi, record).Contains("No matching") && calls == 1, "Missing recording reported as found");
+        Check(endpoint == "SentinelRewind.Focus.v1" && stamp == preview.At.ToUnixTimeMilliseconds(), "Wrong endpoint or UTC death time");
+        found = true;
+        Check(DeathRecapsPanel.Focus(pi, record).StartsWith("Opened") && calls == 2, "Rewind focus failed");
+        throws = true;
+        Check(DeathRecapsPanel.Focus(pi, record).Contains("unavailable") && calls == 3, "Provider unload leaked an exception");
+        Console.WriteLine("PASS Rewind IPC time, synthetic prevention, no provider/recording, focus and unload.");
     }
     private static void PacketFixture()
     {

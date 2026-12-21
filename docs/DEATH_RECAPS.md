@@ -1,16 +1,28 @@
-# Death Recaps — Hub 0.9.0.0
+# Death Recaps
 
-Death Recaps adds a Core Modern 2 page, local history and optional independent window. Existing Treasure Maps and performance fixes are unchanged. Core/UI stay 0.4.1; HUD is optional; no new dependency, telemetry, upload or external service is added.
+Open **Death Recaps** in Sentinel Hub, then choose a saved death or a synthetic PvE or PvP preview. Previews never enter the saved history. The optional floating recap has independent size, opacity and visibility settings.
+
+## Read the timeline
+
+Choose the last 10, 30 or 60 seconds. The graph connects actual HP samples as a percentage of maximum HP. The upper lane marks status changes and the lower lane marks action effects. When icons overlap, the latest one in each cluster remains on the graph. Review the table for the full chronological sequence. Hover an icon to see the local game description when available, its source, effect, timestamp, sampled HP and action or status ID. Missing textures use Core’s fallback. Older records may lack source identifiers and status metadata.
+
+Damage and healing totals cover the selected duration. The separate 5, 10, 15, 30 and 60 second damage totals always end at death, inclusive. Last healing and distinct attackers cover up to 60 seconds. A dash indicates no captured amount. The attacker count uses temporary source numbers for positive damage effects, excludes self effects and flags partial counts when a source is unknown. An enemy targeting the player does not count as an attacker without a captured hit. HUD targeter history stays separate.
+
+The HP columns use the closest observed samples within 500 ms before and after an action. A question mark means no suitable sample was available. Several actions can share one sample pair. Status rows distinguish the first observation, subsequent gains, removals and stack changes. The last living snapshot lists observed mitigation, vulnerability, shield and other statuses even if death removed them. Categories use the local game sheet and descriptions where explicit. A damage-over-time status indicates its presence only. Periodic tick amounts are unavailable. An unusually dense timeline is capped at 1,024 displayed status changes and shows a warning.
+
+## Review a recording
+
+Choose **View in Sentinel Rewind** on a real recap to open a nearby event in a matching local recording. The button sends only the UTC Unix timestamp in milliseconds through `SentinelRewind.Focus.v1` on demand. Rewind is optional. Hub distinguishes an unavailable provider from a missing recording. Previews cannot call this endpoint.
 
 ## Evidence
 
-The default records local HP, maximum HP and shield percentage every 125 ms inside duties/PvP, and status IDs/stacks at most once a second while alive plus on death. Only changes produce events. An alive-to-zero HP transition records death, with approximately 125 ms observation precision. Loading while already dead does not invent a death. Optional PvE party capture, off by default, uses at most eight observable party actors, without an enemy/object-table sweep. Unobservable members are not invented.
+The default records local HP, maximum HP and shield percentage every 125 ms inside duties/PvP, and status IDs/stacks at most once a second while alive plus on death. The ledger stores changes and retains samples surrounding action groups and death. An alive-to-zero HP transition records death, with approximately 125 ms observation precision. Loading while already dead does not invent a death. Optional PvE party capture, off by default, uses at most eight observable party actors, without an enemy/object-table sweep. Unobservable members are not invented.
 
 Each actor retains at most 512 events over 60 seconds, with 10/30/60-second review windows. A sampled HP change does not prove attributable damage/healing. Shield percentage is not exact barrier HP. Buff/debuff snapshots are context; no mitigation percentages are inferred. Event buffer overflow is reported.
 
 **Experimental incoming action details** is a separate opt-in, off by default. It uses the current FFXIVClientStructs ActionEffectHandler.Receive binding through Dalamud's hook API, validates text/module bounds and pristine/live entry bytes, and refuses existing detours. It pauses when BetterDeaths/DeathRecap is loaded. Failed binding leaves base recaps usable. There is no repeated signature scan. Primitive data for watched targets enters a 1,024-event handoff; all object/name/data resolution runs on Framework. Vanished/unobservable sources are Unknown. Global-sequence/source/target/slot duplicates are ignored. Source-side reflected effects, periodic ticks and unsupported action types are excluded. Amounts are observed action-effect amounts, not verified HP loss/effective healing.
 
-**Confirmed fatal blow, exact pre-hit HP, exact shield HP and overkill remain Unknown/Unavailable.** This release does not correlate EffectResult/actor-control death evidence, derive a killer from the last hit, or derive damage from targeting. The pure overkill policy requires exact inputs; the live adapter never supplies estimates. Optional native capture requires in-game validation and must not be represented as game-validated by CI.
+**Confirmed fatal blow, exact pre-hit HP, exact shield HP and overkill remain Unknown/Unavailable.** This release does not correlate EffectResult/actor-control death evidence, derive a killer from the last hit, or derive damage from targeting. The overkill calculation requires an explicit fatal event with exact inputs. The live adapter never supplies estimates. Optional native capture requires in-game validation and must not be represented as game-validated by CI.
 
 ## Frontline / HUD
 

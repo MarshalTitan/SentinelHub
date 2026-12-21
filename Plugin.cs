@@ -177,6 +177,7 @@ public sealed partial class Plugin : IDalamudPlugin
         Pi.UiBuilder.OpenConfigUi += Open;
         Pi.UiBuilder.OpenMainUi += Open;
         Framework.Update += Update;
+        Duties.DutyCompleted+=TrackMatch;
         Client.Login+=InvalidateSession;
         Client.Logout+=OnLogout;
         Client.TerritoryChanged+=OnTerritory;
@@ -186,7 +187,36 @@ public sealed partial class Plugin : IDalamudPlugin
     }
     private InstalledPlugin[] ReadInventory()=>discovery.Available?discovery.Inventory:throw new InvalidOperationException("Plugin inventory unavailable.");
     private void InvalidateSession()=>sessionInvalidated=true;
-    private void OnLogout(int _,int __)=>InvalidateSession();
+    private bool wasFallen;
+    private long pollMatch;
+    private void TrackMatch(Dalamud.Game.DutyState.IDutyStateEventArgs args)
+    {
+        if (Client.IsPvPExcludingDen && args.TerritoryType.RowId==Client.TerritoryType)
+            window.PvPCompleted++;
+    }
+    private void OnLogout(int _,int __)
+    {
+        window.PvPDeaths=window.PvPCompleted=0;
+        window.PvPActivity="Outside PvP";
+        wasFallen=false;
+        InvalidateSession();
+    }
+    private void SampleMatch(long now)
+    {
+        if (now<pollMatch) return;
+        pollMatch=now+500;
+        try
+        {
+            if (!Client.IsPvPExcludingDen || Objects.LocalPlayer is not {} player)
+            { wasFallen=false; window.PvPActivity="Outside PvP"; return; }
+            if (!wasFallen && player.IsDead) window.PvPDeaths++;
+            wasFallen=player.IsDead;
+            var zone=Data.GetExcelSheet<Lumina.Excel.Sheets.TerritoryType>().GetRowOrDefault(Client.TerritoryType)?.PlaceName.Value.Name.ExtractText();
+            window.PvPActivity=(string.IsNullOrEmpty(zone)?"PvP":zone)+" · "+
+                (wasFallen?"Defeated":Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat]?"In combat":"In match");
+        }
+        catch { window.PvPActivity="Match data unavailable"; }
+    }
     private void OnTerritory(uint _)=>InvalidateSession();
     private void OnCondition(Dalamud.Game.ClientState.Conditions.ConditionFlag flag,bool value)
     {
@@ -206,6 +236,7 @@ public sealed partial class Plugin : IDalamudPlugin
         var opened=expanded&&!wasExpanded;wasExpanded=expanded;
         using(performance.Measure(HubService.Discovery))discovery.Refresh(forceHealth||opened,expanded);
         window.Companions?.Tick(expanded, discovery.Snapshot, Environment.TickCount64);
+        SampleMatch(Environment.TickCount64);
         window.Workflows?.Tick(expanded && settings.Page is Configuration.HubPage.Workflows or Configuration.HubPage.Dashboard,
             discovery.Snapshot,Environment.TickCount64,DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
         if (expanded && settings.Page==Configuration.HubPage.Dashboard) window.UpdateActivityLayout();
@@ -306,6 +337,7 @@ public sealed partial class Plugin : IDalamudPlugin
         timeline.Drain(256);
         signals.Emit(SignalKind.Stopped);
         signals.Dispose();
+        Duties.DutyCompleted-=TrackMatch;
         Client.Login-=InvalidateSession;Client.Logout-=OnLogout;Client.TerritoryChanged-=OnTerritory;Client.InstanceChanged-=OnTerritory;
         Condition.ConditionChange-=OnCondition;
         performance.Stop();profiles.Dispose();

@@ -1,3 +1,11 @@
+# Sentinel Hub 0.18.0.1
+
+- Open Active Workflows from the dashboard or /shub workflows to see live progress, timing and controls reported by compatible plugins. Stop All cancels running workflows through the owning plugins. Check unresponsive providers manually.
+- Customize card content, rename presets and optionally follow the current activity. The saved default layout returns after the activity ends.
+- Use the Goals card to sync achievements and the Duo card to review invitations. Invitations still require a separate user action.
+- Pin the local PvP session card to see zone, activity, observed deaths and completed duties during this login. A completed match does not imply a win.
+- Review the lead-up to a death with local actions, HP history and a link to the matching Rewind capture. Sampled values are marked separately from recorded action effects.
+
 # Sentinel Hub 0.17.0.2
 
 - Add Sentinel Azure as a card or Quick Launch shortcut in **Dashboard → Customize**. When Azure is loaded, open it with `/sazure` or through Hub.

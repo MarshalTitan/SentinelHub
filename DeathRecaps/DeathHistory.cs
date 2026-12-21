@@ -22,8 +22,9 @@ public sealed class DeathHistory
             var read = JsonSerializer.Deserialize<DeathRecord[]>(json);
             if (read is null || read.Length > 100 || read.Any(r => r.Events is null || r.Events.Length > DeathPolicy.MaximumEvents
                 || r.Character is null || r.Duty is null || r.Character.Length > 128 || r.Duty.Length > 256
+                || r.Availability is null || r.Fatal is { } f && (f.Ability is null || f.Source is null || f.Ability.Length > 256 || f.Source.Length > 128)
                 || r.Events.Any(e => e is null || e.Statuses is null || e.Statuses.Length > 60 || e.Source is null || e.Ability is null || e.Evidence is null
-                    || e.Source.Length > 128 || e.Ability.Length > 256 || e.Statuses.Any(s => s is null || s.Name is null || s.Name.Length > 128))
+                    || e.Source.Length > 128 || e.Ability.Length > 256 || e.Statuses.Any(s => s is null || s.Name is null || s.Name.Length > 128 || s.Origin?.Length > 128 || !Enum.IsDefined(s.Role)))
                 || r.Threat is { } t && DeathPolicy.ParseThreat(JsonSerializer.Serialize(new ThreatEnvelope(1, Guid.Empty, [t]))) is null)) return false;
             records.Clear(); records.AddRange(read.Where(r => !r.Synthetic).DistinctBy(r => r.Id).OrderByDescending(r => r.At)); Trim(limit); return true;
         } catch { return false; }

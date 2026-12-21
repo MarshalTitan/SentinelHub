@@ -94,7 +94,7 @@ internal sealed partial class DashboardDraft
             "Crafting" => ["SentinelWorkshop","SentinelExchange","SentinelInventory","SentinelRoster","readiness","SentinelGlamour"],
             "Hunting" => ["SRankSentinel","SentinelTrain","SentinelAtlas","SentinelFarms","readiness","activity"],
             "Fishing" => ["SentinelScheduler","up-next","SentinelAtlas","SentinelGoals","SentinelInventory","readiness"],
-            "PvP" => ["readiness","death-recaps","SentinelRewind","SentinelDuo","SentinelGoals","activity"],
+            "PvP" => ["pvp-session","readiness","death-recaps","SentinelRewind","SentinelDuo","SentinelGoals","activity"],
             "Achievement Hunting" => ["SentinelGoals","SentinelLeves","SentinelAzure","SentinelFarms","SRankSentinel","workflows"],
             "Collection Hunting" => ["mounts","minions","SentinelGlamour","SentinelExchange","SentinelInventory","SentinelAtlas"],
             "Daily Tasks" => ["SentinelReset","SentinelRoster","SentinelLeves","SentinelGoals","SentinelDuo","treasure-maps"],
