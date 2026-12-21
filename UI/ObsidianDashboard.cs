@@ -41,7 +41,7 @@ public sealed partial class MainWindow
         new(-1,"More",ObsidianIcon.More)
     ];
     private static readonly HubPage[] Extra =
-        [HubPage.Utilities, HubPage.Fashion, HubPage.PlayerInspector, HubPage.RecentActivity, HubPage.Dependencies, HubPage.About];
+        [HubPage.Workflows, HubPage.Utilities, HubPage.Fashion, HubPage.PlayerInspector, HubPage.RecentActivity, HubPage.Dependencies, HubPage.About];
     private readonly Func<ActivityEntry[]> recentEntries;
     private bool obsidian, more, overview;
     private long nextDashboard, dashboardRetry;
@@ -138,7 +138,9 @@ public sealed partial class MainWindow
         }
         else
         {
-            c.Text("Dashboard", 6, 43, 35, c.Width - 230, bold: true);
+            c.Text(activityLayout?.Name??"Dashboard", 6, 43, 35, c.Width - 450, bold: true);
+            if (c.Button("##Workflows", "Workflows", c.Width - 422, 21, 204, 48, ObsidianIcon.Play))
+                Navigate((int)HubPage.Workflows);
             if (c.Button("##Customize", "Customize", c.Width - 206, 21, 205, 48, ObsidianIcon.Tune))
                 EditDashboard();
         }
@@ -154,9 +156,9 @@ public sealed partial class MainWindow
             Art.Job(b.At(28, mid + gap - 15, 40, 40), model.Job);
             b.Text(model.JobLabel, 91, mid + gap + 5, 24, textWidth - 70);
         }
-        IReadOnlyList<string> cards = draft != null ? draft.Cards : config.Cards!;
-        var sizes = draft?.Sizes ?? config.CardSizes;
-        int shortcutCount = draft?.Shortcuts.Count ?? config.Shortcuts!.Length;
+        IReadOnlyList<string> cards = (draft ?? activityLayout) is {} selected ? selected.Cards : config.Cards!;
+        var sizes = (draft ?? activityLayout)?.Sizes ?? config.CardSizes;
+        int shortcutCount = (draft ?? activityLayout)?.Shortcuts.Count ?? config.Shortcuts!.Length;
         float yCard = layout.BannerHeight + 100, xCard = 0, rowHeight = 0;
         float splitWidth = (c.Width - 18) / 2;
         for (int i = 0; i < cards.Count; i++)
@@ -261,7 +263,7 @@ public sealed partial class MainWindow
     {
         b.Card("Quick launch", ObsidianIcon.Rocket, true);
         if (draft == null && b.Hit("##OpenPlugins", 0, 0, b.Width, 61)) Navigate((int)HubPage.Plugins);
-        IReadOnlyList<string> entries = draft != null ? draft.Shortcuts : config.Shortcuts!;
+        IReadOnlyList<string> entries = (draft ?? activityLayout) is {} selected ? selected.Shortcuts : config.Shortcuts!;
         if (entries.Count == 0)
         {
             b.Text("Choose shortcuts in Customize", 28, 111, 22, b.Width - 56, Muted);

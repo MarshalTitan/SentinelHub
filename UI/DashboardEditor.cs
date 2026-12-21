@@ -99,7 +99,7 @@ public sealed partial class MainWindow
             finally { ImGui.EndCombo(); }
         }
         ImGui.SetNextItemWidth(-1);
-        ImGui.InputTextWithHint("##newLayout", "Name a copy of this layout", ref edit.NewName, 33);
+        ImGui.InputTextWithHint("##newLayout", "Enter a name for a copy or rename", ref edit.NewName, 33);
         var next = edit.NewName.Trim();
         ImGui.BeginDisabled(next != DashboardLayout.Name(next) || edit.Names.Contains(next, StringComparer.OrdinalIgnoreCase) || edit.Saved.Count >= 64);
         if (ImGui.Button("Save as copy")) edit.Duplicate();
@@ -109,8 +109,12 @@ public sealed partial class MainWindow
         if (!DashboardDraft.Presets.Contains(edit.Name))
         {
             if (ImGui.GetContentRegionAvail().X > 400) ImGui.SameLine();
+            ImGui.BeginDisabled(next != DashboardLayout.Name(next) || edit.Names.Contains(next, StringComparer.OrdinalIgnoreCase));
+            if (ImGui.Button("Rename")) edit.Rename();
+            ImGui.EndDisabled(); ImGui.SameLine();
             if (ImGui.Button("Remove layout")) edit.Delete();
         }
+        ObsidianStyle.Checkbox("Follow active workflows and PvP automatically",ref edit.Automatic);
         ImGui.TextWrapped("Drag a title to reorder. Wide spans both columns. Large also adds height.");
     }
 
@@ -186,6 +190,20 @@ public sealed partial class MainWindow
                     ImGui.SameLine();
                     if (ImGui.Button("Remove", new Vector2(w, 0))) { list.RemoveAt(i); break; }
                     if (up || down) { DashboardDraft.Move(list, i, i + (up ? -1 : 1)); break; }
+                    if (!shortcuts && item.PluginId!=null)
+                    {
+                        var content=draft!.Content.GetValueOrDefault(item.Id);
+                        ImGui.SetNextItemWidth(Math.Min(240,region*.55f));
+                        if (ImGui.BeginCombo("Show on card",content.ToString()))
+                        {
+                            try
+                            {
+                                foreach (var choice in Enum.GetValues<CardContent>())
+                                    if (ImGui.Selectable(choice.ToString(),choice==content)) draft.Content[item.Id]=choice;
+                            }
+                            finally { ImGui.EndCombo(); }
+                        }
+                    }
                     var end = top + new Vector2(region, ImGui.GetCursorScreenPos().Y-top.Y);
                     if (dragging != null && draggingShortcuts == shortcuts && ImGui.IsMouseHoveringRect(top, end))
                     {
@@ -230,6 +248,8 @@ public sealed partial class MainWindow
     {
         switch (item.Page)
         {
+            case HubPage.Workflows:
+                return ($"{Workflows?.ActiveCount??0} active or paused", "Supervise queues and stop automations");
             case HubPage.TreasureMaps:
                 var maps = mapsSummary();
                 return (maps.Available ? $"{maps.Entries.Length} remaining" : "Queue unavailable",

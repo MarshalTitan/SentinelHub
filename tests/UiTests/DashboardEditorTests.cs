@@ -34,9 +34,17 @@ internal static partial class Program
         basis.RepairLayout();
         Check(basis.ActiveLayout=="Craft routes" && basis.Cards![3]=="SentinelWorkshop" &&
             basis.CardSizes["SentinelWorkshop"] == CardSize.Large, "Order and size survive reload");
+        var rename=new DashboardDraft(basis) { NewName="Night shift", Automatic=true };
+        rename.Content["SentinelWorkshop"]=CardContent.Workflow;
+        Check(rename.Rename() && !rename.Saved.ContainsKey("Craft routes"),"Rename removes old preset key");
+        rename.Apply();
+        basis=JsonSerializer.Deserialize<HubSettings>(JsonSerializer.Serialize(basis))!;
+        basis.RepairLayout();
+        Check(basis.FollowActivity && basis.ActiveLayout=="Night shift" &&
+            basis.CardContents["SentinelWorkshop"]==CardContent.Workflow,"Per-card selection survives reload");
         var changed=new DashboardDraft(basis);
         changed.Delete();changed.Apply();
-        Check(!basis.Layouts.ContainsKey("Craft routes") && basis.ActiveLayout=="Home","Layout removal");
+        Check(!basis.Layouts.ContainsKey("Night shift") && basis.ActiveLayout=="Home","Layout removal");
         foreach(var e in SentinelCore.Ipc.HubDirectory.Entries)
             Check(DashboardItem.CanLaunch(e.Id) && DashboardItem.CanPin(e.Id) && Catalog.Find(e.Id)?.SettingsCommand==e.Command,"Directory mismatch for "+e.Id);
         Console.WriteLine("PASS Hub directory, activity layouts, migration, draft isolation, custom size, reorder and reload");
@@ -58,6 +66,10 @@ internal static partial class Program
             Unexpected, (id, _) => { commands.Add(id); return true; }, Unexpected, () => true, () => font);
         w.Companions = new CompanionCards(key => key.EndsWith(".Readiness.v1") ? "Low supplies · Bait 2/10" : "Summary\nDetail",
             () => { captures++; return true; });
+        w.Workflows=new WorkflowBoard(id=>id=="SentinelWorkshop" ?
+            new SentinelCore.Ipc.WorkflowState("Running","Demo order","Checking materials",1,4,10,30,CanPause:true,CanStop:true) : null,
+            (_,_)=>false,_=>false,_=>false);
+        w.Workflows.Tick(true,loaded,1,1);
         var size = new Vector2(1506, 974);
         void Render() => Frame(w, size, io.FontGlobalScale);
         void Click(Vector2 p)
@@ -77,7 +89,8 @@ internal static partial class Program
             io.FontGlobalScale = 1;
             io.DisplaySize = new(1920, 1080);
             io.AddMousePosEvent(-100, -100);
-            Render(); Render(); Render();
+            config.Page=HubPage.Workflows; Render();
+            config.Page=HubPage.Dashboard; Render(); Render(); Render();
             var origin = Find(MainWindow.WindowId, "##ObsidianContent").Pos;
             Click(origin + new Vector2(100, 390));
             Check(config.Page == HubPage.TreasureMaps && saves == 1, "Maps pin did not open the full page");

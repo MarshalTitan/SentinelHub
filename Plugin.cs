@@ -48,6 +48,7 @@ public sealed partial class Plugin : IDalamudPlugin
     [PluginService] internal static ISigScanner SigScanner { get; private set; } = null!;
     [PluginService] internal static IPartyList Party { get; private set; } = null!;
     [PluginService] internal static IDutyState Duties { get; private set; } = null!;
+    internal static SentinelCore.UI.GameIcons Icons { get; private set; } = null!;
     private readonly MountController mounts;
     private readonly PlayerIdentificationMenu identifyMenu;
     private readonly FashionController fashion;
@@ -88,6 +89,7 @@ public sealed partial class Plugin : IDalamudPlugin
     {
         settings = Pi.GetPluginConfig() as Configuration.Configuration ?? new() { Theme = SentinelCore.UI.Obsidian.Theme, ExpandedWidth = 1084, ExpandedHeight = 702 };
         settings.Normalize();
+        Icons=new(Textures,Data);
         signals = new(Pi, SignalSource.Hub);
         timeline = new(signals.Emit);
         faults.Recorded += timeline.Fault;
@@ -138,6 +140,11 @@ public sealed partial class Plugin : IDalamudPlugin
             deathView:()=>deaths.View,deathRequest:(action,id)=>deaths.Request(action,id),deathChanged:ConfigureDeaths,
             readinessController: readiness, minionView: () => minions.View, refreshMinions: minions.Refresh,
             crest: new SentinelCore.UI.SentinelPluginCrest(Textures, Path.Combine(Pi.AssemblyLocation?.DirectoryName ?? string.Empty, "assets", "icon.png")));
+        window.Workflows = new(
+            id=>SentinelCore.UI.WorkflowPort.Read(Pi,id),
+            (id,action)=>SentinelCore.UI.WorkflowPort.Request(Pi,id,action),
+            when=>Pi.GetIpcSubscriber<long,bool>("SentinelRewind.Focus.v1").InvokeFunc(when),
+            channel=>Pi.GetIpcSubscriber<bool>(channel).InvokeFunc());
         window.Companions = new(channel =>
         {
             return ReadCard(channel);
@@ -193,12 +200,15 @@ public sealed partial class Plugin : IDalamudPlugin
     {
         if(disposed)return;
         performance.Context(HasOpenWindow);using var updateTiming=performance.Measure(HubService.Update);
-        if(sessionInvalidated){sessionInvalidated=false;window.Companions?.Reset();mounts.Invalidate();minions.Invalidate();fashion.Invalidate();identifyMenu.Invalidate();inspector.Clear();quest.Invalidate();}
+        if(sessionInvalidated){sessionInvalidated=false;window.Companions?.Reset();window.Workflows?.Reset();mounts.Invalidate();minions.Invalidate();fashion.Invalidate();identifyMenu.Invalidate();inspector.Clear();quest.Invalidate();}
         var expanded=window.IsOpen&&!settings.Collapsed;
         var forceHealth=healthRefreshRequested;healthRefreshRequested=false;
         var opened=expanded&&!wasExpanded;wasExpanded=expanded;
         using(performance.Measure(HubService.Discovery))discovery.Refresh(forceHealth||opened,expanded);
         window.Companions?.Tick(expanded, discovery.Snapshot, Environment.TickCount64);
+        window.Workflows?.Tick(expanded && settings.Page is Configuration.HubPage.Workflows or Configuration.HubPage.Dashboard,
+            discovery.Snapshot,Environment.TickCount64,DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        if (expanded && settings.Page==Configuration.HubPage.Dashboard) window.UpdateActivityLayout();
         bool healthChanged,compatibilityChanged;
         using(performance.Measure(HubService.Health))healthChanged=health.Tick(forceHealth||opened,expanded);
         using(performance.Measure(HubService.Compatibility))compatibilityChanged=compatibility.Tick(forceHealth,settings.LatencyMode!=Utilities.LatencyMode.Off,settings.QuestConvenienceEnabled,expanded&&settings.Page==Configuration.HubPage.Utilities);
@@ -235,6 +245,11 @@ public sealed partial class Plugin : IDalamudPlugin
     private void OnCommand(string _, string arguments)
     {
         var command=arguments.Trim();
+        if (command.Equals("workflows", StringComparison.OrdinalIgnoreCase))
+        {
+            settings.Page=Configuration.HubPage.Workflows;
+            Open(); Save(); return;
+        }
         if (command.Equals("appearance", StringComparison.OrdinalIgnoreCase) ||
             command.Equals("themes", StringComparison.OrdinalIgnoreCase))
         {

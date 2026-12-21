@@ -17,7 +17,21 @@ public sealed partial class MainWindow
         var summary = loaded ? Companions?.Request(plugin) ?? CardSummary.Unavailable
             : new CardSummary(StatusPolicy.PresenceText(state), "View plugins");
         var rewind = loaded && plugin == CompanionCards.Rewind;
-        var bodyBottom = box.Height - (rewind ? 77 : 0);
+        var action=loaded && Workflows!=null ? plugin switch
+        {
+            "SentinelDuo" => "Party invites",
+            "SentinelGoals" => "Sync achievements",
+            _ when Workflows.Rows.ContainsKey(plugin) => "Workflows",
+            _ => ""
+        } : "";
+        var mode=(draft??activityLayout)?.Content.GetValueOrDefault(plugin) ?? config.CardContents.GetValueOrDefault(plugin);
+        if (loaded && Workflows?.Rows.TryGetValue(plugin,out var current)==true &&
+            (mode==CardContent.Workflow || summary==CardSummary.Unavailable || string.IsNullOrEmpty(summary.Line)))
+            summary=new(current.Task+" · "+current.Phase,current.Total>0 ? $"{current.Done}/{current.Total} · {current.Step}" : current.Step);
+        if (mode==CardContent.Headline) summary=new(summary.Line,"");
+        if (mode==CardContent.Availability) summary=new(StatusPolicy.PresenceText(state),
+            snapshot().Plugins.FirstOrDefault(p=>p.Component.Id==plugin)?.Version??"");
+        var bodyBottom = box.Height - (rewind || action!="" ? 77 : 0);
         var mid = (61 + bodyBottom) / 2;
         box.Card(item.Title, item.Icon, true);
         var hasDetails = !string.IsNullOrEmpty(summary.Detail);
@@ -48,6 +62,15 @@ public sealed partial class MainWindow
         if (draft == null && box.Hit("##Open", 0, 0, box.Width, bodyBottom))
             OpenDashboardItem(item);
 
+        if (action!="" && draft==null && Workflows!=null)
+        {
+            if (box.Button("##Workflow",action,22,box.Height-63,Math.Min(272,box.Width-44),44,
+                action=="Workflows"?ObsidianIcon.Play:ObsidianIcon.Right,Mint,Workflows.Feedback))
+            {
+                if (action=="Workflows") Navigate((int)HubPage.Workflows);
+                else Workflows.Queue(plugin,plugin=="SentinelGoals"?"Sync":"Invite");
+            }
+        }
         if (!rewind) return;
         var width = Math.Min(205, box.Width - 44);
         var y = box.Height - 63;

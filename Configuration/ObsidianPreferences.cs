@@ -12,6 +12,8 @@ public partial class HubSettings
     // v0.12 preferences. Only consult these when upgrading. An empty v0.13 list means hide all.
     public HubWidget[] WidgetOrder { get; set; } = Enum.GetValues<HubWidget>();
     public HashSet<HubWidget> HiddenWidgets { get; set; } = [];
+    public bool FollowActivity { get; set; }
+    public Dictionary<string,CardContent> CardContents { get; set; } = [];
     public string ActiveLayout { get; set; } = "Home";
     public Dictionary<string, DashboardLayout> Layouts { get; set; } = [];
     public Dictionary<string, CardSize> CardSizes { get; set; } = [];
@@ -21,6 +23,7 @@ public partial class HubSettings
     internal void RepairLayout()
     {
         Design ??= new();
+        CardContents = DashboardLayout.SafeContent(CardContents);
         ActiveLayout = DashboardLayout.Name(ActiveLayout);
         Layouts = (Layouts ?? []).Where(x => x.Value != null && DashboardLayout.Name(x.Key) == x.Key)
             .ToDictionary(x => x.Key, x => x.Value.Clean());
@@ -49,6 +52,7 @@ internal sealed record DashboardItem(string Id, string Title, ObsidianIcon Icon,
         new("up-next", "Up next", ObsidianIcon.Calendar),
         new("quick-launch", "Quick launch", ObsidianIcon.Rocket),
         new("activity", "Recent activity", ObsidianIcon.List, HubPage.RecentActivity, ShortTitle: "Activity"),
+        new("workflows", "Active Workflows", ObsidianIcon.Play, HubPage.Workflows, ShortTitle: "Workflows"),
         new("plugins", "Plugins", ObsidianIcon.Puzzle, HubPage.Plugins),
         new("profiles", "Profiles", ObsidianIcon.Layers, HubPage.Profiles),
         new("treasure-maps", "Treasure Maps", ObsidianIcon.Map, HubPage.TreasureMaps, ShortTitle: "Maps"),
@@ -86,7 +90,7 @@ internal sealed partial class DashboardDraft(HubSettings settings)
 
     public void Reset()
     {
-        Sizes.Clear();
+        Sizes.Clear(); Content.Clear();
         Cards.Clear();
         Cards.AddRange(DashboardItem.DefaultCards);
         Shortcuts.Clear();
@@ -107,6 +111,8 @@ internal sealed partial class DashboardDraft(HubSettings settings)
         Store();
         settings.Layouts = Saved.ToDictionary(k => k.Key, k => k.Value.Clean());
         settings.ActiveLayout = Name;
+        settings.FollowActivity=Automatic;
+        settings.CardContents=new(Content);
         settings.CardSizes = new(Sizes);
         settings.Cards = [..Cards];
         settings.Shortcuts = [..Shortcuts];

@@ -62,7 +62,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private ObsidianStyle.Scope obsidianScope;
     private readonly SentinelModernAppShellState shell = new();
     private readonly SentinelModernNavItem[] navigation;
-    private static readonly HubPage[] PageOrder = [HubPage.Dashboard, HubPage.Plugins, HubPage.Profiles,
+    private static readonly HubPage[] PageOrder = [HubPage.Dashboard, HubPage.Workflows, HubPage.Plugins, HubPage.Profiles,
         HubPage.Utilities, HubPage.TreasureMaps, HubPage.DeathRecaps, HubPage.Readiness, HubPage.Mounts, HubPage.Fashion, HubPage.PlayerInspector, HubPage.RecentActivity, HubPage.Dependencies, HubPage.Diagnostics, HubPage.Appearance, HubPage.About];
     private static readonly string[] PageNames=PageOrder.Select(PageTitle).ToArray();
     private Vector2 frameSize;
@@ -122,13 +122,13 @@ public sealed partial class MainWindow : Window, IDisposable
     }
     private static FontAwesomeIcon Icon(HubPage p) => p switch
     {
-        HubPage.Dashboard => FontAwesomeIcon.Home, HubPage.Plugins => FontAwesomeIcon.Cubes,
+        HubPage.Dashboard => FontAwesomeIcon.Home, HubPage.Workflows => FontAwesomeIcon.Play, HubPage.Plugins => FontAwesomeIcon.Cubes,
         HubPage.Profiles => FontAwesomeIcon.Users, HubPage.Dependencies => FontAwesomeIcon.Link, HubPage.PlayerInspector=>FontAwesomeIcon.Search, HubPage.RecentActivity=>FontAwesomeIcon.Bell,
         HubPage.Utilities => FontAwesomeIcon.Tools, HubPage.TreasureMaps => FontAwesomeIcon.Map, HubPage.DeathRecaps => FontAwesomeIcon.Heartbeat, HubPage.Diagnostics => FontAwesomeIcon.Heartbeat,
         HubPage.Appearance => FontAwesomeIcon.Palette, HubPage.Mounts => FontAwesomeIcon.Horse, HubPage.Fashion => FontAwesomeIcon.Umbrella,
         HubPage.Readiness => FontAwesomeIcon.Check, _ => FontAwesomeIcon.InfoCircle,
     };
-    public static string PageTitle(HubPage p) => p == HubPage.DeathRecaps ? "Death Recaps" : p == HubPage.TreasureMaps ? "Treasure Maps" : p == HubPage.Mounts ? "Mounts / Minions" : p == HubPage.Fashion ? "Fashion Accessories" : p == HubPage.Dependencies ? "Health" : p==HubPage.PlayerInspector?"Player Inspector":p==HubPage.RecentActivity?"Recent Activity":p.ToString();
+    public static string PageTitle(HubPage p) => p==HubPage.Workflows ? "Active Workflows" : p == HubPage.DeathRecaps ? "Death Recaps" : p == HubPage.TreasureMaps ? "Treasure Maps" : p == HubPage.Mounts ? "Mounts / Minions" : p == HubPage.Fashion ? "Fashion Accessories" : p == HubPage.Dependencies ? "Health" : p==HubPage.PlayerInspector?"Player Inspector":p==HubPage.RecentActivity?"Recent Activity":p.ToString();
     public override void PreDraw()
     {
         style.Pop();
@@ -289,6 +289,7 @@ public sealed partial class MainWindow : Window, IDisposable
         switch (config.Page)
         {
             case HubPage.Dashboard: DrawDashboard(); break;
+            case HubPage.Workflows: DrawWorkflows(); break;
             case HubPage.Plugins: DrawPlugins(); break;
             case HubPage.Profiles: DrawProfiles(); break;
             case HubPage.Dependencies: health.Draw(); break;

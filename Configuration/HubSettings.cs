@@ -1,7 +1,7 @@
 using SentinelHub.Utilities.Quest;
 using SentinelHub.Utilities;
 namespace SentinelHub.Configuration;
-public enum HubPage { Dashboard, Plugins, Profiles, Dependencies, Utilities, Diagnostics, Appearance, About, Mounts, Fashion, PlayerInspector, RecentActivity, TreasureMaps = 16, DeathRecaps = 17, Readiness = 18, Minions = 19 }
+public enum HubPage { Dashboard, Plugins, Profiles, Dependencies, Utilities, Diagnostics, Appearance, About, Mounts, Fashion, PlayerInspector, RecentActivity, TreasureMaps = 16, DeathRecaps = 17, Readiness = 18, Minions = 19, Workflows = 20 }
 public partial class HubSettings
 {
     public SentinelHub.DeathRecaps.DeathSettings DeathRecaps { get; set; } = new();

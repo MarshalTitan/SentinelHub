@@ -10,6 +10,24 @@ using SentinelHub.Utilities;
 var passed = 0;
 void Test(string name, Action action) { action(); Console.WriteLine("PASS " + name); passed++; }
 void Check(bool value) { if (!value) throw new Exception("Assertion failed"); }
+Test("supervised workflows recheck identity, isolate faults and stop active queues", () =>
+{
+    var state=new SentinelCore.Ipc.WorkflowState("Running","Recipe",CanPause:true,CanStop:true);
+    var view=StatusPolicy.Build([Loaded("SentinelWorkshop"),Loaded("SentinelAzure"),Loaded("SentinelScheduler")],true,_=>Response.Ready);
+    var sent=new List<string>();
+    var board=new WorkflowBoard(id=>id=="SentinelWorkshop"?state:id=="SentinelScheduler"?state:
+        id=="SentinelAzure"?state with {Phase="Paused"}:null,
+        (id,action)=>{sent.Add(id+action);return id!="SentinelScheduler";},_=>false,_=>false);
+    board.Tick(false,view,0,1); Check(board.Rows.Count==0);
+    board.Tick(true,view,1,2); Check(board.ActiveCount==3);
+    board.Queue("SentinelWorkshop","Pause"); state=state with {Task="Next order"};
+    board.Tick(true,view,2,3); Check(sent.Count==0);
+    board.Queue("SentinelWorkshop","Pause"); board.StopAll();
+    board.Tick(false,view,3,4); Check(sent.SequenceEqual(["SentinelSchedulerStop","SentinelWorkshopStop"]));
+    Check(board.Feedback.Contains("SentinelScheduler"));
+    board.Reset(); Check(board.Rows.Count==0 && board.ActiveCount==0);
+    board.Tick(true,HubSnapshot.Unknown,10,5); Check(board.Rows.Count==0);
+});
 DeathTests.Run(Test);
 CompanionTests.Run(Test, Check);
 ReadinessCollectionTests.Run(Test);

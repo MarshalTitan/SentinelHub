@@ -1,0 +1,97 @@
+using SentinelCore.Ipc;
+
+namespace SentinelHub.Ecosystem;
+
+// Poll only while a consumer is visible. All IPC and commands are dispatched from Update.
+// Only known identities and fixed actions can be invoked. Never persist provider text.
+internal sealed class WorkflowBoard(Func<string,WorkflowState?> read, Func<string,string,bool> control,
+    Func<long,bool> focus, Func<string,bool> companion)
+{
+    internal readonly Dictionary<string,WorkflowState> Rows = [];
+    internal readonly Dictionary<string,long> Incidents = [];
+    internal string Feedback { get; private set; } = "";
+    internal int ActiveCount { get; private set; }
+    private long next;
+    private bool stopAll;
+    private (string Id,string Action,WorkflowState? Seen)? pending;
+    private static readonly string[] Known = HubDirectory.Entries
+        .Select(e=>e.Id).OrderByDescending(id=>id=="SentinelScheduler").ToArray();
+
+    internal void Reset()
+    {
+        Rows.Clear(); Incidents.Clear(); next=0; pending=null; ActiveCount=0; Feedback="";
+        // Preserve a pending emergency stop through a zone transition.
+    }
+    internal void StopAll() { stopAll=true; pending=null; }
+    internal void Queue(string id,string action)
+    {
+        if (pending!=null || stopAll || !Known.Contains(id)) return;
+        pending=(id,action,Rows.GetValueOrDefault(id));
+    }
+    internal void Tick(bool visible, HubSnapshot snapshot,long now,long utc)
+    {
+        bool Loaded(string id) => snapshot.Plugins.Any(x=>x.Component.Id==id && x.State==Presence.Loaded);
+        var request=pending;
+        pending=null;
+        bool stop=stopAll;
+        stopAll=false;
+        if (!stop && request==null && (!visible || now<next)) return;
+        next=now+750;
+        var stopped=0;
+        var failed=new List<string>();
+        foreach (var id in Known)
+        {
+            if (!stop && !Loaded(id)) { Rows.Remove(id); Incidents.Remove(id); continue; }
+            WorkflowState? state;
+            try { state=read(id); } catch { state=null; }
+            if (state is not { Valid:true })
+            {
+                Rows.Remove(id);
+                if (stop && Loaded(id) && IsAutomation(id)) failed.Add(id);
+                continue;
+            }
+            if (state.Error.Length>0 && (!Rows.TryGetValue(id,out var old) || old.Error!=state.Error))
+                Incidents[id]=utc;
+            Rows[id]=state;
+            if (!stop || state.Phase is "Idle" or "Paused") continue;
+            if (state.CanStop && Send(id,"Stop")) stopped++;
+            else failed.Add(id);
+        }
+        if (stop)
+        {
+            Feedback=$"Stop accepted by {stopped} workflow(s)."+(failed.Count>0 ? " Check manually · "+string.Join(", ",failed) : "");
+            next=0;
+        }
+        else if (request is {} r)
+        {
+            bool accepted=false;
+            try
+            {
+                if (Loaded(r.Id))
+                    accepted=r.Action switch
+                    {
+                        "Rewind" => focus(Incidents.GetValueOrDefault(r.Id,utc)),
+                        "Sync" when r.Id=="SentinelGoals" => companion("Sentinel.SentinelGoals.Sync.v1"),
+                        "Invite" when r.Id=="SentinelDuo" => companion("Sentinel.SentinelDuo.OpenInvite.v1"),
+                        "Start" or "Pause" or "Resume" or "Stop" =>
+                            r.Seen!=null && Rows.TryGetValue(r.Id,out var current) &&
+                            (r.Action=="Stop" || (current.Phase==r.Seen.Phase && current.Task==r.Seen.Task)) &&
+                            current.Allows(r.Action,r.Id,SentinelCore.SentinelActivityLease.CurrentOwner) && Send(r.Id,r.Action),
+                        _ => false
+                    };
+            }
+            catch { /* The plugin may have unloaded since the last frame. */ }
+            Feedback=accepted ? $"{r.Id} · {r.Action} accepted" : r.Action=="Rewind" ?
+                "No matching local recording. Open Rewind to review available history." :
+                $"{r.Id} · {r.Action} unavailable. Check current activity and plugin settings.";
+            next=0;
+        }
+        ActiveCount=Rows.Values.Count(w=>w.Active);
+    }
+    private bool Send(string id,string action)
+    {
+        try { return control(id,action); } catch { return false; }
+    }
+    internal static bool IsAutomation(string id) => id is "SentinelWorkshop" or "SentinelAzure" or "SentinelLeves"
+        or "SentinelTrain" or "SRankSentinel" or "SentinelScheduler" or "PvPSentinel";
+}
