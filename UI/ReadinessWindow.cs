@@ -58,10 +58,11 @@ internal sealed class ReadinessWindow : Window, IDisposable
 
     public override void PreDraw()
     {
-        var obsidian = config.Theme == Obsidian.Theme;
+        var layout = Appearance.Resolve(config.Theme);
+        var obsidian = layout == Obsidian.Theme;
         obsidianScope = obsidian ? ObsidianStyle.Push(config.Design, Fonts, Options.Scale) : default;
         var scale = Scale;
-        var modern = config.Theme is 1 or 2;
+        var modern = layout is 1 or 2;
         if (modern) style.Push(scale);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, modern ? Vector2.Zero : new Vector2(8, 6) * scale);
@@ -114,7 +115,7 @@ internal sealed class ReadinessWindow : Window, IDisposable
     {
         ImGui.SetWindowFontScale(ObsidianStyle.Active ? 1 : Options.Scale);
         var opacity = new SentinelWindowOpacity(Options.BackgroundOpacity, setOpacity, save);
-        if (config.Theme is 1 or 2)
+        if (Appearance.Resolve(config.Theme) is 1 or 2)
         {
             SentinelFloating.Draw(party ? "Party Readiness" : "Readiness", party ? ObsidianIcon.Shield : ObsidianIcon.Bell,
                 Scale, opacity, Options.Minimized, toggle, close, content,
@@ -156,7 +157,7 @@ internal sealed class ReadinessWindow : Window, IDisposable
         ImGui.PushID((int)reading.Check);
         var scale = ObsidianStyle.Active ? ObsidianStyle.Scale : ImGuiHelpers.GlobalScale * Options.Scale;
         var tint = ReadinessPanel.ColourFor(reading.Severity, config.Readiness);
-        var fill = ObsidianStyle.Active && config.Readiness.CardColour == 0xFF26201A
+        var fill = (ObsidianStyle.Active || Appearance.Styled) && config.Readiness.CardColour == 0xFF26201A
             ? Obsidian.Color(Obsidian.Panel, config.Readiness.CardOpacity)
             : ImGui.ColorConvertU32ToFloat4(config.Readiness.CardColour) with { W = config.Readiness.CardOpacity };
         ImGui.PushStyleColor(ImGuiCol.ChildBg, fill);

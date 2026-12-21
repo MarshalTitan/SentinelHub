@@ -74,11 +74,12 @@ public sealed class DeathRecapWindow : Window, IDisposable
     {
         style.Pop();
         var s = settings.DeathRecaps;
-        if (modern && settings.Theme == 0 && s.PopupMinimized) restore = true;
-        modern = settings.Theme is 1 or 2;
+        var layout = Appearance.Resolve(settings.Theme);
+        if (modern && layout == 0 && s.PopupMinimized) restore = true;
+        modern = layout is 1 or 2;
         var minimized = modern && s.PopupMinimized;
         Flags = modern ? SentinelModernWindowChrome.UseCustomHeader(ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoBackground) : ImGuiWindowFlags.NoFocusOnAppearing;
-        obsidianScope = settings.Theme == Obsidian.Theme ? ObsidianStyle.Push(settings.Design, Fonts) : default;
+        obsidianScope = layout == Obsidian.Theme ? ObsidianStyle.Push(settings.Design, Fonts) : default;
         if (modern)
         {
             style.PushAppShell(Scale);

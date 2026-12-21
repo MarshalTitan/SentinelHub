@@ -4,11 +4,25 @@ Optional ecosystem control center for MarshalTitan Sentinel plugins. Open with `
 
 ## Install or update
 
-In **Dalamud Settings → Experimental → Custom Plugin Repositories**, add `https://raw.githubusercontent.com/MarshalTitan/Sentinel/main/repo.json` if needed. Open `/xlplugins`, search for **Sentinel Hub** and install or update it. Version **0.17.0.2** includes the required SentinelCore libraries. Install the companions you want separately from the same catalog.
+In **Dalamud Settings → Experimental → Custom Plugin Repositories**, add `https://raw.githubusercontent.com/MarshalTitan/Sentinel/main/repo.json` if needed. Open `/xlplugins`, search for **Sentinel Hub** and install or update it. Version **0.17.0.3** includes the required SentinelCore libraries. Install the companions you want separately from the same catalog.
+
+## Appearance and Theme Manager
+
+Use `/shub themes`, `/shub appearance` or open **Appearance**. Choose a built-in or saved preset and try its controls in the preview. Editing the preview does not change any active window. **Apply** updates the global theme while keeping overrides. **Apply to All Plugins** clears individual overrides after confirmation. **Cancel** discards the draft and **Reset** previews Obsidian.
+
+- **Plugins** lets you check one or more targets, including Hub. Use **Apply to selected** to give them their own appearance and **Restore selected to global** to make them follow Hub again. A named button beneath a plugin previews its override.
+- **Presets** saves a copy. Choose an existing custom preset in the theme selector to update, rename, duplicate or delete it. Copy a cosmetic JSON export or import one from the clipboard for review. **Restore factory defaults** clears custom presets and overrides after confirmation.
+- **Colours** shows contrast estimates. **Layout** controls visual quality, sizing, spacing, glass and opacity. **Motion** controls transitions and reduced motion. Choose Performance for solid surfaces and minimal effects. Frost diffusion uses lightweight layers without capturing the game frame.
+
+Existing selections stay local until you apply a shared preference. Supported plugins retain their last applied appearance when Hub is unavailable. Install the updated version of each companion to use the shared controls.
+
+### Supervised checks
+
+Open Hub, Goals and a floating Treasure Maps queue together. Preview Crystal, cancel, then apply Imperial globally. Give Goals its own appearance and test Restore. Check the next login, a Hub reload and a session with Hub disabled. Check Party Readiness and a synthetic death recap, compact and large text, hover and minimized windows. Export and reimport a preset and compare all settings. Inspect frame time separately with multiple clients if available.
 
 ## Dashboard layouts
 
-Choose Modern 3 Obsidian in Appearance and open **Dashboard → Customize**. Your earlier cards and shortcuts become Home. Select Crafting, Hunting, Fishing or Daily Tasks to start from an activity preset. Enter a unique name and choose **Save as copy** to keep a custom preset.
+Choose Obsidian, Crystal or Imperial in Appearance and open **Dashboard → Customize**. Your earlier cards and shortcuts become Home. Select Crafting, Hunting, Fishing or Daily Tasks to start from an activity preset. Enter a unique name and choose **Save as copy** to keep a custom preset.
 
 Add a module or registered plugin, drag titles to change their order, or use Up and Down. Standard and Tall fit one column. Wide and Large span two. Narrow windows use a single column. Set up to twelve Quick Launch shortcuts for each layout. Preview leaves the saved layout untouched. **Save layout** applies the draft, including edited presets. Cancel drops it. Reset restores the selected preset.
 
@@ -32,7 +46,7 @@ active mode requires.
 
 ## Companion cards in 0.15.0.0
 
-Open **Dashboard → Customize** in Modern 3. Add any of the following cards or choose the same plugins as Quick launch shortcuts. Use **Up** and **Down** to reorder, **Remove** to hide, and **Save layout** to keep the change. Existing layouts and theme preferences carry over. **Reset layout** in the editor returns to the original four cards and shortcuts. Preview is read-only.
+Open **Dashboard → Customize** in Obsidian, Crystal or Imperial. Add any of the following cards or choose the same plugins as Quick launch shortcuts. Use **Up** and **Down** to reorder, **Remove** to hide, and **Save layout** to keep the change. Existing layouts and theme preferences carry over. **Reset layout** in the editor returns to the original four cards and shortcuts. Preview is read-only.
 
 | Plugin | Command | Card |
 | --- | --- | --- |
@@ -153,4 +167,3 @@ Shared inventory, dormant inactive modules, addon-driven Quest with bounded fall
 ## Death Recaps (0.9.0.0)
 
 Hub's **Death Recaps** page adds local PvE review, Frontline targeter-job history through optional HUD 0.8.9.0, privacy, a compact popup and synthetic previews. Direct action details are experimental/off by default; unknown fatal attribution stays Unknown. [Evidence, settings and acceptance](docs/DEATH_RECAPS.md).
-

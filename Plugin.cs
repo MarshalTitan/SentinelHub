@@ -57,6 +57,7 @@ public sealed partial class Plugin : IDalamudPlugin
     private readonly WindowSystem windows = new("SentinelHub");
     private readonly Configuration.Configuration settings;
     private readonly SentinelCore.UI.ObsidianFonts fonts;
+    private readonly IDisposable appearance;
     private readonly FaultJournal faults = new();
     private readonly PluginDiscovery discovery;
     private readonly MainWindow window;
@@ -152,6 +153,7 @@ public sealed partial class Plugin : IDalamudPlugin
         deaths.Recorded+=deathWindow.Show;
         identifyMenu = new(ContextMenu, Objects, Client, Player, Framework, Data, settings, () => mounts.Ready && fashion.Ready, window.OpenIdentification, ()=>{window.ClearIdentification();inspector.Clear();}, faults,
             ticket=>{inspector.Select(ticket);window.OpenPlayerInspector();});
+        appearance = SentinelCore.UI.Appearance.Attach(Pi, "SentinelHub", true);
         fonts = new(Pi);
         window.Fonts = treasureWindow.Fonts = deathWindow.Fonts = notificationWindow.Fonts = partyReadinessWindow.Fonts = fonts;
         treasures.QueueChanged += timeline.Map;
@@ -214,7 +216,7 @@ public sealed partial class Plugin : IDalamudPlugin
         using(performance.Measure(HubService.TreasureMaps))treasures.Tick();
         using(performance.Measure(HubService.DeathRecaps))deaths.Tick();
         using(performance.Measure(HubService.Readiness))readiness.Tick();
-        if(expanded && settings.Theme == SentinelCore.UI.Obsidian.Theme && settings.Page == Configuration.HubPage.Dashboard)
+        if(expanded && SentinelCore.UI.Appearance.Resolve(settings.Theme) == SentinelCore.UI.Obsidian.Theme && settings.Page == Configuration.HubPage.Dashboard)
             window.SampleDashboard(readiness, opened);
         if(exportRequested){exportRequested=false;using(performance.Measure(HubService.Export))WriteExport();}
         timeline.InventoryBusy(readiness.InventoryActionPending);
@@ -233,6 +235,14 @@ public sealed partial class Plugin : IDalamudPlugin
     private void OnCommand(string _, string arguments)
     {
         var command=arguments.Trim();
+        if (command.Equals("appearance", StringComparison.OrdinalIgnoreCase) ||
+            command.Equals("themes", StringComparison.OrdinalIgnoreCase))
+        {
+            settings.Page = Configuration.HubPage.Appearance;
+            Open();
+            Save();
+            return;
+        }
         if(command.Equals("perf start",StringComparison.OrdinalIgnoreCase)){performance.Start();Chat.Print("[Sentinel Hub] Performance recording started (RAM only, ten-minute limit).");return;}
         if(command.Equals("perf report",StringComparison.OrdinalIgnoreCase)||command.Equals("perf stop",StringComparison.OrdinalIgnoreCase)){
             if(command.EndsWith("stop",StringComparison.OrdinalIgnoreCase))performance.Stop();
@@ -305,6 +315,6 @@ public sealed partial class Plugin : IDalamudPlugin
         windows.RemoveAllWindows();
         window.Dispose();
         fonts.Dispose();
+        appearance.Dispose();
     }
 }
-

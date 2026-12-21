@@ -53,10 +53,11 @@ public sealed class TreasureQueueWindow : Window, IDisposable
     public override void PreDraw()
     {
         PopWindowOverrides(); style.Pop();
-        if (modern && settings.Theme == 0 && settings.TreasureMaps.FloatingCollapsed)
+        var layout = Appearance.Resolve(settings.Theme);
+        if (modern && layout == 0 && settings.TreasureMaps.FloatingCollapsed)
             pendingSize = new(settings.TreasureMaps.FloatingWidth, settings.TreasureMaps.FloatingHeight);
-        modern = settings.Theme is 1 or 2;
-        obsidianScope = settings.Theme == Obsidian.Theme ? ObsidianStyle.Push(settings.Design, Fonts) : default;
+        modern = layout is 1 or 2;
+        obsidianScope = layout == Obsidian.Theme ? ObsidianStyle.Push(settings.Design, Fonts) : default;
         var scale = ImGuiHelpers.GlobalScale; var collapsed = modern && settings.TreasureMaps.FloatingCollapsed;
         Flags = modern ? SentinelModernWindowChrome.UseCustomHeader(ImGuiWindowFlags.None) : ImGuiWindowFlags.None;
         if (ObsidianStyle.Active) Flags |= ImGuiWindowFlags.NoBackground;

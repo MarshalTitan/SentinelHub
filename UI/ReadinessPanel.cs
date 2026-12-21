@@ -296,7 +296,9 @@ internal sealed class ReadinessPanel(ReadinessSettings settings, ReadinessContro
 
     internal static Vector4 ColourFor(ReadinessSeverity severity, ReadinessSettings settings) => severity switch
     {
+        ReadinessSeverity.Critical when Appearance.Styled && settings.CriticalColour == 0xFF8282FF => Obsidian.Color(Obsidian.Danger),
         ReadinessSeverity.Critical => ImGui.ColorConvertU32ToFloat4(settings.CriticalColour),
+        ReadinessSeverity.Warning when Appearance.Styled && settings.WarningColour == 0xFF63C8FF => Obsidian.Color(Obsidian.Gold),
         ReadinessSeverity.Warning => ImGui.ColorConvertU32ToFloat4(settings.WarningColour),
         ReadinessSeverity.Ready => SentinelThemePalette.Teal,
         _ => SentinelThemePalette.Muted,

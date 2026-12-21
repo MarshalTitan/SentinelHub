@@ -67,7 +67,7 @@ public sealed class DeathRecapsPanel(DeathSettings settings, Func<DeathView> vie
                 ImGui.TextWrapped(context); ImGui.TextWrapped(fatal); ImGui.TextWrapped(totals);
             }
         }
-        if (selected.Synthetic) ImGui.TextColored(new Vector4(1, .75f, .3f, 1), "SYNTHETIC PREVIEW");
+        if (selected.Synthetic) ImGui.TextColored(Obsidian.Color(Obsidian.Gold), "SYNTHETIC PREVIEW");
         if (compact && selected.PvP) Threat(selected, true);
     }
     private void Threat(DeathRecord selected, bool compact)

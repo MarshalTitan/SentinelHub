@@ -49,10 +49,59 @@ internal static partial class ObsidianTests
         };
     }
 
+    private static void AppearanceCases()
+    {
+        var context = ImGui.GetCurrentContext();
+        var io = ImGui.GetIO();
+        float oldScale = io.FontGlobalScale;
+        var original = Appearance.Current;
+        int frames = 0;
+        try
+        {
+            foreach (var theme in ThemeSpec.BuiltIns)
+            {
+                string before = theme.Export();
+                using var parent = Appearance.Preview(theme);
+                foreach (var scale in new[] { 1f, 2f })
+                foreach (var width in new[] { 310f, 900f })
+                for (int section = 0; section < 5; section++)
+                {
+                    var panel = new ThemeManagerPanel(section);
+                    io.FontGlobalScale = scale;
+                    for (int i = 0; i < 3; i++)
+                    {
+                        ImGui.NewFrame();
+                        ImGui.SetNextWindowPos(new Vector2(32, 32), ImGuiCond.Always);
+                        ImGui.SetNextWindowSize(new Vector2(width, 740) * scale, ImGuiCond.Always);
+                        ImGui.Begin("Appearance##HubThemeTest");
+                        try
+                        {
+                            var root = context.CurrentWindow;
+                            int styles = context.StyleVarStack.Size, colours = context.ColorStack.Size, fonts = context.FontStack.Size;
+                            panel.Draw(2);
+                            if (styles != context.StyleVarStack.Size || colours != context.ColorStack.Size ||
+                                fonts != context.FontStack.Size || Appearance.Current != theme ||
+                                i == 2 && (root.ScrollbarX || root.ContentSize.X > root.Size.X + 1))
+                                throw new Exception($"Appearance scope or layout mismatch in {theme.Name} section {section} at {width} × {scale}");
+                        }
+                        finally { ImGui.End(); }
+                        ImGui.Render();
+                        frames++;
+                    }
+                }
+                if (theme.Export() != before) throw new Exception("A theme preview mutated its source.");
+            }
+        }
+        finally { io.FontGlobalScale = oldScale; }
+        if (Appearance.Current != original) throw new Exception("Theme preview leaked across windows.");
+        Console.WriteLine($"PASS {frames} Hub Theme Manager preview frames, all built-ins, five sections, narrow and wide windows");
+    }
+
     internal static void Run()
     {
         void Require(bool condition) { if (!condition) throw new Exception("Dashboard regression"); }
         CompanionRegression();
+        AppearanceCases();
         var start = DateTimeOffset.FromUnixTimeSeconds(0);
         Require(HubOverview.OceanWindow(start) == "Boarding" && HubOverview.OceanWindow(start.AddMinutes(15)) == "105 min"
             && HubOverview.OceanWindow(start.AddSeconds(7199)) == "1 min");

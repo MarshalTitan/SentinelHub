@@ -132,8 +132,9 @@ public sealed partial class MainWindow : Window, IDisposable
     public override void PreDraw()
     {
         style.Pop();
-        modern = config.Theme is 1 or 2;
-        obsidian = config.Theme == Obsidian.Theme;
+        var layout = Appearance.Resolve(config.Theme);
+        modern = layout is 1 or 2;
+        obsidian = layout == Obsidian.Theme;
         var scale = ImGuiHelpers.GlobalScale;
         Flags = modern ? SentinelModernWindowChrome.UseCustomHeader(ImGuiWindowFlags.None) : ImGuiWindowFlags.None;
         if (obsidian) Flags |= ImGuiWindowFlags.NoBackground;
@@ -503,26 +504,22 @@ public sealed partial class MainWindow : Window, IDisposable
         foreach (var e in entries.Reverse()) ImGui.TextWrapped(e.At.ToLocalTime().ToString("T") + "  " + e.Code);
         if (Button("Clear recent Hub faults")) faults.Clear();
     }
+    private ThemeManagerPanel? themeManager;
     private void DrawAppearance()
     {
-        ImGui.TextWrapped("Appearance preferences apply to Hub. Consumers retain their own settings.");
-        var theme = config.Theme;
-        ImGui.SetNextItemWidth(-1);
-        if (ImGui.Combo("##Theme", ref theme, new[] { "Classic", "Modern 2", "Modern 3 / Obsidian" }, 3))
+        themeManager ??= new ThemeManagerPanel();
+        themeManager.Draw(config.Theme);
+        if (ImGui.CollapsingHeader("Hub window settings"))
         {
-            if (config.Collapsed) ToggleCollapse();
-            config.Theme = theme;
-            if (theme == Obsidian.Theme && frameSize.X < 910 * ImGuiHelpers.GlobalScale)
-                pendingSize = new Vector2(1084,702);
-            save();
+            if (obsidian) config.Design.Draw(save, false);
+            var reduced = config.ReducedMotion;
+            if (ObsidianStyle.Checkbox("Reduce Hub motion", ref reduced))
+            {
+                config.ReducedMotion = reduced;
+                save();
+            }
+            ImGui.TextWrapped("Hub respects Dalamud’s reduced motion preference.");
         }
-        if (obsidian) config.Design.Draw(save, false);
-        var reduced = config.ReducedMotion;
-        var changed = modern
-            ? SentinelModernSwitch.Draw("reduced", "Reduced motion", ref reduced, shell.Motion, ControlScale)
-            : ImGui.Checkbox("Reduced motion", ref reduced);
-        if (changed) { config.ReducedMotion = reduced; save(); }
-        ImGui.TextWrapped("Dalamud's reduced-motion preference also applies. Shared ecosystem preferences are planned; no consumer queries Hub to render.");
     }
     private void DrawAbout()
     {
@@ -615,4 +612,3 @@ public sealed partial class MainWindow : Window, IDisposable
     }
     public void Dispose() { style.Dispose(); shell.Dispose(); }
 }
-

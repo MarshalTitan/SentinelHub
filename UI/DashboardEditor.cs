@@ -25,7 +25,7 @@ public sealed partial class MainWindow
     internal Action<string, Vector2>? CardHandleMeasured { get; set; }
 
     internal bool ProfilesPinned => !more && !overview && config.Page == HubPage.Dashboard
-        && config.Theme == Obsidian.Theme && (Array.IndexOf(config.Cards!, "profiles") >= 0 || Array.IndexOf(config.Cards!, "SentinelProfiles") >= 0);
+        && Appearance.Resolve(config.Theme) == Obsidian.Theme && (Array.IndexOf(config.Cards!, "profiles") >= 0 || Array.IndexOf(config.Cards!, "SentinelProfiles") >= 0);
 
     internal void EditDashboard() => draft = new(config);
 
