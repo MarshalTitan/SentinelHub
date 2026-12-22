@@ -6,7 +6,7 @@ namespace SentinelHub.Ecosystem;
 internal enum FeedKind { Info, Success, Warning, Error, Deadline, Achievement, Interruption, Partner, Inventory }
 internal sealed record News(long At,FeedKind Kind,string Source,string Text,bool Read=false);
 internal sealed record SavedPlan(string Label,int Budget,List<string> Keys);
-internal sealed record LeveRun(string Title,long When,int Seconds,bool Credit,string Outcome);
+internal sealed record LeveRun(string Title,long When,int Seconds,bool Credit,string Outcome,uint Id=0);
 internal sealed record SessionTotals
 {
     public long From {get;set;}
@@ -34,8 +34,9 @@ internal sealed class Daybook
     public List<News> History=[];
     public HashSet<FeedKind> Muted=[];
     public int QuietStart=22,QuietEnd=7,Minutes=60,Retention=8,Reserve;
-    public bool Quiet,Surprise,AutoSnapshot,OwnLayout,Tooltips=true;
+    public bool Quiet,Surprise=false,AutoSnapshot=false,OwnLayout=false,Tooltips=true;
     public string Layout="";
+    public Dictionary<uint,int> Reservations=[];
     public List<string> Recent=[],Overview=[..Defaults];
     public HashSet<string> Hidden=[],Interests=[],Favourites=[];
     public List<SavedPlan> Plans=[];
@@ -91,6 +92,7 @@ internal sealed class Daybook
     public void Normalize()
     {
         if(Schema!=1)throw new InvalidDataException();
+        Reservations=Reservations.Where(x=>x.Key>0 && x.Value is >=1 and <=100).Take(100).ToDictionary(x=>x.Key,x=>x.Value);
         Overview=Overview.Concat(Defaults).Where(Defaults.Contains).Distinct().ToList();
         Retention=Math.Clamp(Retention,1,20);
         Minutes=Math.Clamp(Minutes,0,1440);
@@ -115,6 +117,24 @@ internal sealed class Itinerary
     internal void Accept(long now){Accepted=true;Approved=false;Started=now;}
     internal int Left(int minutes,long now)=>minutes==0?int.MaxValue:
         Math.Max(0,minutes-(int)Math.Floor(Math.Max(0,now-Started)/60d));
+    internal static bool Matches(PlanStep original,PlanStep live) =>
+        live.Valid && original.Key==live.Key && live.Cost<=original.Cost && original.Offer.GilCost==live.Offer.GilCost &&
+        original.Offer.Job==live.Offer.Job && original.Offer.Level==live.Offer.Level &&
+        original.Offer.Territory==live.Offer.Territory && original.Offer.Reward==live.Offer.Reward;
+    internal bool Fits(List<PlanStep> evidence,int minutes,long now)
+    {
+        if(Steps.Count is 0 or >24 || Current!="")return false;
+        var seen=new HashSet<string>();
+        long finish=minutes==0?long.MaxValue:(Accepted?Started:now)+60L*minutes;
+        foreach(var step in Steps){
+            var live=evidence.FirstOrDefault(y=>Matches(step,y));
+            if(live==null || !seen.Add(step.Key))return false;
+            now+=step.Cost*60L;
+            if(now>finish || live.Offer.DeadlineUtc>0 && now>live.Offer.DeadlineUtc ||
+                step.Offer.DeadlineUtc>0 && now>step.Offer.DeadlineUtc)return false;
+        }
+        return true;
+    }
     internal bool Refit(int minutes,long now,bool duty)
     {
         if(!Accepted || minutes==0 || duty)return false;

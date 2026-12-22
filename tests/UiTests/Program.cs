@@ -51,6 +51,51 @@ internal static partial class Program
                 Check(io.Fonts.Build(), "Font atlas");
                 ObsidianTests.Run();
                 DashboardEditorTests(font);
+                {
+                    var settings=new HubSettings{Cards=["planning","workflows"],Shortcuts=["SentinelAzure"],ActiveLayout="Saved",FollowActivity=true};
+                    settings.Layouts["Saved"]=new(){Cards=["readiness"]};
+                    var prior=JsonSerializer.Serialize(DashboardScope.Capture(settings));
+                    settings.Cards=["activity"];settings.Shortcuts=[];settings.ActiveLayout="Other";settings.Layouts.Clear();
+                    settings.Privacy=true;settings.FollowActivity=false;
+                    var copy=settings.ForSharedSave(prior);
+                    Check(copy.Privacy && copy.FollowActivity && copy.ActiveLayout=="Saved" && copy.Layouts["Saved"].Cards.Single()=="readiness" &&
+                        copy.Cards!.SequenceEqual(["planning","workflows"]) && copy.Shortcuts!.Single()=="SentinelAzure" &&
+                        settings.Cards.Single()=="activity" && settings.Layouts.Count==0 && settings.ForSharedSave("")==settings,"Character layout isolation");
+                    Check(MainWindow.DeliveryCost(5,-1,-1,[(53,3),(27,1)])==106m,"Whole purchase units");
+                    Check(MainWindow.CombineDeliveries(new(){{1,3},{2,1}},new(){{1,new(){{9,2}}},{2,new(){{9,3}}}})[9]==9,"Shared leve needs");
+                    var journal=new MainWindow.LeveJournalState();
+                    static string TestTitle(ushort id)=>id==21?"Route":"Other";
+                    Check(journal.Read(1,100,[],null,TestTitle)==null && journal.Read(1,101,[21],null,TestTitle)==null &&
+                        journal.Read(1,102,[21],"Route",TestTitle)==null && journal.Read(1,103,[],null,TestTitle) is {Id:21,Seconds:1,When:102} &&
+                        journal.Read(1,104,[],"Route",TestTitle)==null,"Journal receipt before change, deduplication");
+                    journal.Read(1,105,[21],null,TestTitle);
+                    Check(journal.Read(2,106,[],"Route",TestTitle)==null,"Character change cannot credit another player's journal");
+                    journal.Read(2,107,[21,22],null,TestTitle);
+                    Check(journal.Read(2,108,[],"Route",TestTitle)==null,"Ambiguous journal changes");
+                    journal.Read(2,109,[21],null,TestTitle);
+                    Check(journal.Read(2,110,[],null,TestTitle)==null && journal.Read(2,111,[],"Other",TestTitle)==null,"No credit for removal or mismatch");
+                    var scaleBefore=io.FontGlobalScale;
+                    var renders=0;
+                    foreach(var style in ThemeSpec.BuiltIns.Append(ThemeSpec.BuiltIns[2] with {Name="Personal",Accent=ThemeSpec.BuiltIns[1].Accent,ReducedMotion=true}))
+                    foreach(var scale in new[]{1f,1.5f,2f}){
+                        using var active=Appearance.Preview(style);
+                        var config=new HubSettings{Theme=Math.Clamp((int)style.Kind,0,2),Page=HubPage.Planning};
+                        using var win=new MainWindow(config,()=>HubSnapshot.Unknown,new FaultJournal(),()=>{},()=>{},(_,_)=>false,()=>{},()=>true,()=>font);
+                        var flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
+                        void Assign(string name,object value)=>typeof(MainWindow).GetField(name,flags)!.SetValue(win,value);
+                        Assign("deskAttached",true);Assign("owner",42UL);
+                        Assign("search",Activator.CreateInstance(typeof(MainWindow).GetNestedType("SearchData",System.Reflection.BindingFlags.NonPublic)!,true)!);
+                        io.FontGlobalScale=scale;
+                        foreach(var tab in new[]{"plan","today","search","alerts","sessions","leves","backups","updates","settings"}){
+                            win.OpenDesk(tab);
+                            for(int passes=0;passes<3;passes++)Frame(win,new(960,780),scale);
+                            Check(config.Page==HubPage.Planning && ImGui.GetDrawData().TotalVtxCount>0,"Planning page "+tab+" did not render");
+                            renders++;
+                        }
+                    }
+                    io.FontGlobalScale=scaleBefore;
+                    Console.WriteLine($"PASS {renders} signed-in planning page combinations, layout isolation, delivery costing and reservations");
+                }
                 DeathRecapUiTests.Run(font);
                 ReadinessUiTests.Run();
                 CollectionListUiTests.Run();
@@ -574,4 +619,3 @@ internal static partial class Program
         ImGui.Render();
     }
 }
-

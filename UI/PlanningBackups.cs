@@ -143,7 +143,7 @@ public sealed partial class MainWindow
         if(ImGui.Checkbox("Back up selected preferences before restore",ref book.AutoSnapshot))Touch();
         if(ImGui.SliderInt("Restore points to retain",ref book.Retention,1,20))Touch();
         if(previewPoint is {} point){
-            ImGui.Separator();ImGui.TextWrapped("Preview · "+point.Label);
+            ImGui.Separator();ImGui.TextWrapped("Preview · "+(privateMode?"Private restore point":point.Label));
             foreach(var p in point.Parts){
                 if(!previewParts.TryGetValue(p.Plugin,out var prior)){ImGui.TextWrapped(p.Plugin+" · incompatible version, unavailable or rejected");continue;}
                 bool selected=chosenParts.Contains(p.Plugin);
@@ -158,7 +158,7 @@ public sealed partial class MainWindow
         }
         for(int i=0;i<book.Points.Count;i++){
             var p=book.Points[i];
-            ImGui.PushID(i);ImGui.Separator();ImGui.TextWrapped($"{p.Label} · {DateTimeOffset.FromUnixTimeSeconds(p.Created).LocalDateTime:g} · {p.Parts.Length} plugins");
+            ImGui.PushID(i);ImGui.Separator();ImGui.TextWrapped($"{(privateMode?"Private restore point":p.Label)} · {DateTimeOffset.FromUnixTimeSeconds(p.Created).LocalDateTime:g} · {p.Parts.Length} plugins");
             if(ImGui.SmallButton("Preview"))Later(()=>Preview(p));
             ImGui.SameLine();if(ImGui.SmallButton("Export to clipboard")){ImGui.SetClipboardText(p.Portable());message="Copied portable preferences without the local label.";}
             ImGui.PopID();

@@ -199,8 +199,8 @@ public sealed partial class MainWindow
         }
         ImGui.TextWrapped("Masks local roster and partner details and asks participating plugins to suppress private summaries. Sharing permissions stay in their owning plugins.");
         if(ImGui.Checkbox("Character-specific dashboard and shortcuts",ref book.OwnLayout)){
-            if(book.OwnLayout){priorLayout=LayoutSnapshot();book.Layout=priorLayout;}
-            else if(priorLayout!=""){RestoreLayout(priorLayout);priorLayout="";}
+            if(book.OwnLayout){priorLayout=ScopeSnapshot();book.Layout=priorLayout;}
+            else if(priorLayout!=""){RestoreScope(priorLayout);priorLayout="";}
             Touch();
         }
         if(ImGui.Checkbox("Show planner tooltips",ref book.Tooltips))Touch();
@@ -223,6 +223,7 @@ public sealed partial class MainWindow
     {
         if(ImGui.Button("Health and update checks"))Navigate((int)HubPage.Dependencies);
         ImGui.TextWrapped(healthView().CatalogStatus);
+        ImGui.TextWrapped("Release highlights included with this Hub version. Check Health for live catalog availability.");
         foreach(var plugin in snapshot().Plugins){
             string id=plugin.Component.Id;
             var health=healthView().Checks.FirstOrDefault(x=>x.Id==id);
@@ -230,7 +231,7 @@ public sealed partial class MainWindow
             ImGui.TextWrapped(ReleaseText.GetValueOrDefault(id,plugin.Component.Purpose));
             if(plugin.State==Presence.Loaded){
                 ImGui.PushID(id);
-                if(ImGui.SmallButton("Open"))OpenDashboardItem(DashboardItem.Get(id));
+                if(ImGui.SmallButton("Open")){if(id=="SentinelHub")Navigate((int)HubPage.Dashboard);else OpenDashboardItem(DashboardItem.Get(id));}
                 ImGui.SameLine();if(ImGui.SmallButton("Report Issue"))Later(()=>Report(id));
                 ImGui.PopID();
             }

@@ -62,6 +62,7 @@ public sealed partial class MainWindow
     internal void BindDesk()
     {
         deskAttached=true;
+        BindReservations();
         if(Workflows!=null)Workflows.Dispatched+=ConfirmDispatched;
         privateMode=config.Privacy;
         var events=SentinelSignals.Listen(Plugin.Pi,s=>{if(owner!=0 && incoming.Count<256)incoming.Enqueue(s);});
@@ -118,12 +119,12 @@ public sealed partial class MainWindow
     }
     internal void EndDesk()
     {
-        Workflows?.ClearGroup();waitingStart=null;approvalKey=null;lastFit=0;
+        ClearLeveJournal();cancelPaused=false;Workflows?.ClearGroup();waitingStart=null;approvalKey=null;lastFit=0;
         seenGoals.Clear();seenPets.Clear();seenMounts.Clear();observedGoals=observedCollections=false;
         collectionAt=planAt=place=job=0;jobLevel=0;fishMinutes=-1;weeklyMax=0;
-        if(owner!=0 && book.OwnLayout && draft==null)book.Layout=LayoutSnapshot();
+        if(owner!=0 && book.OwnLayout && draft==null)book.Layout=ScopeSnapshot();
         Touch();FlushDesk();
-        if(priorLayout!="")RestoreLayout(priorLayout);
+        if(priorLayout!="")RestoreScope(priorLayout);
         owner=0;bookPath=priorLayout="";book=new();current=null;itinerary=new();queued=null;incoming.Clear();
         evidence.Clear();balances.Clear();wallet=[];roster=null;stock=null;allowances=weekly=-1;craftsBaseline=gatherBaseline=-1;
         previousGil=-1;leveTask="";leveStart=sampleAt=refreshAt=planAt=nextAllowance=toastUntil=0;
@@ -150,7 +151,7 @@ public sealed partial class MainWindow
                 book.Normalize();
             }
         }catch{book=new();readOnly=true;message="Saved history could not be validated. The original is preserved.";}
-        if(book.OwnLayout){priorLayout=LayoutSnapshot();RestoreLayout(book.Layout);}
+        if(book.OwnLayout){priorLayout=ScopeSnapshot();RestoreScope(book.Layout);}
         writeAt=Clock+30;
     }
     private void Notify(FeedKind kind,string source,string text)
@@ -170,7 +171,7 @@ public sealed partial class MainWindow
         if(s.Kind==SignalKind.LeveCompleted && s.Source==SignalSource.Leves)
         {
             current.Leves++;
-            if(leveTask!="")RecordLeve(true,"Reward observed");
+            RecordLeveReceipt();
         }
         if(s.Kind==SignalKind.ActivityCompleted)current.Workflows++;
         if(s.Kind is SignalKind.ConfirmedS or SignalKind.ConfirmedA)current.Hunts++;
@@ -190,6 +191,10 @@ public sealed partial class MainWindow
         if(ok)book.Remember("Leve/"+leveTask,elapsed);
         leveStart=0;Touch();
     }
+    internal static bool CanBeginWorkflow() => Plugin.Client.IsLoggedIn && Plugin.Player.IsLoaded && Plugin.Player.ContentId!=0 &&
+        !Plugin.Condition[ConditionFlag.BetweenAreas] && !Plugin.Condition[ConditionFlag.BetweenAreas51] &&
+        !Plugin.Condition[ConditionFlag.BoundByDuty] && !Plugin.Condition[ConditionFlag.BoundByDuty56] &&
+        !Plugin.Condition[ConditionFlag.InCombat] && !Plugin.Client.IsPvPExcludingDen;
     internal void DesktopTick(ReadinessController controller,bool visible)
     {
         try
@@ -198,7 +203,7 @@ public sealed partial class MainWindow
             if(Plugin.Client.IsLoggedIn && (!Plugin.Player.IsLoaded || Plugin.Player.ContentId==0))return;
             var id=Plugin.Client.IsLoggedIn?Plugin.Player.ContentId:0;
             if(owner!=id)SwitchCharacter(id);
-            if(owner==0)return;
+            if(owner==0 || !deskAttached)return;
             if(current==null || current.Date!=DateOnly.FromDateTime(DateTime.Now))
             {
                 current=new(){From=now,Until=now};book.Sessions.Add(current);Touch();
@@ -229,10 +234,10 @@ public sealed partial class MainWindow
                 place=Plugin.Client.TerritoryType;job=self.ClassJob.RowId;jobLevel=self.Level;
                 if(!fallen && self.IsDead)current.Deaths++;
                 fallen=self.IsDead;
-                SampleNative();
+                SampleNative();ObserveLeveJournal();
                 if(now>=refreshAt)
                 {
-                    refreshAt=now+5;
+                    refreshAt=now+(visible || itinerary.Accepted ? 5 : 15);
                     try{
                         var info=controller.DashboardReadings();
                         if(info.Free is <=5 && free is null or >5)Notify(FeedKind.Inventory,"Inventory","Five or fewer free slots");
@@ -251,7 +256,7 @@ public sealed partial class MainWindow
             }
             if(now>=writeAt)
             {
-                if(book.OwnLayout && draft==null)book.Layout=LayoutSnapshot();
+                if(book.OwnLayout && draft==null)book.Layout=ScopeSnapshot();
                 writeAt=now+60;FlushDesk();
             }
         }

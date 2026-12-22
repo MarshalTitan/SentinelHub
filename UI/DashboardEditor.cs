@@ -251,6 +251,8 @@ public sealed partial class MainWindow
             return (PvPActivity, $"{PvPCompleted} duties completed this login · {PvPDeaths} deaths observed");
         switch (item.Page)
         {
+            case HubPage.Planning:
+                return ($"{evidence.Count} current suggestions", "Daily overview, sessions and plans");
             case HubPage.Workflows:
                 return ($"{Workflows?.ActiveCount??0} active or paused", "Supervise queues and stop automations");
             case HubPage.TreasureMaps:

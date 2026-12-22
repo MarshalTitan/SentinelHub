@@ -15,6 +15,7 @@ public sealed partial class MainWindow
     internal WorkflowBoard? Workflows { get; set; }
     private DashboardDraft? activityLayout;
     private string? expandedError;
+    private bool cancelPaused;
 
     // A temporary activity selection must never overwrite the user's default or any saved card.
     internal void UpdateActivityLayout()
@@ -65,13 +66,14 @@ public sealed partial class MainWindow
             }
         }
         if(ImGui.Button("Report Issue"))Later(()=>Report(""));
+        ImGui.Checkbox("Also cancel paused queues",ref cancelPaused);
         ImGui.PushStyleColor(ImGuiCol.Text,Color(Danger));
         try
         {
-            if (ImGui.Button("Stop All Sentinel Automations",new System.Numerics.Vector2(-1,0))) board.StopAll();
+            if (ImGui.Button("Stop All Sentinel Automations",new System.Numerics.Vector2(-1,0))) {board.StopAll(cancelPaused);cancelPaused=false;}
         }
         finally { ImGui.PopStyleColor(); }
-        ImGui.TextWrapped("Stops running Sentinel workflows that support cancellation. Paused queues stay saved. Actions already sent to the game may finish.");
+        ImGui.TextWrapped("Stops running Sentinel workflows that support cancellation. Paused queues stay saved unless selected above. Actions already sent to the game may finish.");
         if (board.Feedback.Length>0) ImGui.TextWrapped(board.Feedback);
         if (board.ActiveCount==0) ImGui.TextDisabled("No active workflows reported.");
         foreach (var row in board.Rows.OrderByDescending(x=>x.Value.Active).ThenBy(x=>x.Key))

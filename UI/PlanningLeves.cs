@@ -35,13 +35,8 @@ public sealed partial class MainWindow
             index.Routes[l.RowId]=new(l.RowId,title,l.ClassJobLevel,l.AllowanceCost,(int)l.LeveAssignmentType.RowId,area,
                 l.ExpReward,l.GilReward,coverage.GetValueOrDefault(l.RowId,"Unsupported"),[]);
         }
-        foreach(var c in data.GetExcelSheet<S.CraftLeve>()){
-            if(!index.Routes.TryGetValue(c.Leve.RowId,out var route))continue;
-            for(int i=0;i<4;i++){
-                var item=c.Item[i].RowId;var count=c.ItemCount[i];
-                if(item>0 && count>0)route.Materials[item]=route.Materials.GetValueOrDefault(item)+count;
-            }
-        }
+        foreach(var (id,items) in DeliveryItems(data))
+            if(index.Routes.TryGetValue(id,out var route))index.Routes[id]=route with {Materials=items};
     }
     private uint pickedLeve,otherLeve;
     private string leveFilter="";
@@ -57,10 +52,11 @@ public sealed partial class MainWindow
             if(nextAllowance>Clock && allowances<100)ImGui.TextWrapped($"Next three in {TimeSpan.FromSeconds(nextAllowance-Clock):g} · estimated cap {DateTimeOffset.FromUnixTimeSeconds(cap).LocalDateTime:g}");
         }else ImGui.TextDisabled("Allowance reading unavailable");
         if(ImGui.SliderInt("Planning reserve",ref book.Reserve,0,100))Touch();
-        ImGui.TextWrapped("Set the spending limit separately in Leves. Listed base rewards can vary. Observations time the workflow, including waits. A reward signal does not prove unattended completion.");
+        ImGui.TextWrapped("Set the spending limit separately in Leves. Listed base rewards can vary. Matched journal entries time acceptance to reward, including waits. A missing duration means acceptance was not observed. A reward signal does not prove unattended completion.");
         if(ImGui.Button("Open Sentinel Leves"))OpenDashboardItem(DashboardItem.Get("SentinelLeves"));
         ImGui.SameLine();if(ImGui.Button("Achievement progress"))OpenDashboardItem(DashboardItem.Get("SentinelGoals"));
         if(!IndexReady())return;
+        DrawReservations();
         ImGui.InputTextWithHint("##route","Title, area, job group or ID",ref leveFilter,80);
         ImGui.Checkbox("Current job and level",ref jobOnly);
         if(ImGui.BeginCombo("Rank by",LeveOrder[leveSort])){
@@ -76,7 +72,7 @@ public sealed partial class MainWindow
         double Score(RouteInfo x)=>leveSort switch{
             1=>(double)x.Xp/Math.Max(1,x.Cost),2=>(double)x.Gil/Math.Max(1,x.Cost),
             3=>counts.GetValueOrDefault(x.Title).ok,4=>counts.GetValueOrDefault(x.Title).failed,
-            5=>-(book.Typical("Leve/"+x.Title)??int.MaxValue),
+            5=>-(book.Typical("Leve/ID/"+x.Id)??book.Typical("Leve/"+x.Title)??int.MaxValue),
             _=>(x.Coverage.StartsWith("Implemented",StringComparison.Ordinal)?200:0)+x.Level+(allowances-book.Reserve>=x.Cost?100:0)};
         var eligible=search!.Routes.Values.Where(x=>(!jobOnly || x.For(job,jobLevel)) && (leveGoal==0 || x.Type==LeveGoals[leveGoal]) &&
                 (leveFilter=="" || x.Title.Contains(leveFilter,StringComparison.OrdinalIgnoreCase) || x.Type.Contains(leveFilter,StringComparison.OrdinalIgnoreCase)
@@ -89,14 +85,14 @@ public sealed partial class MainWindow
             ImGui.PopID();
         }
         if(ImGui.CollapsingHeader("Recent outcomes"))foreach(var x in book.Leves.Take(40))
-            ImGui.TextWrapped($"{DateTimeOffset.FromUnixTimeSeconds(x.When).LocalDateTime:g} · {x.Title} · {x.Outcome} · {TimeSpan.FromSeconds(x.Seconds):g}");
+            ImGui.TextWrapped($"{DateTimeOffset.FromUnixTimeSeconds(x.When).LocalDateTime:g} · {x.Title} · {x.Outcome} · {(x.Seconds>0?TimeSpan.FromSeconds(x.Seconds).ToString("g"):"—")}");
     }
     private void RouteDetails(RouteInfo route)
     {
         ImGui.PushID((int)route.Id+100000);
         ImGui.Separator();
         ImGui.TextWrapped($"{route.Title} · {route.Type} · {route.Area} · {route.Coverage}");
-        var records=book.Leves.Where(x=>x.Title==route.Title).ToArray();
+        var records=book.Leves.Where(x=>x.Id==0?x.Title==route.Title:x.Id==route.Id).ToArray();
         var elapsed=records.Where(x=>x.Credit && x.Seconds>0).Select(x=>x.Seconds).ToList();
         double minutes=elapsed.Count>0?elapsed.Average()/60:0;
         string Rate(long n,double d)=>n>0 && d>0?(n/d).ToString("N1"):"unknown";
@@ -104,16 +100,7 @@ public sealed partial class MainWindow
         if(allowances<0 || allowances-book.Reserve<route.Cost)ImGui.TextWrapped("Allowance balance unavailable or below reserve.");
         ImGui.TextWrapped($"{elapsed.Count} timed rewards · {records.Count(x=>!x.Credit)} interruptions · "+
             (minutes>0?$"~{minutes:N1} min · XP/min {Rate(route.Xp,minutes)} · gil/min {Rate(route.Gil,minutes)}":"Duration unknown"));
-        long cost=0;bool known=route.Materials.Count>0;
-        foreach(var p in route.Materials){
-            int unit=book.MaterialCosts.GetValueOrDefault(p.Key,-1);
-            if(ImGui.InputInt($"Cost per unit · {p.Value} × {ItemLabel(p.Key)}##{p.Key}",ref unit))
-            {book.MaterialCosts[p.Key]=Math.Clamp(unit,-1,999999999);Touch();}
-            if(unit<0)known=false;else cost+=p.Value*(long)unit;
-        }
-        if(route.Materials.Count>0)ImGui.TextWrapped(known&&route.Gil>0?
-            $"One delivery · materials ~{cost:N0} gil · base net ~{route.Gil-cost:N0} before travel":
-            "Enter unit prices for an estimate. −1 means unknown. HQ and repeat bonuses excluded.");
+        if(route.Materials.Count>0)DeliveryBudget(route);
         ImGui.PopID();
     }
 }

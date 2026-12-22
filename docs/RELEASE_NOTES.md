@@ -1,3 +1,11 @@
+# Sentinel Hub 0.19.0.1
+
+- Choose **What should I do next?** on the dashboard or run `/shub plan`. Select time and interests, review the observations supporting each suggestion and edit their order. Approved plans can be sent to Scheduler as calendar entries. Starting a configured workflow is a separate action.
+- Open `/shub today`, `/shub sessions`, `/shub alerts` or `/shub search` for the daily overview, local observed changes, notification history and game data search. Unavailable integrations limit the readings.
+- Use **Active Workflows** to pause eligible queues, resume matching tasks, review conflicts, stop automations and prepare local Rewind reports. Owners keep their approvals.
+- Open `/shub leves` to compare rewards, costs and observed times. Use explicit delivery reservations to flag needs in Inventory. A partial route or an observed reward is not proof of unattended support.
+- Save dashboard layouts per character and review selective preferences with `/shub backups`. Portable backups are limited to compatible, explicitly supported settings. This does not back up credentials or game history.
+
 # Sentinel Hub 0.18.0.1
 
 - Open Active Workflows from the dashboard or /shub workflows to see live progress, timing and controls reported by compatible plugins. Stop All cancels running workflows through the owning plugins. Check unresponsive providers manually.
@@ -204,3 +212,4 @@ Privacy maintenance: bundle Core 0.4.1.1 with project copyright attribution. Run
 - Preserves Treasure Maps and prior performance fixes. No extra enemy targeting scans, live target advice, movement/combat actions, telemetry or uploads.
 
 Automated policy, packet and native-UI fixtures run alongside existing regressions. Native game attribution, Frontline observations and movement acceptance remain explicitly pending; see docs/DEATH_RECAPS.md. Core/UI stay pinned at 0.4.1.
+

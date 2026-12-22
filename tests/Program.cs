@@ -51,6 +51,33 @@ Test("supervised workflows recheck identity, isolate faults and stop active queu
     board.Reset(); Check(board.Rows.Count==0 && board.ActiveCount==0);
     board.Tick(true,HubSnapshot.Unknown,10,5); Check(board.Rows.Count==0);
 });
+Test("schedule refuses changed evidence, duplicates, expired deadlines and elapsed budget",()=>{
+    long now=1800000000;
+    var a=new SentinelCore.Ipc.PlanStep("SentinelWorkshop",new("Craft","Make","Open","Supplies",5));
+    var b=new SentinelCore.Ipc.PlanStep("SentinelGoals",new("Achievement","Collect","Near","Prize",5,DeadlineUtc:now+420));
+    var z=new Itinerary{Steps=[a,b]};
+    Check(!z.Fits([a,b],15,now));
+    z.Steps=[b,a];
+    Check(z.Fits([a,b],10,now) && !z.Fits([b],10,now));
+    Check(!z.Fits([b,a with {Offer=a.Offer with {GilCost=42}}],10,now));
+    z.Accept(now);Check(!z.Fits([a,b],10,now+61));
+    z.Steps=[a,a];Check(!z.Fits([a,b],0,now));
+    var history=new Daybook{Reservations=new(){{0,5},{2,1},{3,101}}};
+    history.Normalize();Check(history.Reservations.Count==1 && history.Reservations[2]==1);
+});
+Test("group resume stays bound to paused task and explicit paused stop",()=>{
+    var state=new SentinelCore.Ipc.WorkflowState("Running","A",CanPause:true,CanStop:true);
+    var view=StatusPolicy.Build([Loaded("SentinelWorkshop")],true,_=>Response.Ready);
+    var sent=new List<string>();
+    var board=new WorkflowBoard(id=>id=="SentinelWorkshop"?state:null,(_,a)=>{sent.Add(a);return true;},_=>false,_=>false);
+    board.PauseAll();board.Tick(false,view,1,1);Check(board.PausedAny);
+    state=state with {Phase="Paused",CanResume=true,Task="B"};
+    board.ResumeAll();board.Tick(false,view,2,2);Check(!board.PausedAny && sent.SequenceEqual(["Pause"]));
+    board.StopAll(true);board.Tick(false,view,3,3);Check(sent.SequenceEqual(["Pause","Stop"]));
+    state=state with {Phase="Running"};board.PauseAll();board.Tick(false,view,4,4);
+    state=state with {Phase="Paused"};board.ResumeAll();board.Tick(false,view,5,5);
+    Check(sent.Last()=="Resume" && !board.PausedAny);
+});
 DeathTests.Run(Test);
 CompanionTests.Run(Test, Check);
 ReadinessCollectionTests.Run(Test);

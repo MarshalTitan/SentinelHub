@@ -167,7 +167,7 @@ public sealed partial class MainWindow
             {
                 if(itemDetails is {} facts){
                     Plugin.Icons.Draw(GameIconKind.Item,h.Item,new(42,42));
-                    ItemInspector.Tooltip(Plugin.Icons,facts,book.Tooltips);
+                    ItemInspector.Tooltip(Plugin.Icons,privateMode?facts with {Storage=""}:facts,book.Tooltips);
                     ImGui.SameLine();ImGui.TextWrapped(facts.Nq<0?"Stock unknown":$"{facts.Nq} NQ · {facts.Hq} HQ (observed)");
                     if(!privateMode)ImGui.TextWrapped(facts.Storage);
                     if(facts.Reserved>=0)ImGui.TextWrapped($"Reported reservations · {facts.Reserved}");

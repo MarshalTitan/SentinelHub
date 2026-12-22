@@ -112,6 +112,13 @@ public sealed partial class MainWindow
         if(fishMinutes is >0 and <=90 && !live.Any(x=>x.Offer.Category=="Fishing"))
             Add("SentinelScheduler",new("Fishing","Prepare for fishing",$"Window in {fishMinutes} minutes","Check bait and route",Math.Min(10,fishMinutes),90,55,1,0,Clock+60L*fishMinutes));
         evidence=live.Where(x=>x.Valid).DistinctBy(x=>x.Key).ToList();
+        if(itinerary.Steps.RemoveAll(x=>(x.Plugin=="SentinelDuo" || x.Offer.Category=="Duo") &&
+            !evidence.Any(y=>y.Key==x.Key))>0)
+        {
+            if(!itinerary.Steps.Any(x=>x.Key==itinerary.Current))itinerary.Current="";
+            itinerary.Approved=false;approvalKey=null;
+            message="Shared activity no longer available. Review your remaining plan.";
+        }
         planAt=Clock;
     }
     private static string Short(string value)=>value.Length>156?value[..156]:value;
@@ -124,7 +131,7 @@ public sealed partial class MainWindow
         approvalKey=null;
         message=rows.Count>0?"Review suggestions. No gameplay actions were started.":"No matching observations fit. Change the duration or enable a related plugin.";
     }
-    private bool StillLive(PlanStep x)=>Clock-planAt<=15 && evidence.Any(p=>p.Key==x.Key && (p.Offer.DeadlineUtc==0 || p.Offer.DeadlineUtc>Clock));
+    private bool StillLive(PlanStep x)=>Clock-planAt<=15 && evidence.Any(p=>Itinerary.Matches(x,p) && (p.Offer.DeadlineUtc==0 || p.Offer.DeadlineUtc>Clock));
     private void ConfirmDispatched(string id,string command,bool ok)
     {
         if(command!="Start" || waitingStart is not {} pending || pending.Id!=id)return;
@@ -135,7 +142,8 @@ public sealed partial class MainWindow
     }
     private void Schedule()
     {
-        if(itinerary.Current!="" || !itinerary.Approved || !itinerary.Accepted || itinerary.Steps.Count==0 || !itinerary.Steps.All(StillLive)){
+        RefreshEvidence();
+        if(!itinerary.Approved || !itinerary.Accepted || !itinerary.Fits(evidence,book.Minutes,Clock)){
             message="Review the plan again. Approval or a current observation is missing.";return;
         }
         try{
@@ -168,6 +176,9 @@ public sealed partial class MainWindow
     }
     private void ReviewPlan()
     {
+        bool active=itinerary.Current!="" || waitingStart!=null;
+        if(active)ImGui.TextWrapped("Timing an activity. Mark it finished before editing the plan.");
+        ImGui.BeginDisabled(active);
         if(ImGui.BeginCombo("Available playtime",Budgets.FirstOrDefault(x=>x.Time==book.Minutes).Label??$"{book.Minutes} minutes"))
         {
             foreach(var (duration,label) in Budgets)
@@ -191,6 +202,7 @@ public sealed partial class MainWindow
         }
         if(ImGui.Button(itinerary.Steps.Count==0?"Generate plan":"Generate another plan"))Later(Generate);
         ImGui.SameLine();ImGui.TextUnformatted($"{evidence.Count} current suggestions");
+        ImGui.EndDisabled();
         if(itinerary.Steps.Count!=0)
         {
             var total=itinerary.Steps.Sum(x=>x.Cost);
@@ -199,7 +211,7 @@ public sealed partial class MainWindow
             if(!itinerary.Accepted){
                 if(ImGui.Button("Accept plan")){
                     if(book.Minutes>0 && total>book.Minutes)message="Remove steps to fit the selected time.";
-                    else if(!itinerary.Steps.All(StillLive))message="Refresh the plan before accepting stale evidence.";
+                    else if(Clock-planAt>15 || !itinerary.Fits(evidence,book.Minutes,Clock))message="Refresh or reorder the plan to fit current evidence and deadlines.";
                     else{itinerary.Accept(Clock);message="Accepted as suggestions only.";}
                 }
             }else{
@@ -209,7 +221,7 @@ public sealed partial class MainWindow
             ImGui.InputTextWithHint("##saved-plan","Plan name",ref planName,48);ImGui.SameLine();
             if(ImGui.Button("Save plan") && planName.Trim().Length>0 && !planName.Contains('#'))
             {
-                var keys=itinerary.Steps.Where(x=>x.Offer.Category!="Duo").Select(x=>x.Key).ToList();
+                var keys=itinerary.Steps.Where(x=>x.Plugin!="SentinelDuo" && x.Offer.Category!="Duo").Select(x=>x.Key).ToList();
                 if(keys.Count==0)message="Partner details remain session-only.";
                 else{
                     book.Plans.RemoveAll(x=>x.Label==planName.Trim());book.Plans.Insert(0,new(planName.Trim(),book.Minutes,keys));
@@ -227,19 +239,22 @@ public sealed partial class MainWindow
                     if(o.DeadlineUtc>0)ImGui.TextWrapped("Due "+DateTimeOffset.FromUnixTimeSeconds(o.DeadlineUtc).LocalDateTime.ToString("g"));
                     if(o.TravelMinutes>0 || o.GilCost>=0)ImGui.TextWrapped($"Travel ~{o.TravelMinutes} min · "+(o.GilCost>=0?$"{o.GilCost} gil":"Fare unknown"));
                     if(ImGui.SmallButton("Open relevant plugin"))OpenStep(x);
+                    if(!active){
                     ImGui.SameLine();
                     if(ImGui.SmallButton("Replace activity")){Replace(i);break;}
                     if(ImGui.SmallButton("Remove activity")){ChangeStep(i,-1);break;}
                     if(i>0){ImGui.SameLine();if(ImGui.SmallButton("Up")){ChangeStep(i,i-1);break;}}
                     if(i+1<itinerary.Steps.Count){ImGui.SameLine();if(ImGui.SmallButton("Down")){ChangeStep(i,i+1);break;}}
+                    }
                     if(!StillLive(x) && itinerary.Current!=x.Key){ImGui.TextWrapped("This observation expired. Regenerate before starting.");continue;}
                     if(!itinerary.Accepted)continue;
                     if(itinerary.Current==x.Key && ImGui.Button("Mark finished")){
-                        if(o.Category!="Duo")book.Remember(x.Key,(int)(Clock-itinerary.StepStart));
+                        if(x.Plugin!="SentinelDuo" && o.Category!="Duo")book.Remember(x.Key,(int)(Clock-itinerary.StepStart));
                         itinerary.Steps.RemoveAt(i);itinerary.Current="";itinerary.Approved=false;
                         itinerary.Refit(book.Minutes,Clock,unsafeSession);Touch();break;
                     }
-                    if(itinerary.Current!="" || !itinerary.Approved)continue;
+                    if(active || !itinerary.Approved)continue;
+                    if(!itinerary.Fits(evidence,book.Minutes,Clock)){ImGui.TextWrapped("Time or evidence changed. Review your plan.");continue;}
                     if(ImGui.Button("Start selected activity"))approvalKey=x.Key;
                     if(approvalKey==x.Key){
                         var w=Workflows?.Rows.GetValueOrDefault(x.Plugin);
@@ -258,7 +273,7 @@ public sealed partial class MainWindow
                 }finally{ImGui.PopID();}
             }
         }
-        if(ImGui.CollapsingHeader("Saved plans"))foreach(var plan in book.Plans.ToArray()){
+        if(!active && ImGui.CollapsingHeader("Saved plans"))foreach(var plan in book.Plans.ToArray()){
             ImGui.PushID(plan.Label);
             if(ImGui.SmallButton("Load")){
                 var matches=plan.Keys.Select(k=>evidence.FirstOrDefault(s=>s.Key==k)).OfType<PlanStep>().ToList();
@@ -266,7 +281,7 @@ public sealed partial class MainWindow
                 message=$"Restored {matches.Count}/{plan.Keys.Count} activities with current evidence.";
             }
             ImGui.SameLine();if(ImGui.SmallButton("Delete")){book.Plans.Remove(plan);Touch();}
-            ImGui.SameLine();ImGui.TextUnformatted(plan.Label);ImGui.PopID();
+            ImGui.SameLine();ImGui.TextUnformatted(privateMode?"Saved plan":plan.Label);ImGui.PopID();
         }
     }
 }

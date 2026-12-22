@@ -142,7 +142,8 @@ public sealed partial class Plugin : IDalamudPlugin
             crest: new SentinelCore.UI.SentinelPluginCrest(Textures, Path.Combine(Pi.AssemblyLocation?.DirectoryName ?? string.Empty, "assets", "icon.png")));
         window.Workflows = new(
             id=>SentinelCore.UI.WorkflowPort.Read(Pi,id),
-            (id,action)=>SentinelCore.UI.WorkflowPort.Request(Pi,id,action),
+            (id,action)=>(action is not ("Start" or "Resume") || MainWindow.CanBeginWorkflow()) &&
+                SentinelCore.UI.WorkflowPort.Request(Pi,id,action),
             when=>Pi.GetIpcSubscriber<long,bool>("SentinelRewind.Focus.v1").InvokeFunc(when),
             channel=>Pi.GetIpcSubscriber<bool>(channel).InvokeFunc());
         window.Companions = new(channel =>
@@ -307,7 +308,7 @@ public sealed partial class Plugin : IDalamudPlugin
     }
     private void Save()
     {
-        try { Pi.SavePluginConfig(settings); }
+        try { Pi.SavePluginConfig(window?.SharedConfig(settings)??settings); }
         catch { faults.Record(FaultCode.ConfigurationSaveUnavailable); }
     }
     private void Export(){exportRequested=true;window.Notice="Sentinel diagnostics export queued.";}

@@ -13,13 +13,13 @@ internal sealed class WorkflowBoard(Func<string,WorkflowState?> read, Func<strin
     internal int ActiveCount { get; private set; }
     internal event Action<string,string,bool>? Dispatched;
     private long next;
-    private bool stopAll;
+    private bool stopAll,includePaused;
     private string batch="";
-    private readonly HashSet<string> pausedByHub=[];
+    private readonly Dictionary<string,string> pausedByHub=[];
     internal void PauseAll(){if(!stopAll){batch="Pause";pending=null;}}
     internal void ResumeAll(){if(!stopAll){batch="Resume";pending=null;}}
     internal bool PausedAny=>pausedByHub.Count>0;
-    internal void ClearGroup(){pausedByHub.Clear();batch="";}
+    internal void ClearGroup(){pausedByHub.Clear();batch="";pending=null;}
     private (string Id,string Action,WorkflowState? Seen)? pending;
     private static readonly string[] Known = HubDirectory.Entries
         .Select(e=>e.Id).OrderByDescending(id=>id=="SentinelScheduler").ToArray();
@@ -29,10 +29,10 @@ internal sealed class WorkflowBoard(Func<string,WorkflowState?> read, Func<strin
         Rows.Clear(); Incidents.Clear(); next=0; pending=null; ActiveCount=0; Feedback="";
         // Preserve a pending emergency stop through a zone transition.
     }
-    internal void StopAll() { stopAll=true; pending=null; ClearGroup(); }
+    internal void StopAll(bool paused=false) { stopAll=true;includePaused=paused; pending=null; ClearGroup(); }
     internal void Queue(string id,string action)
     {
-        if (pending!=null || stopAll || !Known.Contains(id)) return;
+        if (pending!=null || batch!="" || stopAll || !Known.Contains(id)) return;
         pending=(id,action,Rows.GetValueOrDefault(id));
     }
     internal void Tick(bool visible, HubSnapshot snapshot,long now,long utc)
@@ -49,34 +49,34 @@ internal sealed class WorkflowBoard(Func<string,WorkflowState?> read, Func<strin
         var failed=new List<string>();
         foreach (var id in Known)
         {
-            if (!stop && !Loaded(id)) { Rows.Remove(id); Incidents.Remove(id); continue; }
+            if (!stop && !Loaded(id)) { Rows.Remove(id); Incidents.Remove(id);pausedByHub.Remove(id); continue; }
             WorkflowState? state;
             try { state=read(id); } catch { state=null; }
             if (state is not { Valid:true })
             {
-                Rows.Remove(id);
+                Rows.Remove(id);pausedByHub.Remove(id);
                 if ((stop || group!="") && Loaded(id) && IsAutomation(id)) failed.Add(id);
                 continue;
             }
             if (state.Error.Length>0 && (!Rows.TryGetValue(id,out var old) || old.Error!=state.Error))
                 Incidents[id]=utc;
             Rows[id]=state;
-            if(state.Phase!="Paused")pausedByHub.Remove(id);
+            if(state.Phase!="Paused" || pausedByHub.GetValueOrDefault(id)!=state.Task)pausedByHub.Remove(id);
             if(group!="")
             {
                 if(!IsAutomation(id)) continue;
                 bool pause=group=="Pause";
                 if(pause && state.Phase is not ("Running" or "Waiting"))continue;
-                if(!pause && !pausedByHub.Contains(id))continue;
+                if(!pause && !pausedByHub.ContainsKey(id))continue;
                 if(state.Allows(group,id,SentinelCore.SentinelActivityLease.CurrentOwner) && Send(id,group))
                 {
                     stopped++;
-                    if(pause)pausedByHub.Add(id);else pausedByHub.Remove(id);
+                    if(pause)pausedByHub[id]=state.Task;else pausedByHub.Remove(id);
                 }
                 else failed.Add(id);
                 continue;
             }
-            if (!stop || state.Phase is "Idle" or "Paused") continue;
+            if (!stop || !IsAutomation(id) || state.Phase=="Idle" || state.Phase=="Paused" && !includePaused) continue;
             if (state.CanStop && Send(id,"Stop")) stopped++;
             else failed.Add(id);
         }
