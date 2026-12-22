@@ -4,7 +4,9 @@ Optional ecosystem control center for MarshalTitan Sentinel plugins. Open with `
 
 ## Install or update
 
-In **Dalamud Settings → Experimental → Custom Plugin Repositories**, add `https://raw.githubusercontent.com/MarshalTitan/Sentinel/main/repo.json` if needed. Open `/xlplugins`, search for **Sentinel Hub** and install or update it. Version **0.17.0.3** includes the required SentinelCore libraries. Install the companions you want separately from the same catalog.
+In **Dalamud Settings → Experimental → Custom Plugin Repositories**, add `https://raw.githubusercontent.com/MarshalTitan/Sentinel/main/repo.json` if needed. Open `/xlplugins`, search for **Sentinel Hub** and install or update it. The package includes its SentinelCore libraries. Install the companions you want separately from the same catalog.
+
+Start with `/shub plan` to choose a time budget and preferences. Use `/shub workflows` to check which plugins can start, pause, resume or stop a task. Review a plan before approving any action.
 
 ## Appearance and Theme Manager
 
@@ -116,7 +118,20 @@ Known loaded NoClippy and XivAlexander runtime/loader detection blocks this modu
 
 ## Dependencies and build
 
-Dalamud API 15; bundled Core/UI NuGet **0.4.1**, tag **v0.4.1.0**, source **e6527400680cddc39803321792b7c3b02fb0501d**. The approved Modern API is unchanged from 0.3.1. Exact NuGet lock and SHA256 bootstrap verification are committed; ZIP validation compares bundled DLL bytes with those packages.
+To rebuild an installed version, open the [release tags](https://github.com/MarshalTitan/SentinelHub/tags) and check out `v` followed by the four-part version shown in Dalamud. Use the dependency files and [validation workflow](.github/workflows/build.yml) from that tag.
+
+Use Windows, .NET 10 and Dalamud API 15. The [dependency manifest](sentinelcore-packages.json) records the SentinelCore commit, package URLs and SHA-256 digests. ZIP validation checks bundled DLL bytes against these packages. Use a clean development environment for the workflow’s preparation scripts, which download dependencies and prepare test fixtures.
+
+```powershell
+./.github/scripts/Prepare.ps1
+./.github/scripts/Prepare-AntiAfk-Fixture.ps1
+./.github/scripts/Prepare-Quest-Fixture.ps1
+dotnet restore SentinelHub.csproj --locked-mode
+dotnet run --project tests/SentinelHub.Tests.csproj -c Release
+dotnet build SentinelHub.csproj -c Release --no-restore
+dotnet run --project tests/UiTests/SentinelHub.UiTests.csproj -c Release
+./.github/scripts/Validate-Package.ps1 -PackagePath bin/Release/SentinelHub/latest.zip
+```
 
 Cloud CI restores locked packages, runs policy tests and native ImGui rendering tests, builds the installable ZIP and checks its contents. See [architecture](docs/ARCHITECTURE.md) and [validation](docs/VALIDATION.md).
 
