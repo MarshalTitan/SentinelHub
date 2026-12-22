@@ -155,7 +155,7 @@ internal static partial class Program
                 Check(commands.SequenceEqual([id, id]), $"Incorrect dispatch for {id} card or shortcut");
                 commands.Clear();
             }
-            Console.WriteLine("PASS All 20 peer plugins have native dashboard card and shortcut dispatch.");
+            Console.WriteLine($"PASS All {Catalog.Components.Count(x => x.Id != "SentinelHub")} peer plugins have native dashboard card and shortcut dispatch.");
 
             // Reuse a live instance across theme changes. Also exercise the empty layout and
             // an editor long enough to scroll, at opposite ends of the persistent text scale.

@@ -154,10 +154,57 @@ Test("fresh unload observation refuses formerly loaded consumer", () => {
  Check(StatusPolicy.CanOpen(c, [Loaded("SentinelHUD")], true));
  Check(!StatusPolicy.CanOpen(c, [new("SentinelHUD", false, "1.0")], true));
 });
+Test("Prism Quick Launch and optional integrations", () =>
+{
+    var opened = new List<string>();
+    var launch = new QuickOpen(() => [Loaded(PrismBridge.Id)], command => { opened.Add(command); return true; }, new FaultJournal());
+    Check(launch.Open(PrismBridge.Id) && opened.SequenceEqual(["/sprism"]));
+    var snapshot = StatusPolicy.Build([Loaded(PrismBridge.Id)], true, _ => Response.Unknown);
+    Check(StatusPolicy.IntegrationDetails(snapshot, PrismBridge.Id).Any(s => s.StartsWith("Penumbra") && s.Contains("Not installed")));
+});
+Test("Prism rejects stale and foreign choices and never replays writes", () =>
+{
+    var state = new SentinelCore.Ipc.NativeAppearance(1, true, "Crystal", ["Crystal","Pearl"], ["Dawn"],
+        1, 68, false, "Ready", "", 2);
+    var calls = new List<string>();
+    var loaded = StatusPolicy.Build([Loaded(PrismBridge.Id)], true, _ => Response.Unknown);
+    var disconnected = StatusPolicy.Build([], true, _ => Response.Unknown);
+    var answer = JsonSerializer.Serialize(state);
+    var bridge = new PrismBridge(command =>
+    {
+        calls.Add(command);
+        if (command == "restore") throw new InvalidOperationException();
+        return answer;
+    });
+    bridge.Tick(false, loaded, 1);
+    bridge.Tick(true, disconnected, 2);
+    Check(calls.Count == 0 && !bridge.Queue("on"));
+    bridge.Tick(true, loaded, 3);
+    bridge.Tick(true, loaded, 500);
+    Check(bridge.State?.Opacity == 68 && calls.SequenceEqual(["status"]));
+    Check(!bridge.Queue("preset:Unknown") && !bridge.Queue("theme:Unknown") && !bridge.Queue("quality:4"));
+    Check(bridge.Queue("preset:Dawn") && !bridge.Queue("off"));
+    bridge.Tick(true, loaded, 501);
+    Check(bridge.Queue("theme:Pearl"));
+    bridge.Tick(true, disconnected, 502);
+    bridge.Tick(true, loaded, 503);
+    Check(bridge.Queue("restore"));
+    bridge.Tick(true, loaded, 504);
+    Check(bridge.State == null && !bridge.Queue("on"));
+    answer = "{}";
+    bridge.Tick(true, loaded, 1600);
+    Check(bridge.State == null && calls.SequenceEqual(["status","preset:Dawn","status","restore","status"]));
+    answer = JsonSerializer.Serialize(state);
+    bridge.Tick(true, loaded, 2700);
+    Check(bridge.Queue("on"));
+    bridge.Reset();
+    bridge.Tick(true, loaded, 2701);
+    Check(!calls.Contains("on"));
+});
 Test("settings commands contain no gameplay actions", () => {
  Check(Catalog.Components.Select(c => c.SettingsCommand).SequenceEqual(new[] {
  "/sranksentinel", "/shud", "/classysentinel config", "/sprofiles", "/srelay", "/strain config", "/sentinelleves", "/sscheduler",
- "/srewind", "/sduo", "/sgoals", "/sinventory", "/sspoils", "/sfarms", "/sreset", "/sroster", "/sworkshop", "/sexchange", "/sglamour", "/satlas", "/sazure", "/shub" }));
+ "/srewind", "/sduo", "/sgoals", "/sinventory", "/sspoils", "/sfarms", "/sreset", "/sroster", "/sworkshop", "/sexchange", "/sglamour", "/satlas", "/sazure", "/sprism", "/shub" }));
  Check(Catalog.Components.Count(c => c.DiagnosticsCommand is not null) == 0);
 });
 Test("settings normalize corrupt values", () => {

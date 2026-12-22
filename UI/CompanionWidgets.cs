@@ -19,6 +19,7 @@ public sealed partial class MainWindow
         var rewind = loaded && plugin == CompanionCards.Rewind;
         var action=loaded && Workflows!=null ? plugin switch
         {
+            PrismBridge.Id => "Native appearance",
             "SentinelDuo" => "Party invites",
             "SentinelGoals" => "Sync achievements",
             _ when Workflows.Rows.ContainsKey(plugin) => "Workflows",
@@ -71,7 +72,8 @@ public sealed partial class MainWindow
             if (box.Button("##Workflow",action,22,box.Height-63,Math.Min(272,box.Width-44),44,
                 action=="Workflows"?ObsidianIcon.Play:ObsidianIcon.Right,Mint,Workflows.Feedback))
             {
-                if (action=="Workflows") Navigate((int)HubPage.Workflows);
+                if (plugin == PrismBridge.Id) OpenNativeAppearance();
+                else if (action=="Workflows") Navigate((int)HubPage.Workflows);
                 else Workflows.Queue(plugin,plugin=="SentinelGoals"?"Sync":"Invite");
             }
         }

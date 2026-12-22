@@ -385,6 +385,8 @@ public sealed partial class MainWindow : Window, IDisposable
                 () => Open(plugin.Component.Id, false));
             SentinelCardAction? diagnostics = detailed && plugin.Component.DiagnosticsCommand is not null
                 ? new("Open diagnostics", plugin.State == Presence.Loaded, () => Open(plugin.Component.Id, true)) : null;
+            if (plugin.Component.Id == PrismBridge.Id)
+                diagnostics = new SentinelCardAction("Native appearance", true, OpenNativeAppearance);
             presentation = new(status, details.ToArray(), settings, diagnostics);
             pluginPresentations[(plugin, detailed)] = presentation;
         }
@@ -526,6 +528,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private ThemeManagerPanel? themeManager;
     private void DrawAppearance()
     {
+        if (DrawAppearanceTarget()) return;
         themeManager ??= new ThemeManagerPanel();
         themeManager.Draw(config.Theme);
         if (ImGui.CollapsingHeader("Hub window settings"))

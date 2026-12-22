@@ -146,6 +146,12 @@ public sealed partial class Plugin : IDalamudPlugin
                 SentinelCore.UI.WorkflowPort.Request(Pi,id,action),
             when=>Pi.GetIpcSubscriber<long,bool>("SentinelRewind.Focus.v1").InvokeFunc(when),
             channel=>Pi.GetIpcSubscriber<bool>(channel).InvokeFunc());
+        window.Prism = new(request =>
+        {
+            if (!StatusPolicy.CanOpen(Catalog.Find(PrismBridge.Id), discovery.Capture(), true)) return null;
+            var channel = Pi.GetIpcSubscriber<string, string>(SentinelCore.Ipc.NativeAppearance.Channel);
+            return channel.HasFunction ? channel.InvokeFunc(request) : null;
+        });
         window.Companions = new(channel =>
         {
             return ReadCard(channel);
@@ -234,12 +240,14 @@ public sealed partial class Plugin : IDalamudPlugin
     {
         if(disposed)return;
         performance.Context(HasOpenWindow);using var updateTiming=performance.Measure(HubService.Update);
-        if(sessionInvalidated){sessionInvalidated=false;window.Companions?.Reset();window.Workflows?.Reset();mounts.Invalidate();minions.Invalidate();fashion.Invalidate();identifyMenu.Invalidate();inspector.Clear();quest.Invalidate();}
+        if(sessionInvalidated){sessionInvalidated=false;window.Prism.Reset();window.Companions?.Reset();window.Workflows?.Reset();mounts.Invalidate();minions.Invalidate();fashion.Invalidate();identifyMenu.Invalidate();inspector.Clear();quest.Invalidate();}
         var expanded=window.IsOpen&&!settings.Collapsed;
         var forceHealth=healthRefreshRequested;healthRefreshRequested=false;
         var opened=expanded&&!wasExpanded;wasExpanded=expanded;
         using(performance.Measure(HubService.Discovery))discovery.Refresh(forceHealth||opened,expanded);
         window.DesktopTick(readiness,expanded);
+        window.Prism.Tick(expanded && settings.Page == Configuration.HubPage.Appearance && window.NativeSection,
+            discovery.Snapshot, Environment.TickCount64);
         window.Companions?.Tick(expanded, discovery.Snapshot, Environment.TickCount64);
         SampleMatch(Environment.TickCount64);
         window.Workflows?.Tick(expanded && settings.Page is Configuration.HubPage.Workflows or Configuration.HubPage.Dashboard or Configuration.HubPage.Planning,
@@ -290,9 +298,11 @@ public sealed partial class Plugin : IDalamudPlugin
             settings.Page=Configuration.HubPage.Workflows;
             Open(); Save(); return;
         }
-        if (command.Equals("appearance", StringComparison.OrdinalIgnoreCase) ||
+        var native = command.Equals("prism", StringComparison.OrdinalIgnoreCase);
+        if (native || command.Equals("appearance", StringComparison.OrdinalIgnoreCase) ||
             command.Equals("themes", StringComparison.OrdinalIgnoreCase))
         {
+            window.NativeSection = native;
             settings.Page = Configuration.HubPage.Appearance;
             Open();
             Save();

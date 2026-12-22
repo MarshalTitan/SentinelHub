@@ -51,6 +51,7 @@ internal static partial class Program
                 Check(io.Fonts.Build(), "Font atlas");
                 ObsidianTests.Run();
                 DashboardEditorTests(font);
+                PrismTests(font);
                 {
                     var settings=new HubSettings{Cards=["planning","workflows"],Shortcuts=["SentinelAzure"],ActiveLayout="Saved",FollowActivity=true};
                     settings.Layouts["Saved"]=new(){Cards=["readiness"]};

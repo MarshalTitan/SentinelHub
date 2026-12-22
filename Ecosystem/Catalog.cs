@@ -15,6 +15,8 @@ public static class Catalog
         new("BossMod", "BossMod", ["BossMod","BossModReborn"], "S Rank Sentinel, Sentinel Train", "Movement and combat for selected modes."),
         new("WahTools", "WahTools", ["WahTools","Wah Tools"], "Sentinel Scheduler", "Optional fishing forecasts and fishing integration."),
         new("AutoPvPSeriesGrind", "Auto PvP Series Grind", ["AutoPvPSeriesGrind","AutoPvPSeriesGrinder"], "Sentinel Scheduler", "Optional PvP activity between fishing windows."),
+        new("Penumbra", "Penumbra", ["Penumbra"], "Sentinel Prism", "Check for overlapping UI modifications in Prism."),
+        new("Aetherment", "Aetherment", ["Aetherment"], "Sentinel Prism", "Check for overlapping UI modifications in Prism."),
         new("Artisan", "Artisan", ["Artisan"], "Sentinel Workshop", "Avoid running two crafting controllers."),
         new("Splatoon", "Splatoon", ["Splatoon"], "Sentinel HUD", "Optional visual danger integration; response does not prove geometry availability.", "Splatoon.IsLoaded"),
         new("HuntAlerts", "HuntAlerts", ["HuntAlerts"], "S Rank Sentinel", "Optional report provider. Current public SRank keeps direct Faloop dormant."),

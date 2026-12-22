@@ -2,6 +2,12 @@
 
 Optional ecosystem control center for MarshalTitan Sentinel plugins. Open with `/shub`; export sanitized diagnostics with `/shub export`.
 
+## Native FFXIV appearance
+
+Use `/shub prism` or open **Appearance → Native FFXIV Appearance**. Install **Sentinel Prism** separately to enable its controls. The first activation after a new build requires confirmation in Prism. Check its compatibility message and preview the supported effects before enabling them. You can select a native theme, adjust opacity or quality, follow the Sentinel theme, manage presets and restore the original interface here. Choose **Advanced Prism settings** to manage individual surfaces.
+
+**Appearance → Sentinel Plugin Appearance** (`/shub themes`) still edits the Sentinel windows. Prism owns native settings. Hub keeps no copy and never enables them on its own. Add Prism to a dashboard or Quick Launch under Customize. Its settings command is `/sprism`.
+
 ## Install or update
 
 In **Dalamud Settings → Experimental → Custom Plugin Repositories**, add `https://raw.githubusercontent.com/MarshalTitan/Sentinel/main/repo.json` if needed. Open `/xlplugins`, search for **Sentinel Hub** and install or update it. The package includes its SentinelCore libraries. Install the companions you want separately from the same catalog.

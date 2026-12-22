@@ -267,6 +267,7 @@ public sealed partial class MainWindow
         ["SentinelGlamour"]="Outfit costs, models and missing pieces.",
         ["SentinelTrain"]="Hunt performance and travel comparisons.",
         ["SRankSentinel"]="Hunt performance and missed mark analysis.",
+        ["SentinelPrism"]="Liquid Crystal for native game windows. Open Appearance to check compatibility and preview a theme.",
         ["SentinelAzure"]="Spell progression and stage performance review.",
         ["SentinelProfiles"]="Profile comparison, history and associations.",
         ["SentinelHUD"]="Layout presets, accessibility and editor tools.",

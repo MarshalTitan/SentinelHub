@@ -2,16 +2,17 @@ $ErrorActionPreference = 'Stop'
 $dest = "$env:AppData\XIVLauncher\addon\Hooks\dev"
 New-Item -ItemType Directory -Path $dest -Force | Out-Null
 $zip = Join-Path $env:RUNNER_TEMP 'dalamud-latest.zip'
-Invoke-WebRequest 'https://goatcorp.github.io/dalamud-distrib/latest.zip' -OutFile $zip
+Invoke-WebRequest 'https://raw.githubusercontent.com/goatcorp/dalamud-distrib/def51a4c46309bc091803ca4b83df5154387699c/latest.zip' -OutFile $zip
+if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne 'e91ca4fc52599221dd754f54c9c965b17ca8329479047b7da75f44082cdcea96') { throw 'Dalamud reference archive mismatch' }
 Expand-Archive -LiteralPath $zip -DestinationPath $dest -Force
 New-Item -ItemType Directory -Path '.packages' -Force | Out-Null
 $hashes = @{
- 'MarshalTitan.SentinelCore.0.9.0.nupkg' = '760f7d10985ffa970e1016314da677a948e2686d2bd2ae6d0f2d11d02a5d5292'
- 'MarshalTitan.SentinelCore.UI.0.9.0.nupkg' = '35208b1eeee4224ab9d373f0921f32a16d5515cf0755071632b14f11a4c96c39'
+ 'MarshalTitan.SentinelCore.0.9.1.nupkg' = 'ad33617c15406386295c164bbe9d03f519c33a5910643614f9d98e4225eb12f4'
+ 'MarshalTitan.SentinelCore.UI.0.9.1.nupkg' = '117b5178b58cb84faec57a57d4da9210513a9710568be7aedfe6e53cf325df6c'
 }
 foreach ($name in $hashes.Keys) {
  $path = Join-Path '.packages' $name
- Invoke-WebRequest "https://github.com/MarshalTitan/SentinelCore/releases/download/v0.9.0.0/$name" -OutFile $path
+ Invoke-WebRequest "https://github.com/MarshalTitan/SentinelCore/releases/download/v0.9.1.0/$name" -OutFile $path
  if ((Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant() -ne $hashes[$name]) { throw 'Core package hash mismatch' }
 }
 $font = Join-Path $env:RUNNER_TEMP 'FontAwesomeFreeSolid.otf'
