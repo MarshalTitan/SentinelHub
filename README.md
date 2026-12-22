@@ -120,14 +120,19 @@ Known loaded NoClippy and XivAlexander runtime/loader detection blocks this modu
 
 To rebuild an installed version, open the [release tags](https://github.com/MarshalTitan/SentinelHub/tags) and check out `v` followed by the four-part version shown in Dalamud. Use the dependency files and [validation workflow](.github/workflows/build.yml) from that tag.
 
-Use Windows, .NET 10 and Dalamud API 15. The [dependency manifest](sentinelcore-packages.json) records the SentinelCore commit, package URLs and SHA-256 digests. ZIP validation checks bundled DLL bytes against these packages. Use a clean development environment for the workflow’s preparation scripts, which download dependencies and prepare test fixtures.
+Use Windows, .NET 10 and Dalamud API 15. The [dependency manifest](sentinelcore-packages.json) records the SentinelCore commit, package URLs and SHA-256 digests. ZIP validation checks bundled DLL bytes against these packages. Use Git and a fresh PowerShell 7.4+ session in a disposable Windows development environment. The preparation scripts download the current Dalamud developer files into the user’s XIVLauncher dev directory and replace existing files there. The sample below supplies the temporary paths normally set by Actions. Close the session after testing. For a historical build, check that the available Dalamud files still match the tagged SDK.
 
 ```powershell
+$ErrorActionPreference = "Stop"
+$env:RUNNER_TEMP = [System.IO.Directory]::CreateTempSubdirectory().FullName
+$env:GITHUB_ENV = Join-Path $env:RUNNER_TEMP "github-env.txt"
 ./.github/scripts/Prepare.ps1
+$env:DALAMUD_ICON_FONT = Join-Path $env:RUNNER_TEMP "FontAwesomeFreeSolid.otf"
 ./.github/scripts/Prepare-AntiAfk-Fixture.ps1
 ./.github/scripts/Prepare-Quest-Fixture.ps1
 dotnet restore SentinelHub.csproj --locked-mode
 dotnet run --project tests/SentinelHub.Tests.csproj -c Release
+./.github/scripts/Test-QuestPrivacy.ps1
 dotnet build SentinelHub.csproj -c Release --no-restore
 dotnet run --project tests/UiTests/SentinelHub.UiTests.csproj -c Release
 ./.github/scripts/Validate-Package.ps1 -PackagePath bin/Release/SentinelHub/latest.zip
