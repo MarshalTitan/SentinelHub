@@ -1,3 +1,9 @@
+# Sentinel Hub 0.19.0.3
+
+- Compare the published job assignments, extra deliveries and partial route steps in Leve efficiency. Use observed or entered times for reserved deliveries in your personal activity plans.
+- Opt in under Backups to save projected preferences when Health detects a pending update. A compatible earlier revision still requires field checks, provider validation and user confirmation.
+- Use the expanded Goals filters for mount and collection recommendations. The active workflow panel also recognizes reviewed providers that advertise pause or cancellation.
+
 # Sentinel Hub 0.19.0.2
 
 - Review missing mounts, minions and queued maps when Hub has current readings. Open achievement details directly with compatible Goals versions. Choose individual notification sources.

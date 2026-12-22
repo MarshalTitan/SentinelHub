@@ -63,6 +63,10 @@ internal static partial class Program
                         settings.Cards.Single()=="activity" && settings.Layouts.Count==0 && settings.ForSharedSave("")==settings,"Character layout isolation");
                     Check(MainWindow.DeliveryCost(5,-1,-1,[(53,3),(27,1)])==106m,"Whole purchase units");
                     Check(MainWindow.CombineDeliveries(new(){{1,3},{2,1}},new(){{1,new(){{9,2}}},{2,new(){{9,3}}}})[9]==9,"Shared leve needs");
+                    var matrix=MainWindow.CoverageIndex();
+                    Check(matrix.Count==1757 && matrix.Values.Count(x=>x.State=="Partial")==296 &&
+                        matrix.Values.Count(x=>x.Cost==10)==180 && matrix.Values.Count(x=>x.Job==1)==191 &&
+                        matrix.Values.Count(x=>x.Job is >=5 and <=12)==1120 && matrix[21].Job==5,"Published coverage, cost and assignment matrix");
                     var journal=new MainWindow.LeveJournalState();
                     static string TestTitle(ushort id)=>id==21?"Route":"Other";
                     Check(journal.Read(1,100,[],null,TestTitle)==null && journal.Read(1,101,[21],null,TestTitle)==null &&

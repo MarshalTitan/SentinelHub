@@ -27,6 +27,7 @@ internal sealed class WorkflowBoard(Func<string,WorkflowState?> read, Func<strin
 
     internal void Reset()
     {
+        if(pending is {} cancelled)Dispatched?.Invoke(cancelled.Id,cancelled.Action,false);
         Rows.Clear(); Incidents.Clear(); next=0; pending=null; ActiveCount=0; Feedback="";
         // Preserve a pending emergency stop through a zone transition.
     }
@@ -65,7 +66,7 @@ internal sealed class WorkflowBoard(Func<string,WorkflowState?> read, Func<strin
             if(state.Phase!="Paused" || pausedByHub.GetValueOrDefault(id)!=state.Task)pausedByHub.Remove(id);
             if(group!="")
             {
-                if(!IsAutomation(id)) continue;
+                if(!IsAutomation(id) && !state.CanPause && !state.CanResume) continue;
                 bool pause=group=="Pause";
                 if(pause && state.Phase is not ("Running" or "Waiting"))continue;
                 if(!pause && !pausedByHub.ContainsKey(id))continue;
@@ -87,7 +88,7 @@ internal sealed class WorkflowBoard(Func<string,WorkflowState?> read, Func<strin
                 else failed.Add(id);
                 continue;
             }
-            if (!stop || !IsAutomation(id) || state.Phase=="Idle" || state.Phase=="Paused" && !includePaused) continue;
+            if (!stop || !IsAutomation(id) && !state.CanStop || state.Phase=="Idle" || state.Phase=="Paused" && !includePaused) continue;
             if (state.CanStop && Send(id,"Stop")) stopped++;
             else failed.Add(id);
         }

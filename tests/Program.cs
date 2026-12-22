@@ -68,6 +68,8 @@ Test("schedule refuses changed evidence, duplicates, expired deadlines and elaps
     Check(!Itinerary.MaySchedule(duo,true,true,"Other",25) && !Itinerary.MaySchedule(duo,true,true,"Farm",30));
     Check(Itinerary.MaySchedule(duo,true,true,"Farm",25) && Itinerary.MaySchedule(a,false,false,"",0));
     z.Steps=[a,a];Check(!z.Fits([a,b],0,now));
+    Check(Daybook.CompatiblePatch("0.19.0.2","0.19.0.3") && !Daybook.CompatiblePatch("0.18.0.1","0.19.0.3") &&
+        !Daybook.CompatiblePatch("0.19.0.3","0.19.0.2") && !Daybook.CompatiblePatch("Unknown","0.19.0.3"));
     var history=new Daybook{Reservations=new(){{0,5},{2,1},{3,101}}};
     history.Normalize();Check(history.Reservations.Count==1 && history.Reservations[2]==1);
 });

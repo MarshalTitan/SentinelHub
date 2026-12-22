@@ -8,32 +8,41 @@ namespace SentinelHub.UI;
 public sealed partial class MainWindow
 {
     private sealed record RouteInfo(uint Id,string Title,int Level,int Cost,int Group,string Area,long Xp,long Gil,
-        string Coverage,Dictionary<uint,int> Materials)
+        string Coverage,Dictionary<uint,int> Materials,int Extra)
     {
         public bool For(uint job,int level)=>level>=Level && (Group switch{
             2=>job==16,3=>job==17,4=>job==18,>=5 and <=12=>job==Group+3,
-            _=>job is >=1 and <=7 or >=19 and <=42});
-        public string Type=>Group switch {1=>"Battlecraft",2=>"Miner",3=>"Botanist",4=>"Fisher",>=5 and <=12=>"Tradecraft",_=>"Company"};
+            1 or >=13 and <=15=>job is >=1 and <=7 or >=19 and <=42,_=>false});
+        public string Type=>Group switch {1=>"Battlecraft",2=>"Miner",3=>"Botanist",4=>"Fisher",>=5 and <=12=>"Tradecraft",>=13 and <=15=>"Company",_=>"Unknown"};
     }
-    private static void ReadLeves(SearchData index,IDataManager data)
+    // The five numeric columns come from the published 0.2.0.0 route matrix.
+    // Keep job assignment independent of localized names and game sheet enum ordinals.
+    internal static Dictionary<uint,(string State,int Job,int Cost,int Extra)> CoverageIndex()
     {
-        // Published Leves 0.2.0.0 coverage keys only. Titles and rewards come from local sheets.
-        var coverage=new Dictionary<uint,string>();
+        var coverage=new Dictionary<uint,(string State,int Job,int Cost,int Extra)>();
         using var stream=typeof(MainWindow).Assembly.GetManifestResourceStream("SentinelHub.LeveCoverage");
         if(stream!=null){
             using var reader=new StreamReader(stream);
             while(reader.ReadLine() is {} line){
                 var cells=line.Split(',');
-                if(cells.Length==2 && uint.TryParse(cells[0],out var key))coverage[key]=cells[1]=="1"?"Implemented · needs testing":"Partial";
+                if(cells.Length==5 && uint.TryParse(cells[0],out var key) && int.TryParse(cells[2],out var group)
+                    && int.TryParse(cells[3],out var cost) && int.TryParse(cells[4],out var extra))
+                    coverage[key]=(cells[1]=="1"?"Implemented · needs testing":"Partial",group,cost,extra);
             }
         }
+        return coverage;
+    }
+    private static void ReadLeves(SearchData index,IDataManager data)
+    {
+        var coverage=CoverageIndex();
         foreach(var l in data.GetExcelSheet<S.Leve>()){
             if(l.RowId==0 || l.Name.IsEmpty)continue;
             var title=l.Name.ExtractText();
             index.All.Add(new("Leve",l.RowId,title,"SentinelLeves"));
             var area=l.PlaceNameIssued.ValueNullable?.Name.ExtractText()??"";
-            index.Routes[l.RowId]=new(l.RowId,title,l.ClassJobLevel,l.AllowanceCost,(int)l.LeveAssignmentType.RowId,area,
-                l.ExpReward,l.GilReward,coverage.GetValueOrDefault(l.RowId,"Unsupported"),[]);
+            bool known=coverage.TryGetValue(l.RowId,out var route);
+            index.Routes[l.RowId]=new(l.RowId,title,l.ClassJobLevel,l.AllowanceCost,known?route.Job:0,area,
+                l.ExpReward,l.GilReward,known && route.Cost==l.AllowanceCost?route.State:"Unsupported",[],known?route.Extra:0);
         }
         foreach(var (id,items) in DeliveryItems(data))
             if(index.Routes.TryGetValue(id,out var route))index.Routes[id]=route with {Materials=items};
@@ -92,6 +101,13 @@ public sealed partial class MainWindow
         ImGui.PushID((int)route.Id+100000);
         ImGui.Separator();
         ImGui.TextWrapped($"{route.Title} · {route.Type} · {route.Area} · {route.Coverage}");
+        if(route.Coverage=="Partial"){
+            if(route.Cost>1)ImGui.TextWrapped("Large-scale pickup may require manual menu selection. Verify the allowance cost before accepting.");
+            if(route.Type is "Battlecraft" or "Company")ImGui.TextWrapped("Complete the field objective manually. Travel, initiation and reward assistance are available.");
+            else if(route.Type=="Tradecraft")ImGui.TextWrapped("Check hand-ins and any repeat prompts. Inventory support uses the base delivery.");
+            else ImGui.TextWrapped("Verify the gathering item and equipped tool. Handle unmatched nodes manually.");
+        }
+        if(route.Extra>0)ImGui.TextWrapped($"Up to {route.Extra} extra turn-ins. Estimates below cover the base delivery only.");
         var records=book.Leves.Where(x=>x.Id==0?x.Title==route.Title:x.Id==route.Id).ToArray();
         var elapsed=records.Where(x=>x.Credit && x.Seconds>0).Select(x=>x.Seconds).ToList();
         double minutes=elapsed.Count>0?elapsed.Average()/60:0;
@@ -100,6 +116,14 @@ public sealed partial class MainWindow
         if(allowances<0 || allowances-book.Reserve<route.Cost)ImGui.TextWrapped("Allowance balance unavailable or below reserve.");
         ImGui.TextWrapped($"{elapsed.Count} timed rewards · {records.Count(x=>!x.Credit)} interruptions · "+
             (minutes>0?$"~{minutes:N1} min · XP/min {Rate(route.Xp,minutes)} · gil/min {Rate(route.Gil,minutes)}":"Duration unknown"));
+        int minutesEstimate=book.LeveMinutes.GetValueOrDefault(route.Id);
+        if(ImGui.InputInt("Planning minutes · 0 uses observed times",ref minutesEstimate,0,0)){
+            minutesEstimate=Math.Clamp(minutesEstimate,0,1440);
+            if(minutesEstimate==0)book.LeveMinutes.Remove(route.Id);
+            else book.LeveMinutes[route.Id]=minutesEstimate;
+            Touch();
+        }
+        if(minutesEstimate>0)ImGui.TextWrapped($"Entered estimate · XP/min {Rate(route.Xp,minutesEstimate)} · gil/min {Rate(route.Gil,minutesEstimate)}");
         if(route.Materials.Count>0)DeliveryBudget(route);
         ImGui.PopID();
     }

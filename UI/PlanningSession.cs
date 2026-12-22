@@ -121,7 +121,7 @@ public sealed partial class MainWindow
     {
         ClearLeveJournal();cancelPaused=false;Workflows?.ClearGroup();waitingStart=null;approvalKey=null;lastFit=0;
         seenGoals.Clear();seenPets.Clear();seenMounts.Clear();observedGoals=observedCollections=false;
-        shuffle=0;collectionAt=planAt=place=job=0;jobLevel=0;fishMinutes=-1;weeklyMax=0;
+        pendingPlan=false;shuffle=0;collectionAt=planAt=place=job=0;jobLevel=0;fishMinutes=-1;weeklyMax=0;
         if(owner!=0 && book.OwnLayout && draft==null)book.Layout=ScopeSnapshot();
         Touch();FlushDesk();
         if(priorLayout!="")RestoreScope(priorLayout);
@@ -236,6 +236,9 @@ public sealed partial class MainWindow
                 if(!fallen && self.IsDead)current.Deaths++;
                 fallen=self.IsDead;
                 SampleNative();ObserveLeveJournal();
+                if(pendingPlan && (search!=null || pendingIndex?.IsCompleted==true)){
+                    pendingPlan=false;Generate();
+                }
                 if(now>=refreshAt)
                 {
                     refreshAt=now+(visible || itinerary.Accepted ? 5 : 15);
@@ -246,6 +249,7 @@ public sealed partial class MainWindow
                         free=info.Free;condition=info.Condition;
                     }catch{free=condition=null;}
                     RefreshEvidence();
+                    if(!unsafeSession && book.BeforeUpdate)CaptureUpdates();
                 }
                 var live=WorkflowPort.Read(Plugin.Pi,"SentinelLeves");
                 string task=live is {Active:true} && live.Task!="Levequests"?live.Task:"";

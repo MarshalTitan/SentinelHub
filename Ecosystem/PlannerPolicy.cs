@@ -35,9 +35,9 @@ internal sealed class Daybook
     public HashSet<FeedKind> Muted=[];
     public HashSet<SignalSource> MutedSources=[];
     public int QuietStart=22,QuietEnd=7,Minutes=60,Retention=8,Reserve;
-    public bool Quiet,Surprise=false,AutoSnapshot=false,OwnLayout=false,Tooltips=true;
+    public bool Quiet,Surprise=false,AutoSnapshot=false,BeforeUpdate=false,OwnLayout=false,Tooltips=true;
     public string Layout="";
-    public Dictionary<uint,int> Reservations=[];
+    public Dictionary<uint,int> Reservations=[],LeveMinutes=[];
     public List<string> Recent=[],Overview=[..Defaults];
     public HashSet<string> Hidden=[],Interests=[],Favourites=[];
     public List<SavedPlan> Plans=[];
@@ -75,6 +75,9 @@ internal sealed class Daybook
     }
     public int? Typical(string key)=>Durations.TryGetValue(key,out var times) && times.Count>=2?
         (int)Math.Ceiling(times.Order().ElementAt(times.Count/2)/60d):null;
+    internal static bool CompatiblePatch(string oldVersion,string installed) =>
+        Version.TryParse(oldVersion,out var a) && Version.TryParse(installed,out var b) &&
+        a.Build>=0 && a.Major==b.Major && a.Minor==b.Minor && a.Build==b.Build && a<b;
     public static long CapTime(int count,long next,long now)=>count switch
     {
         <0 or >100=>0,100=>now,_=>next>now?next+((99-count)/3)*43200L:0

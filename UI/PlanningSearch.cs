@@ -83,7 +83,8 @@ public sealed partial class MainWindow
     private ItemFacts? itemDetails;
     private int firstResult;
     private static readonly string[] Kinds=["All","Item","Recipe","Achievement","Mount","Minion","Glamour","Currency","Duty","Location","Leve","Blue Mage","Plugin","Settings"];
-    private bool IndexReady()
+    private bool pendingPlan;
+    private bool LoadSearchData()
     {
         if(search!=null)return true;
         if(pendingIndex==null)
@@ -94,7 +95,12 @@ public sealed partial class MainWindow
         if(pendingIndex.IsCompletedSuccessfully){
             search=pendingIndex.Result;pendingIndex=null;lastSearch="";return true;
         }
-        ImGui.TextWrapped(pendingIndex.IsFaulted?"Game index unavailable.":"Indexing local game data…");
+        return false;
+    }
+    private bool IndexReady()
+    {
+        if(LoadSearchData())return true;
+        ImGui.TextWrapped(pendingIndex!.IsFaulted?"Game index unavailable.":"Indexing local game data…");
         if(pendingIndex.IsFaulted && ImGui.Button("Retry indexing"))pendingIndex=null;
         return false;
     }

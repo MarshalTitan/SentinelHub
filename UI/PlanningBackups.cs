@@ -44,7 +44,20 @@ public sealed partial class MainWindow
     }
     private bool RestorePart(PreferencePart p,bool apply)
     {
-        if(!p.Compatible(Installed(p.Plugin)) || draft!=null)return false;
+        if(!p.Valid || draft!=null)return false;
+        var version=Installed(p.Plugin);
+        if(!p.Compatible(version)){
+            // Only a revision update with the same projected schema can proceed.
+            // Provider preview must still accept every setting before any write.
+            if(!Daybook.CompatiblePatch(p.Version,version) || CapturePart(p.Plugin) is not {Valid:true} current)return false;
+            using var oldDoc=JsonDocument.Parse(p.Json);
+            using var newDoc=JsonDocument.Parse(current.Json);
+            if(oldDoc.RootElement.EnumerateObject().Any(field=>
+                !newDoc.RootElement.TryGetProperty(field.Name,out var next) ||
+                (field.Value.ValueKind==JsonValueKind.Number)!=(next.ValueKind==JsonValueKind.Number)) ||
+                oldDoc.RootElement.EnumerateObject().Count()!=newDoc.RootElement.EnumerateObject().Count())return false;
+            p=p with {Version=version};
+        }
         try{
             if(p.Plugin!="SentinelHub"){
                 using var j=JsonDocument.Parse(p.Json);var root=j.RootElement;
@@ -91,6 +104,20 @@ public sealed partial class MainWindow
         if(readOnly || !point.Valid){message="No compatible preference data. Original settings retained.";return;}
         book.Points.Insert(0,point);Touch();FlushDesk();
         if(!dirtyBook)message=$"Saved {point.Parts.Length} preference sets.";
+    }
+    private void CaptureUpdates()
+    {
+        var health=healthView();
+        if(!health.Available || health.CatalogAt==null || readOnly || draft!=null || owner==0)return;
+        const string label="Before channel update";
+        var changes=health.Checks.Where(c=>c.Loaded && !c.DevelopmentOverride && HubDirectory.Find(c.Id)!=null &&
+            Version.TryParse(c.RuntimeVersion,out var a) && Version.TryParse(c.PublicVersion,out var b) && b>a &&
+            !book.Points.Any(x=>x.Label==label && x.Parts.Any(p=>p.Plugin==c.Id && p.Version==c.RuntimeVersion)))
+            .Select(c=>CapturePart(c.Id)).OfType<PreferencePart>().Where(p=>p.Valid).ToArray();
+        if(changes.Length==0)return;
+        var keep=book.Points.FirstOrDefault(x=>x.Label==label);
+        if(keep!=null)changes=changes.Concat(keep.Parts).DistinctBy(x=>x.Plugin).ToArray();
+        StorePoint(label,changes);
     }
     private void Snapshot()
     {
@@ -141,13 +168,15 @@ public sealed partial class MainWindow
             else Later(()=>Preview(imported with{Label="Imported preferences"}));
         }
         if(ImGui.Checkbox("Back up selected preferences before restore",ref book.AutoSnapshot))Touch();
+        if(ImGui.Checkbox("Save compatible settings when Health detects updates",ref book.BeforeUpdate))Touch();
+        if(book.BeforeUpdate)ImGui.TextWrapped("Check public versions in Health before updating. Only loaded providers can contribute. Restores require matching versions or a compatible revision with the same fields.");
         if(ImGui.SliderInt("Restore points to retain",ref book.Retention,1,20))Touch();
         if(previewPoint is {} point){
             ImGui.Separator();ImGui.TextWrapped("Preview · "+(privateMode?"Private restore point":point.Label));
             foreach(var p in point.Parts){
                 if(!previewParts.TryGetValue(p.Plugin,out var prior)){ImGui.TextWrapped(p.Plugin+" · incompatible version, unavailable or rejected");continue;}
                 bool selected=chosenParts.Contains(p.Plugin);
-                if(ImGui.Checkbox(p.Plugin+" "+p.Version,ref selected)){
+                if(ImGui.Checkbox(p.Plugin+" "+p.Version+(p.Version!=prior.Version?" → "+prior.Version:""),ref selected)){
                     confirmRestore=false;if(selected)chosenParts.Add(p.Plugin);else chosenParts.Remove(p.Plugin);}
                 if(ImGui.TreeNode("Compare##"+p.Plugin)){
                     ImGui.TextWrapped("Current · "+prior.Json);ImGui.TextWrapped("Proposed · "+p.Json);ImGui.TreePop();}

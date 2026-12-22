@@ -64,7 +64,7 @@ public sealed partial class MainWindow
             var used=new HashSet<uint>();
             foreach(var filter in filters.DefaultIfEmpty("Achievement").OrderBy(x=>x=="Achievement"))
             {
-                if(filter is not ("Achievement" or "PvP" or "Leve" or "Azure" or "Craft" or "Hunt" or "Gather" or "Map" or "Fishing"))continue;
+                if(filter is not ("Achievement" or "Mount" or "Collection" or "PvP" or "Leve" or "Azure" or "Craft" or "Hunt" or "Gather" or "Map" or "Fishing"))continue;
                 var page=Math.Max(0,shuffle-1)%96;
                 var first=ActivityOffer.Decode(channel.InvokeFunc(filter,0));
                 var extra=page>0?ActivityOffer.Decode(channel.InvokeFunc(filter,page)):[];
@@ -168,6 +168,15 @@ public sealed partial class MainWindow
             Add("SentinelLeves",new("Leve",leveTask==""?"Review levequests near the cap":Short(leveTask),
                 $"{allowances}/100 allowances · reserve {book.Reserve}","Check the in-game XP and gil offer",
                 book.Typical("Leve/"+leveTask)??10,allowances>=97?90:25,55));
+        if(allowances>book.Reserve && search!=null)
+            foreach(var (id,count) in book.Reservations){
+                if(!search.Routes.TryGetValue(id,out var row) || !row.For(job,jobLevel) || row.Cost<=0 ||
+                   row.Cost>allowances-book.Reserve || row.Coverage=="Unsupported")continue;
+                int minutes=book.LeveMinutes.GetValueOrDefault(id,book.Typical("Leve/ID/"+id)??0);
+                if(minutes==0)continue;
+                Add("SentinelHub",new("Leve",Short(row.Title),$"One of {count} reserved · {row.Cost} allowances · {row.Coverage}",
+                    $"Base {row.Xp:N0} XP and {row.Gil:N0} gil before expenses",minutes,allowances>=97?92:30,55,RowId:id));
+            }
         if(weekly>=0 && weeklyMax>weekly){
             var now=DateTimeOffset.UtcNow;var until=now.UtcDateTime.Date.AddDays((9-(int)now.DayOfWeek)%7).AddHours(8);
             if(until<=now.UtcDateTime)until=until.AddDays(7);
@@ -196,6 +205,9 @@ public sealed partial class MainWindow
     private void Generate()
     {
         if(owner==0 || waitingStart!=null || itinerary.Current!="")return;
+        if(book.Reservations.Count>0 && search==null && pendingIndex?.IsFaulted!=true && !LoadSearchData()){
+            pendingPlan=true;message="Checking reserved leve deliveries…";return;
+        }
         int variant=shuffle++;
         RefreshEvidence();
         var rows=Agenda.Build(evidence,book.Minutes,Clock,place,job,jobLevel,book.Interests,book.Favourites,variant,book.Surprise);
@@ -233,7 +245,8 @@ public sealed partial class MainWindow
     private void OpenStep(PlanStep step)
     {
         if(step.Plugin=="SentinelHub"){
-            if(step.Offer.Category is "Mount" or "PvP")OpenMount(step.Offer.RowId);
+            if(step.Offer.Category=="Leve"){pickedLeve=step.Offer.RowId;OpenDesk("leves");}
+            else if(step.Offer.Category is "Mount" or "PvP")OpenMount(step.Offer.RowId);
             else Navigate((int)(step.Offer.Category switch {"Map"=>HubPage.TreasureMaps,"Collection"=>HubPage.Minions,_=>HubPage.Readiness}));
             return;
         }
