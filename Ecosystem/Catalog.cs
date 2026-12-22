@@ -22,4 +22,3 @@ public static class Catalog
     ];
     public static Component? Find(string id) => Components.FirstOrDefault(c => c.Id == id);
 }
-

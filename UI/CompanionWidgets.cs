@@ -31,6 +31,7 @@ public sealed partial class MainWindow
         if (mode==CardContent.Headline) summary=new(summary.Line,"");
         if (mode==CardContent.Availability) summary=new(StatusPolicy.PresenceText(state),
             snapshot().Plugins.FirstOrDefault(p=>p.Component.Id==plugin)?.Version??"");
+        if(Masked && plugin is "SentinelDuo" or "SentinelRoster" or "SentinelRelay")summary=new("Private","Details hidden");
         var bodyBottom = box.Height - (rewind || action!="" ? 77 : 0);
         var mid = (61 + bodyBottom) / 2;
         box.Card(item.Title, item.Icon, true);

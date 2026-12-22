@@ -10,6 +10,29 @@ using SentinelHub.Utilities;
 var passed = 0;
 void Test(string name, Action action) { action(); Console.WriteLine("PASS " + name); passed++; }
 void Check(bool value) { if (!value) throw new Exception("Assertion failed"); }
+Test("planning budgets, evidence, notifications and session boundaries", () =>
+{
+    var now=1800000000L;
+    var step=new SentinelCore.Ipc.PlanStep("SentinelGoals",new("Achievement","Progress","Pinned","Title",15));
+    var other=new SentinelCore.Ipc.PlanStep("SentinelWorkshop",new("Craft","Orders","Queued","Items",15));
+    var plan=new Itinerary{Steps=[step,other],Current=step.Key,StepStart=now};
+    plan.Accept(now);
+    Check(!plan.Refit(30,now+1,false) && plan.Steps.Count==2);
+    Check(!plan.Refit(30,now+1200,true) && plan.Steps.Count==2);
+    Check(plan.Refit(30,now+1200,false) && plan.Steps.Single()==step);
+    Check(Daybook.CapTime(96,now+60,now)==now+60+43200 && Daybook.CapTime(100,0,now)==now);
+    var journal=new Daybook{Quiet=true};
+    Check(journal.QuietAt(23)&&journal.QuietAt(6)&&!journal.QuietAt(10));
+    journal.Note(new(now,FeedKind.Error,"Train","Error"));
+    journal.Note(new(now+10,FeedKind.Error,"Train","Error"));
+    Check(journal.History.Count==1);
+    journal.Sessions.Add(new(){From=now,Seconds=120,Hunts=3});
+    var today=journal.Sessions[0].Date;
+    Check(journal.Range(today,today).Hunts==3 && journal.Range(today.AddDays(-1),today.AddDays(-1)).Hunts==0);
+    var options=new JsonSerializerOptions{IncludeFields=true};
+    var restored=JsonSerializer.Deserialize<Daybook>(JsonSerializer.Serialize(journal,options),options)!;
+    restored.Normalize();Check(restored.Sessions.Count==1 && restored.History.Count==1 && restored.Quiet);
+});
 Test("supervised workflows recheck identity, isolate faults and stop active queues", () =>
 {
     var state=new SentinelCore.Ipc.WorkflowState("Running","Recipe",CanPause:true,CanStop:true);
@@ -890,5 +913,3 @@ struct FakeLatencyCall : ILatencyInterceptedCall
  public void After(bool result){Trace.After++;if(Trace.ThrowAfter)throw new Exception("observer");}
  public void Fault(){Trace.Faults++;if(Trace.ThrowFault)throw new Exception("fault observer");}
 }
-
-

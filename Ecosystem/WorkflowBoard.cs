@@ -11,8 +11,15 @@ internal sealed class WorkflowBoard(Func<string,WorkflowState?> read, Func<strin
     internal readonly Dictionary<string,long> Incidents = [];
     internal string Feedback { get; private set; } = "";
     internal int ActiveCount { get; private set; }
+    internal event Action<string,string,bool>? Dispatched;
     private long next;
     private bool stopAll;
+    private string batch="";
+    private readonly HashSet<string> pausedByHub=[];
+    internal void PauseAll(){if(!stopAll){batch="Pause";pending=null;}}
+    internal void ResumeAll(){if(!stopAll){batch="Resume";pending=null;}}
+    internal bool PausedAny=>pausedByHub.Count>0;
+    internal void ClearGroup(){pausedByHub.Clear();batch="";}
     private (string Id,string Action,WorkflowState? Seen)? pending;
     private static readonly string[] Known = HubDirectory.Entries
         .Select(e=>e.Id).OrderByDescending(id=>id=="SentinelScheduler").ToArray();
@@ -22,7 +29,7 @@ internal sealed class WorkflowBoard(Func<string,WorkflowState?> read, Func<strin
         Rows.Clear(); Incidents.Clear(); next=0; pending=null; ActiveCount=0; Feedback="";
         // Preserve a pending emergency stop through a zone transition.
     }
-    internal void StopAll() { stopAll=true; pending=null; }
+    internal void StopAll() { stopAll=true; pending=null; ClearGroup(); }
     internal void Queue(string id,string action)
     {
         if (pending!=null || stopAll || !Known.Contains(id)) return;
@@ -35,7 +42,8 @@ internal sealed class WorkflowBoard(Func<string,WorkflowState?> read, Func<strin
         pending=null;
         bool stop=stopAll;
         stopAll=false;
-        if (!stop && request==null && (!visible || now<next)) return;
+        var group=batch;batch="";
+        if (!stop && group=="" && request==null && (!visible || now<next)) return;
         next=now+750;
         var stopped=0;
         var failed=new List<string>();
@@ -47,17 +55,37 @@ internal sealed class WorkflowBoard(Func<string,WorkflowState?> read, Func<strin
             if (state is not { Valid:true })
             {
                 Rows.Remove(id);
-                if (stop && Loaded(id) && IsAutomation(id)) failed.Add(id);
+                if ((stop || group!="") && Loaded(id) && IsAutomation(id)) failed.Add(id);
                 continue;
             }
             if (state.Error.Length>0 && (!Rows.TryGetValue(id,out var old) || old.Error!=state.Error))
                 Incidents[id]=utc;
             Rows[id]=state;
+            if(state.Phase!="Paused")pausedByHub.Remove(id);
+            if(group!="")
+            {
+                if(!IsAutomation(id)) continue;
+                bool pause=group=="Pause";
+                if(pause && state.Phase is not ("Running" or "Waiting"))continue;
+                if(!pause && !pausedByHub.Contains(id))continue;
+                if(state.Allows(group,id,SentinelCore.SentinelActivityLease.CurrentOwner) && Send(id,group))
+                {
+                    stopped++;
+                    if(pause)pausedByHub.Add(id);else pausedByHub.Remove(id);
+                }
+                else failed.Add(id);
+                continue;
+            }
             if (!stop || state.Phase is "Idle" or "Paused") continue;
             if (state.CanStop && Send(id,"Stop")) stopped++;
             else failed.Add(id);
         }
-        if (stop)
+        if(group!="")
+        {
+            Feedback=$"{group} accepted by {stopped} workflow(s)."+(failed.Count==0?"":" Busy or blocked · "+string.Join(", ",failed));
+            next=0;
+        }
+        else if (stop)
         {
             Feedback=$"Stop accepted by {stopped} workflow(s)."+(failed.Count>0 ? " Check manually · "+string.Join(", ",failed) : "");
             next=0;
@@ -81,6 +109,7 @@ internal sealed class WorkflowBoard(Func<string,WorkflowState?> read, Func<strin
                     };
             }
             catch { /* The plugin may have unloaded since the last frame. */ }
+            Dispatched?.Invoke(r.Id,r.Action,accepted);
             Feedback=accepted ? $"{r.Id} · {r.Action} accepted" : r.Action=="Rewind" ?
                 "No matching local recording. Open Rewind to review available history." :
                 $"{r.Id} · {r.Action} unavailable. Check current activity and plugin settings.";
@@ -93,5 +122,5 @@ internal sealed class WorkflowBoard(Func<string,WorkflowState?> read, Func<strin
         try { return control(id,action); } catch { return false; }
     }
     internal static bool IsAutomation(string id) => id is "SentinelWorkshop" or "SentinelAzure" or "SentinelLeves"
-        or "SentinelTrain" or "SRankSentinel" or "SentinelScheduler" or "PvPSentinel";
+        or "SentinelTrain" or "SRankSentinel" or "SentinelScheduler" or "SentinelExchange" or "PvPSentinel";
 }

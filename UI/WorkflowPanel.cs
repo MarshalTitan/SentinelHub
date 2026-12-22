@@ -41,6 +41,30 @@ public sealed partial class MainWindow
         if (board==null) { ImGui.TextDisabled("No workflow providers connected."); return; }
         var owner=SentinelActivityLease.CurrentOwner;
         ImGui.TextColored(Color(Mint),owner.Length==0 ? "No exclusive activity" : "In control · "+owner);
+        if(ImGui.Button("Pause applicable workflows"))board.PauseAll();
+        if(board.PausedAny && ImGui.Button("Resume workflows paused here"))board.ResumeAll();
+        ImGui.TextWrapped("Only queues paused as a group are resumed together. Providers recheck readiness and ownership.");
+        foreach(var conflict in board.Rows.Where(p=>p.Value.Phase=="Waiting" && owner!="" && p.Key!=owner))
+            ImGui.TextWrapped($"{conflict.Key} waiting · {owner} currently owns the activity. {conflict.Value.Dependency}");
+        if(ImGui.CollapsingHeader("All active errors"))
+        {
+            if(!board.Rows.Any(p=>p.Value.Error.Length>0))ImGui.TextDisabled("No reported workflow errors.");
+            foreach(var f in board.Rows.Where(p=>p.Value.Error.Length>0))ImGui.TextWrapped(f.Key+" · "+f.Value.Error);
+        }
+        if(ImGui.CollapsingHeader("Recording and sharing"))
+        {
+            if(Availability(CompanionCards.Rewind)==Presence.Loaded){
+                ImGui.TextWrapped(Companions?.Request(CompanionCards.Rewind).Line??"Checking Rewind");
+                foreach(var cmd in new[]{"Pause","Resume","Capture"}){
+                    if(ImGui.SmallButton(cmd+" recording"))Later(()=>Recording(cmd));
+                }
+            }else ImGui.TextDisabled("Enable Rewind for recording controls.");
+            if(Availability("SentinelDuo")==Presence.Loaded){
+                ImGui.TextWrapped(Masked?"Partner details hidden":Companions?.Request("SentinelDuo").Line??"Checking Duo");
+                if(ImGui.SmallButton("Manage sharing"))OpenDashboardItem(DashboardItem.Get("SentinelDuo"));
+            }
+        }
+        if(ImGui.Button("Report Issue"))Later(()=>Report(""));
         ImGui.PushStyleColor(ImGuiCol.Text,Color(Danger));
         try
         {
@@ -77,6 +101,9 @@ public sealed partial class MainWindow
                     if (ImGui.GetContentRegionAvail().X>320) ImGui.SameLine();
                     if (ImGui.SmallButton(command)) board.Queue(id,command);
                 }
+                if(ImGui.SmallButton("Report Issue"))Later(()=>Report(id));
+                if(state.Active && !state.CanPause && !state.CanStop && !state.CanResume)ImGui.TextWrapped("Status only. Check the owning plugin for permissions and safe interruption points.");
+                if(owner!="" && owner!=id && (state.CanStart || state.CanResume))ImGui.TextWrapped("Cannot start while "+owner+" has control.");
                 Command("Start"); Command("Pause"); Command("Resume"); Command("Stop");
                 if (state.Error.Length>0)
                 {

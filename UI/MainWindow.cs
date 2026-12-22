@@ -128,7 +128,7 @@ public sealed partial class MainWindow : Window, IDisposable
         HubPage.Appearance => FontAwesomeIcon.Palette, HubPage.Mounts => FontAwesomeIcon.Horse, HubPage.Fashion => FontAwesomeIcon.Umbrella,
         HubPage.Readiness => FontAwesomeIcon.Check, _ => FontAwesomeIcon.InfoCircle,
     };
-    public static string PageTitle(HubPage p) => p==HubPage.Workflows ? "Active Workflows" : p == HubPage.DeathRecaps ? "Death Recaps" : p == HubPage.TreasureMaps ? "Treasure Maps" : p == HubPage.Mounts ? "Mounts / Minions" : p == HubPage.Fashion ? "Fashion Accessories" : p == HubPage.Dependencies ? "Health" : p==HubPage.PlayerInspector?"Player Inspector":p==HubPage.RecentActivity?"Recent Activity":p.ToString();
+    public static string PageTitle(HubPage p) => p==HubPage.Planning ? "Planning centre" : p==HubPage.Workflows ? "Active Workflows" : p == HubPage.DeathRecaps ? "Death Recaps" : p == HubPage.TreasureMaps ? "Treasure Maps" : p == HubPage.Mounts ? "Mounts / Minions" : p == HubPage.Fashion ? "Fashion Accessories" : p == HubPage.Dependencies ? "Health" : p==HubPage.PlayerInspector?"Player Inspector":p==HubPage.RecentActivity?"Recent Activity":p.ToString();
     public override void PreDraw()
     {
         style.Pop();
@@ -205,7 +205,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private HubPage NavigationPage => config.Page switch
     {
         HubPage.Minions => HubPage.Mounts,
-        HubPage.Workflows => HubPage.Dashboard,
+        HubPage.Workflows or HubPage.Planning => HubPage.Dashboard,
         _ => config.Page
     };
 
@@ -282,6 +282,13 @@ public sealed partial class MainWindow : Window, IDisposable
             ImGui.TextWrapped(PageTitle(config.Page));
             ImGui.Separator(); ImGui.Spacing();
         }
+        if(config.Page is HubPage.Dashboard or HubPage.Workflows)
+        {
+            if(ImGui.Button("What should I do next?"))OpenDesk("plan");
+            ImGui.SameLine();if(ImGui.Button("Search"))OpenDesk("search");
+            if(ImGui.Button("Daily overview"))OpenDesk("today");
+            ImGui.SameLine();if(ImGui.Button("Notifications"))OpenDesk("alerts");
+        }
         if (config.Page is HubPage.Dashboard or HubPage.Workflows)
         {
             if (ImGui.SmallButton(config.Page==HubPage.Workflows?"Back to dashboard":"Active Workflows"))
@@ -300,6 +307,7 @@ public sealed partial class MainWindow : Window, IDisposable
         {
             case HubPage.Dashboard: DrawDashboard(); break;
             case HubPage.Workflows: DrawWorkflows(); break;
+            case HubPage.Planning: DrawDesk(); break;
             case HubPage.Plugins: DrawPlugins(); break;
             case HubPage.Profiles: DrawProfiles(); break;
             case HubPage.Dependencies: health.Draw(); break;
@@ -329,7 +337,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private void DrawPlugins()
     {
         ImGui.TextWrapped("Detailed settings stay in their owning plugins. Settings commands may toggle an already-open window.");
-        ImGui.TextWrapped("Update availability: not queried. Use Dalamud's plugin installer.");
+        if(ImGui.Button("Versions and release notes"))OpenDesk("updates");
         foreach (var p in snapshot().Plugins) PluginCard(p, true);
     }
     private void PluginCard(PluginStatus plugin, bool detailed)

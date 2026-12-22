@@ -1,13 +1,14 @@
 using SentinelHub.Utilities.Quest;
 using SentinelHub.Utilities;
 namespace SentinelHub.Configuration;
-public enum HubPage { Dashboard, Plugins, Profiles, Dependencies, Utilities, Diagnostics, Appearance, About, Mounts, Fashion, PlayerInspector, RecentActivity, TreasureMaps = 16, DeathRecaps = 17, Readiness = 18, Minions = 19, Workflows = 20 }
+public enum HubPage { Dashboard, Plugins, Profiles, Dependencies, Utilities, Diagnostics, Appearance, About, Mounts, Fashion, PlayerInspector, RecentActivity, TreasureMaps = 16, DeathRecaps = 17, Readiness = 18, Minions = 19, Workflows = 20, Planning = 21 }
 public partial class HubSettings
 {
     public SentinelHub.DeathRecaps.DeathSettings DeathRecaps { get; set; } = new();
     public SentinelHub.TreasureMaps.TreasureSettings TreasureMaps { get; set; } = new();
     public SentinelHub.Readiness.ReadinessSettings Readiness { get; set; } = new();
     public SentinelHub.Collections.CollectionPreferences Minions { get; set; } = new();
+    public bool Privacy { get; set; }
     public int Version { get; set; } = 1;
     public int Theme { get; set; } = 1;
     public float WindowOpacity { get; set; } = 1f;
@@ -53,4 +54,3 @@ public partial class HubSettings
         ExpandedHeight = Math.Clamp(ExpandedHeight, 500, 3000);
     }
 }
-

@@ -41,7 +41,7 @@ public sealed partial class MainWindow
         new(-1,"More",ObsidianIcon.More)
     ];
     private static readonly HubPage[] Extra =
-        [HubPage.Workflows, HubPage.Utilities, HubPage.Fashion, HubPage.PlayerInspector, HubPage.RecentActivity, HubPage.Dependencies, HubPage.About];
+        [HubPage.Planning, HubPage.Workflows, HubPage.Utilities, HubPage.Fashion, HubPage.PlayerInspector, HubPage.RecentActivity, HubPage.Dependencies, HubPage.About];
     private readonly Func<ActivityEntry[]> recentEntries;
     private bool obsidian, more, overview;
     private long nextDashboard, dashboardRetry;
@@ -150,7 +150,7 @@ public sealed partial class MainWindow
         Art.Banner(b, config.Design, new(model.Territory), model.Region);
         float mid = b.Height / 2, gap = config.Design.Compact ? 42 : 48, textWidth = Math.Min(690, b.Width - 48);
         b.Text(model.Zone, 26, mid - gap * .84f, config.Design.Compact ? 36 : 45, textWidth, bold: true);
-        b.Text(model.World, 28, mid + 3, 23, textWidth, Silver);
+        b.Text(Masked?"Private session":model.World, 28, mid + 3, 23, textWidth, Silver);
         if (model.Job != 0)
         {
             Art.Job(b.At(28, mid + gap - 15, 40, 40), model.Job);
@@ -159,7 +159,16 @@ public sealed partial class MainWindow
         IReadOnlyList<string> cards = (draft ?? activityLayout) is {} selected ? selected.Cards : config.Cards!;
         var sizes = (draft ?? activityLayout)?.Sizes ?? config.CardSizes;
         int shortcutCount = (draft ?? activityLayout)?.Shortcuts.Count ?? config.Shortcuts!.Length;
-        float yCard = layout.BannerHeight + 100, xCard = 0, rowHeight = 0;
+        float deskHeight=draft==null && deskAttached?122:0;
+        if(deskHeight>0)
+        {
+            float y=layout.BannerHeight+90,w=(c.Width-12)/2;
+            if(c.Button("##advice","What should I do next?",0,y,w,49,ObsidianIcon.Rocket))OpenDesk("plan");
+            if(c.Button("##today","Daily overview",w+12,y,w,49,ObsidianIcon.Calendar))OpenDesk("today");
+            if(c.Button("##find","Search Sentinel",0,y+57,w,46,ObsidianIcon.Book))OpenDesk("search");
+            if(c.Button("##feed",$"Notifications · {book.History.Count(x=>!x.Read)}",w+12,y+57,w,46,ObsidianIcon.Bell))OpenDesk("alerts");
+        }
+        float yCard = layout.BannerHeight + 100 + deskHeight, xCard = 0, rowHeight = 0;
         float splitWidth = (c.Width - 18) / 2;
         for (int i = 0; i < cards.Count; i++)
         {
@@ -167,7 +176,7 @@ public sealed partial class MainWindow
             bool last = i + 1 == cards.Count;
             bool wide = xCard == 0 && (last || Wide(cards[i]) || Wide(cards[i+1]));
             var h = sizes.GetValueOrDefault(cards[i]) is CardSize.Large or CardSize.Tall ? 342f :
-                yCard == layout.BannerHeight + 100 ? 242f : 265f;
+                yCard == layout.BannerHeight + 100 + deskHeight ? 242f : 265f;
             if (cards[i] == "quick-launch") h += Math.Max(0,(shortcutCount-1)/4)*158;
             rowHeight = Math.Max(rowHeight,h);
             var box = c.At(xCard, yCard, wide ? c.Width : splitWidth, h);

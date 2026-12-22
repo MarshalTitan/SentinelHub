@@ -36,6 +36,7 @@ public sealed partial class MainWindow
         if (item.PluginId is { } id)
         {
             if (Availability(id) != Presence.Loaded || !open(id, false)) Navigate((int)HubPage.Plugins);
+            else Recent(id);
         }
         else if (item.Page is { } page) Navigate((int)page);
         else if (item.Id == "overview") { more = false; overview = true; }

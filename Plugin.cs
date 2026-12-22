@@ -167,6 +167,7 @@ public sealed partial class Plugin : IDalamudPlugin
         operationsIpc.BindProduction(Pi, () => Framework.IsInFrameworkUpdateThread ? readiness.ProductionState() : "", faults);
         operationsIpc.BindTreasure(Pi, treasures.QueueHint, faults);
         readiness.ActionSubmitted += timeline.ActionRequest;
+        window.BindDesk();
         windows.AddWindow(window);
         windows.AddWindow(treasureWindow);
         windows.AddWindow(deathWindow);
@@ -191,11 +192,13 @@ public sealed partial class Plugin : IDalamudPlugin
     private long pollMatch;
     private void TrackMatch(Dalamud.Game.DutyState.IDutyStateEventArgs args)
     {
+        window.FinishedDuty(Client.IsPvPExcludingDen);
         if (Client.IsPvPExcludingDen && args.TerritoryType.RowId==Client.TerritoryType)
             window.PvPCompleted++;
     }
     private void OnLogout(int _,int __)
     {
+        window.EndDesk();
         window.PvPDeaths=window.PvPCompleted=0;
         window.PvPActivity="Outside PvP";
         wasFallen=false;
@@ -235,9 +238,10 @@ public sealed partial class Plugin : IDalamudPlugin
         var forceHealth=healthRefreshRequested;healthRefreshRequested=false;
         var opened=expanded&&!wasExpanded;wasExpanded=expanded;
         using(performance.Measure(HubService.Discovery))discovery.Refresh(forceHealth||opened,expanded);
+        window.DesktopTick(readiness,expanded);
         window.Companions?.Tick(expanded, discovery.Snapshot, Environment.TickCount64);
         SampleMatch(Environment.TickCount64);
-        window.Workflows?.Tick(expanded && settings.Page is Configuration.HubPage.Workflows or Configuration.HubPage.Dashboard,
+        window.Workflows?.Tick(expanded && settings.Page is Configuration.HubPage.Workflows or Configuration.HubPage.Dashboard or Configuration.HubPage.Planning,
             discovery.Snapshot,Environment.TickCount64,DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
         if (expanded && settings.Page==Configuration.HubPage.Dashboard) window.UpdateActivityLayout();
         bool healthChanged,compatibilityChanged;
@@ -276,6 +280,10 @@ public sealed partial class Plugin : IDalamudPlugin
     private void OnCommand(string _, string arguments)
     {
         var command=arguments.Trim();
+        if(command.ToLowerInvariant() is "plan" or "today" or "search" or "sessions" or "alerts" or "backups" or "leves")
+        {
+            window.OpenDesk(command.ToLowerInvariant());Open();return;
+        }
         if (command.Equals("workflows", StringComparison.OrdinalIgnoreCase))
         {
             settings.Page=Configuration.HubPage.Workflows;
@@ -336,6 +344,7 @@ public sealed partial class Plugin : IDalamudPlugin
         timeline.InventoryBusy(false);
         timeline.Drain(256);
         signals.Emit(SignalKind.Stopped);
+        window.ShutdownDesk();
         signals.Dispose();
         Duties.DutyCompleted-=TrackMatch;
         Client.Login-=InvalidateSession;Client.Logout-=OnLogout;Client.TerritoryChanged-=OnTerritory;Client.InstanceChanged-=OnTerritory;
