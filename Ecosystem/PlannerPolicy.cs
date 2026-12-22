@@ -33,6 +33,7 @@ internal sealed class Daybook
     public List<SessionTotals> Sessions=[];
     public List<News> History=[];
     public HashSet<FeedKind> Muted=[];
+    public HashSet<SignalSource> MutedSources=[];
     public int QuietStart=22,QuietEnd=7,Minutes=60,Retention=8,Reserve;
     public bool Quiet,Surprise=false,AutoSnapshot=false,OwnLayout=false,Tooltips=true;
     public string Layout="";
@@ -44,12 +45,12 @@ internal sealed class Daybook
     public List<LeveRun> Leves=[];
     public Dictionary<string,List<int>> Durations=[];
     public Dictionary<uint,int> MaterialCosts=[];
-    public static readonly string[] Defaults=["Gear","Inventory","Leves","Ventures","Wallet","Duo","Workshop","Goals","Fishing","Reset","Roster","Azure","Hunts","Train","Exchange","Farms","Glamour","Atlas"];
+    public static readonly string[] Defaults=["Gear","Inventory","Mounts","Minions","Maps","Leves","Ventures","Wallet","Duo","Workshop","Goals","Fishing","Reset","Roster","Azure","Hunts","Train","Exchange","Farms","Glamour","Atlas"];
     public bool QuietAt(int hour)=>Quiet && (QuietStart<QuietEnd?hour>=QuietStart && hour<QuietEnd:
         QuietStart!=QuietEnd && (hour>=QuietStart || hour<QuietEnd));
     public bool Note(News n)
     {
-        if(Muted.Contains(n.Kind) || History.Take(32).Any(x=>x.Kind==n.Kind && x.Source==n.Source &&
+        if(Muted.Contains(n.Kind) || Enum.TryParse<SignalSource>(n.Source,out var origin) && MutedSources.Contains(origin) || History.Take(32).Any(x=>x.Kind==n.Kind && x.Source==n.Source &&
             x.Text==n.Text && Math.Abs(n.At-x.At)<45))return false;
         History.Insert(0,n);
         if(History.Count>350)History.RemoveRange(350,History.Count-350);
@@ -109,7 +110,9 @@ internal sealed class Daybook
 internal sealed class Itinerary
 {
     internal List<PlanStep> Steps=[];
-    internal readonly HashSet<string> Completed=[];
+    internal static bool Shared(PlanStep x)=>x.Plugin=="SentinelDuo" || x.Offer.Category=="Duo";
+    internal static bool MaySchedule(PlanStep x,bool ready,bool accepted,string agreed,int minutes) =>
+        !Shared(x) || x.Plugin=="SentinelDuo" && ready && accepted && x.Offer.Title==agreed && x.Cost==minutes;
     internal bool Accepted,Approved;
     internal long Started,StepStart;
     internal string Current="";
@@ -125,7 +128,7 @@ internal sealed class Itinerary
     {
         if(Steps.Count is 0 or >24 || Current!="")return false;
         var seen=new HashSet<string>();
-        long finish=minutes==0?long.MaxValue:(Accepted?Started:now)+60L*minutes;
+        long finish=minutes==0?long.MaxValue:now+60L*(Accepted?Left(minutes,now):minutes);
         foreach(var step in Steps){
             var live=evidence.FirstOrDefault(y=>Matches(step,y));
             if(live==null || !seen.Add(step.Key))return false;

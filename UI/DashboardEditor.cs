@@ -277,7 +277,7 @@ public sealed partial class MainWindow
             case HubPage.Diagnostics:
                 return ($"{faults.Snapshot().Length} recent Hub faults", "Review and export diagnostics");
             case HubPage.Appearance:
-                return ("Modern 3 / Obsidian", config.Design.Artwork ? "Illustrations enabled" : "Illustrations off");
+                return (Appearance.Current.Name, config.Design.Artwork ? "Illustrations enabled" : "Illustrations off");
             case HubPage.PlayerInspector:
                 return (config.PlayerInspectorEnabled ? "Inspector enabled" : "Inspector off", "Open player inspection");
             case HubPage.Utilities:

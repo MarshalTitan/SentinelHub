@@ -25,6 +25,8 @@ Test("planning budgets, evidence, notifications and session boundaries", () =>
     Check(journal.QuietAt(23)&&journal.QuietAt(6)&&!journal.QuietAt(10));
     journal.Note(new(now,FeedKind.Error,"Train","Error"));
     journal.Note(new(now+10,FeedKind.Error,"Train","Error"));
+    journal.MutedSources.Add(SentinelCore.Diagnostics.SignalSource.Goals);
+    journal.Note(new(now+50,FeedKind.Info,"Goals","Hidden"));
     Check(journal.History.Count==1);
     journal.Sessions.Add(new(){From=now,Seconds=120,Hunts=3});
     var today=journal.Sessions[0].Date;
@@ -60,7 +62,11 @@ Test("schedule refuses changed evidence, duplicates, expired deadlines and elaps
     z.Steps=[b,a];
     Check(z.Fits([a,b],10,now) && !z.Fits([b],10,now));
     Check(!z.Fits([b,a with {Offer=a.Offer with {GilCost=42}}],10,now));
-    z.Accept(now);Check(!z.Fits([a,b],10,now+61));
+    z.Accept(now);Check(z.Fits([a,b],10,now+2) && !z.Fits([a,b],10,now+61));
+    var duo=new SentinelCore.Ipc.PlanStep("SentinelDuo",new("Duo","Farm","Agreed","Shared",25));
+    Check(!Itinerary.MaySchedule(duo,false,true,"Farm",25) && !Itinerary.MaySchedule(duo,true,false,"Farm",25));
+    Check(!Itinerary.MaySchedule(duo,true,true,"Other",25) && !Itinerary.MaySchedule(duo,true,true,"Farm",30));
+    Check(Itinerary.MaySchedule(duo,true,true,"Farm",25) && Itinerary.MaySchedule(a,false,false,"",0));
     z.Steps=[a,a];Check(!z.Fits([a,b],0,now));
     var history=new Daybook{Reservations=new(){{0,5},{2,1},{3,101}}};
     history.Normalize();Check(history.Reservations.Count==1 && history.Reservations[2]==1);
@@ -77,6 +83,14 @@ Test("group resume stays bound to paused task and explicit paused stop",()=>{
     state=state with {Phase="Running"};board.PauseAll();board.Tick(false,view,4,4);
     state=state with {Phase="Paused"};board.ResumeAll();board.Tick(false,view,5,5);
     Check(sent.Last()=="Resume" && !board.PausedAny);
+});
+Test("a synchronous pause may update the Scheduler caption",()=>{
+    var view=StatusPolicy.Build([Loaded("SentinelScheduler")],true,_=>Response.Ready);
+    bool paused=false;
+    var board=new WorkflowBoard(_=>paused?new("Paused","Scheduler · Paused",CanResume:true):new("Waiting","Monitoring",CanPause:true),
+        (_,action)=>{paused=action=="Pause";return true;},_=>false,_=>false);
+    board.PauseAll();board.Tick(false,view,1,1);Check(paused);
+    board.ResumeAll();board.Tick(false,view,2,2);Check(!paused && !board.PausedAny);
 });
 DeathTests.Run(Test);
 CompanionTests.Run(Test, Check);

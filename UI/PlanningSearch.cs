@@ -183,6 +183,7 @@ public sealed partial class MainWindow
             else if(ImGui.Button("Open "+HubDirectory.Find(h.Plugin)?.Name)){
                 if(h.Page==(int)HubPage.Planning)OpenDesk(Sections.FirstOrDefault(s=>s.Name==h.Name).Key??"plan");
                 else if(h.Page>=0)Navigate(h.Page);
+                else if(h.Kind=="Achievement")Later(()=>GoalDetail(h.Row));
                 else if(h.Kind=="Mount")OpenMount(h.Row);
                 else if(h.Kind=="Minion")Navigate((int)HubPage.Minions);
                 else if(h.Kind=="Leve"){pickedLeve=h.Row;section="leves";}

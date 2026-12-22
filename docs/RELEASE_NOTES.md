@@ -1,3 +1,9 @@
+# Sentinel Hub 0.19.0.2
+
+- Review missing mounts, minions and queued maps when Hub has current readings. Open achievement details directly with compatible Goals versions. Choose individual notification sources.
+- A full-budget selection can start during its first minute. Duo calendar handoffs require the same mutually approved activity, duration and ready checks. Scheduled blocks remain advisory.
+- Group resume recognizes a confirmed pause when the provider changes its label. Missing providers, manual queue changes, active duties and busy clients still prevent new starts.
+
 # Sentinel Hub 0.19.0.1
 
 - Choose **What should I do next?** on the dashboard or run `/shub plan`. Select time and interests, review the observations supporting each suggestion and edit their order. Approved plans can be sent to Scheduler as calendar entries. Starting a configured workflow is a separate action.

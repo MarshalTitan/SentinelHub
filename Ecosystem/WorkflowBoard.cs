@@ -14,6 +14,7 @@ internal sealed class WorkflowBoard(Func<string,WorkflowState?> read, Func<strin
     internal event Action<string,string,bool>? Dispatched;
     private long next;
     private bool stopAll,includePaused;
+    internal bool Pending=>stopAll || batch.Length!=0 || pending!=null;
     private string batch="";
     private readonly Dictionary<string,string> pausedByHub=[];
     internal void PauseAll(){if(!stopAll){batch="Pause";pending=null;}}
@@ -71,7 +72,17 @@ internal sealed class WorkflowBoard(Func<string,WorkflowState?> read, Func<strin
                 if(state.Allows(group,id,SentinelCore.SentinelActivityLease.CurrentOwner) && Send(id,group))
                 {
                     stopped++;
-                    if(pause)pausedByHub[id]=state.Task;else pausedByHub.Remove(id);
+                    if(pause)
+                    {
+                        // A provider can switch its caption to "Paused" when relinquishing control.
+                        // Bind to the resulting task while the acknowledged pause is synchronous.
+                        try{
+                            var after=read(id);
+                            if(after is {Valid:true,Phase:"Paused"})pausedByHub[id]=after.Task;
+                            else if(after is {Valid:true} && after.Task==state.Task)pausedByHub[id]=state.Task;
+                        }catch{pausedByHub.Remove(id);}
+                    }
+                    else pausedByHub.Remove(id);
                 }
                 else failed.Add(id);
                 continue;

@@ -109,18 +109,22 @@ public sealed partial class MainWindow
             var (id,value)=key switch{
                 "Gear"=>("readiness",Qty(condition,"% minimum condition")),
                 "Inventory"=>("SentinelInventory",Qty(free," free slots")),
+                "Mounts"=>("mounts",mountSummary().Character.Available?$"{mountSummary().Character.Unlocks.Values.Count(v=>!v)} locked":"Open Mounts to check unlocks"),
+                "Minions"=>("minions",SentinelHub.Collections.CollectionQuery.Progress(minionSummary()).Remaining is {} missing?$"{missing} confirmed entries missing":"Open Minions to check unlocks"),
+                "Maps"=>("treasure-maps",mapsSummary().Available?$"{mapsSummary().Entries.Length} queued":"Queue unavailable"),
                 "Wallet"=>("SentinelExchange",weeklyMax>0?$"{weekly} / {weeklyMax} weekly tomestones":"Weekly limit unavailable"),
                 "Leves"=>("SentinelLeves",allowances<0?"Unavailable":$"{allowances} / 100 allowances"),
                 "Ventures"=>("SentinelRoster",roster?.ReadyVentures>=0?$"{roster.ReadyVentures} ready across clients":"Unavailable"),
                 "Roster"=>("SentinelRoster",roster==null?"Unavailable":$"{roster.Active} active · {roster.Clients} clients · {roster.Attention} need attention"),
-                "Workshop"=>("SentinelWorkshop",stock==null?Label("SentinelWorkshop"):$"{stock.Orders} orders · {stock.Crafts} crafts"),
+                "Workshop"=>("SentinelWorkshop",stock==null?Label("SentinelWorkshop"):$"{stock.Orders} orders"+(stock.Crafts>=0?$" · {stock.Crafts} crafts":" · idle")),
                 "Duo"=>("SentinelDuo",Masked?"Hidden":Label("SentinelDuo")),
                 "Fishing"=>("SentinelScheduler",fishMinutes>=0?$"{fishMinutes} min to fishing window":Label("SentinelScheduler")),
                 "Hunts"=>("SRankSentinel",Label("SRankSentinel")),
-                "Exchange"=>("SentinelExchange",wallet.Length==0?"Balances unavailable":$"{wallet.Count(c=>c.Item>1 && c.Cap>0 && c.Balance>=c.Cap*.9)} balances near cap"),
+                "Exchange"=>("SentinelExchange",wallet.Length==0?"Balances unavailable":$"{wallet.Count(c=>c!=null && c.Item>1 && c.Cap>0 && c.Balance>=c.Cap*.9)} balances near cap"),
                 _=>("Sentinel"+key,Label("Sentinel"+key))
             };
-            if(ImGui.Selectable(key+"   ·   "+value+"##overview-"+key))OpenDashboardItem(DashboardItem.Get(id));
+            if(ImGui.Selectable(key+"   ·   "+value+"##overview-"+key)){
+                if(id=="SentinelLeves")OpenDesk("leves");else OpenDashboardItem(DashboardItem.Get(id));}
             if(book.Tooltips && ImGui.IsItemHovered())ImGui.SetTooltip(value);
         }
     }
@@ -144,6 +148,13 @@ public sealed partial class MainWindow
             foreach(var k in filters){
                 bool show=!book.Muted.Contains(k);
                 if(ImGui.Checkbox(k.ToString(),ref show)){if(show)book.Muted.Remove(k);else book.Muted.Add(k);Touch();}
+            }
+        }
+        if(ImGui.CollapsingHeader("Notification sources")){
+            foreach(var source in Enum.GetValues<SentinelCore.Diagnostics.SignalSource>()){
+                bool enabled=!book.MutedSources.Contains(source);
+                if(ImGui.Checkbox(source+"##origin",ref enabled)){
+                    if(enabled)book.MutedSources.Remove(source);else book.MutedSources.Add(source);Touch();}
             }
         }
         for(int i=0;i<book.History.Count;i++){
@@ -198,11 +209,13 @@ public sealed partial class MainWindow
             approvalKey=null;waitingStart=null;itemDetails=null;roster=null;Companions?.Reset();evidence.Clear();itinerary=new();toastUntil=refreshAt=0;
         }
         ImGui.TextWrapped("Masks local roster and partner details and asks participating plugins to suppress private summaries. Sharing permissions stay in their owning plugins.");
+        ImGui.BeginDisabled(readOnly);
         if(ImGui.Checkbox("Character-specific dashboard and shortcuts",ref book.OwnLayout)){
             if(book.OwnLayout){priorLayout=ScopeSnapshot();book.Layout=priorLayout;}
             else if(priorLayout!=""){RestoreScope(priorLayout);priorLayout="";}
             Touch();
         }
+        ImGui.EndDisabled();
         if(ImGui.Checkbox("Show planner tooltips",ref book.Tooltips))Touch();
         var labels=new[]{"Keep current colours","Blue and orange","Teal and pink","High contrast"};
         if(ImGui.BeginCombo("Palette",labels[palette])){

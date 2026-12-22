@@ -109,7 +109,7 @@ public sealed partial class MainWindow
     private void ExecuteRestore()
     {
         confirmRestore=false;
-        if(previewPoint==null || unsafeSession || readOnly || Workflows?.Rows.Any(x=>x.Value.Phase is "Running" or "Waiting")==true){
+        if(previewPoint==null || unsafeSession || readOnly || SentinelCore.SentinelActivityLease.CurrentOwner!="" || Workflows?.Rows.Any(x=>x.Value.Phase is "Running" or "Waiting")==true){
             message="Wait for a safe idle period to restore.";return;}
         var selected=previewPoint.Parts.Where(x=>chosenParts.Contains(x.Plugin)).ToList();
         if(selected.Count==0 || selected.Any(x=>!previewParts.TryGetValue(x.Plugin,out var prior) ||

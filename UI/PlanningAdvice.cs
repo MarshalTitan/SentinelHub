@@ -5,6 +5,7 @@ using SentinelHub.Configuration;
 using SentinelHub.Ecosystem;
 using Dalamud.Bindings.ImGui;
 using S=Lumina.Excel.Sheets;
+using SentinelHub.Mounts;
 
 namespace SentinelHub.UI;
 
@@ -48,6 +49,40 @@ public sealed partial class MainWindow
             observedGoals=true;
         }catch{collectionAt=Clock+120;}
     }
+    private sealed record DuoConsent(int Minutes,bool Ready,bool Accepted,string Activity);
+    private IEnumerable<ActivityOffer> GoalOptions()
+    {
+        const string id="SentinelGoals";
+        // Read the first page of each requested category. Rotate later pages on explicit regeneration.
+        var offers=PlanningPort.Read(Plugin.Pi,id);
+        var filters=book.Interests.Count==0?book.Favourites:book.Interests;
+        if(filters.Count==0 && shuffle<=1)return offers;
+        try{
+            var channel=Plugin.Pi.GetIpcSubscriber<string,int,string>("Sentinel.SentinelGoals.Opportunities.v1");
+            if(!channel.HasFunction)return offers;
+            var all=new List<ActivityOffer>();
+            var used=new HashSet<uint>();
+            foreach(var filter in filters.DefaultIfEmpty("Achievement").OrderBy(x=>x=="Achievement"))
+            {
+                if(filter is not ("Achievement" or "PvP" or "Leve" or "Azure" or "Craft" or "Hunt" or "Gather" or "Map" or "Fishing"))continue;
+                var page=Math.Max(0,shuffle-1)%96;
+                var first=ActivityOffer.Decode(channel.InvokeFunc(filter,0));
+                var extra=page>0?ActivityOffer.Decode(channel.InvokeFunc(filter,page)):[];
+                foreach(var a in first.Concat(extra))
+                    if(a.RowId>0 && a.Category==filter && used.Add(a.RowId))all.Add(a);
+            }
+            all.AddRange(offers.Where(x=>used.Add(x.RowId)));
+            return all;
+        }catch{return offers;}
+    }
+    private void GoalDetail(uint row)
+    {
+        try{
+            var gate=Plugin.Pi.GetIpcSubscriber<uint,bool>("Sentinel.SentinelGoals.Achievement.v1");
+            if(gate.HasFunction && gate.InvokeFunc(row)){Recent("SentinelGoals");return;}
+        }catch{}
+        OpenDashboardItem(DashboardItem.Get("SentinelGoals"));
+    }
     private void RefreshEvidence()
     {
         CollectionChanges();
@@ -73,16 +108,32 @@ public sealed partial class MainWindow
         if(fishMinutes is >=0 and <=15 && oldFish is <0 or >15)
             Notify(FeedKind.Deadline,"Scheduler","Fishing window within 15 minutes");
         var live=new List<PlanStep>();
-        foreach(var plugin in snapshot().Plugins.Where(x=>x.State==Presence.Loaded))
+        var source=snapshot();
+        foreach(var plugin in source.Plugins.Where(x=>x.State==Presence.Loaded))
         {
             var id=plugin.Component.Id;
             if(privateMode && id is "SentinelDuo" or "SentinelRoster")continue;
-            foreach(var a in PlanningPort.Read(Plugin.Pi,id))
+            foreach(var a in id=="SentinelGoals"?GoalOptions():PlanningPort.Read(Plugin.Pi,id))
             {
                 if(a.DeadlineUtc>0 && a.DeadlineUtc<=Clock || privateMode && a.Category=="Duo")continue;
                 var offer=a;
-                if(book.Typical(id+"|"+a.Category+"|"+a.RowId+"|"+a.Title) is {} estimated)
+                if(id!="SentinelDuo" && a.Category!="Duo" && book.Typical(id+"|"+a.Category+"|"+a.RowId+"|"+a.Title) is {} estimated)
                     offer=a with{Minutes=estimated,Reason=Short(a.Reason+" · local median")};
+                if(id=="SentinelFarms" && a.RowId>0)
+                {
+                    try{
+                        if(Plugin.Data.GetExcelSheet<S.ContentFinderCondition>().GetRowOrDefault(a.RowId) is not {} duty ||
+                            duty.ContentLinkType!=1 || duty.PvP || duty.Content.RowId==0 ||
+                            Plugin.Data.GetExcelSheet<S.InstanceContent>().GetRowOrDefault(duty.Content.RowId) is not {} instance ||
+                            !Plugin.Unlocks.IsInstanceContentUnlocked(instance))continue;
+                        string requirement=jobLevel<duty.ClassJobLevelRequired?"Change job first":"Duty unlocked";
+                        offer=offer with {Reason=Short($"{requirement} · Lv. {duty.ClassJobLevelRequired} · ilvl {duty.ItemLevelRequired} · {offer.Reason}")};
+                    }catch{continue;}
+                }
+                if(id=="SentinelGoals" && seenGoals.Contains(a.RowId))continue;
+                if(id is "SentinelAzure" or "SentinelWorkshop" or "SentinelTrain" or "SRankSentinel" &&
+                    source.Dependencies.Any(x=>x.Dependency.Id=="vnavmesh" && x.State!=Presence.Loaded))
+                    offer=offer with {Value=Math.Max(0,offer.Value-20),Reason=Short("Manual travel · vnavmesh unavailable · "+offer.Reason)};
                 live.Add(new(id,offer));
             }
         }
@@ -91,6 +142,26 @@ public sealed partial class MainWindow
             if(a.Valid && (id=="SentinelHub"||Availability(id)==Presence.Loaded) && !live.Any(p=>p.Key==new PlanStep(id,a).Key))
                 live.Add(new(id,a));
         }
+        var mountsNow=mountSummary();
+        if(mountsNow is {State:MountLoadState.Ready,Character.Available:true}){
+            foreach(var m in mountsNow.Catalog.Entries.Where(m=>m.Obtainable==MountKnowledge.Yes &&
+                m.Sources.Any(s=>s.Category is MountCategory.Trial or MountCategory.Raid or MountCategory.Dungeon or MountCategory.Exchange or MountCategory.Pvp) &&
+                mountsNow.Character.Ownership(m.Id)==MountOwnership.Locked && !seenMounts.Contains(m.Id)).Take(4))
+            {
+                var sourceName=m.Sources.First(s=>s.Category is MountCategory.Trial or MountCategory.Raid or MountCategory.Dungeon or MountCategory.Exchange or MountCategory.Pvp).Category;
+                Add("SentinelHub",new(sourceName==MountCategory.Pvp && book.Interests.Contains("PvP")?"PvP":"Mount",
+                    Short("Review "+m.Name),$"Missing mount · {sourceName} · confirm access first","Review acquisition options",4,10,22,RowId:m.Id));
+            }
+        }
+        var pets=minionSummary();
+        if(pets.Owned!=null){
+            var remaining=pets.Entries.Where(m=>m.ReleaseConfirmed && !pets.Owned.Contains(m.Id) && !seenPets.Contains(m.Id));
+            foreach(var pet in remaining.OrderByDescending(m=>config.Minions.Favourites.Contains(m.Id)).Take(2))
+                Add("SentinelHub",new("Collection",Short("Review "+pet.Name),config.Minions.Favourites.Contains(pet.Id)?
+                    "Missing favourite minion":"Missing minion","Check local minion sources",3,10,25,RowId:pet.Id));
+        }
+        if(mapsSummary() is {Available:true,Entries.Length:>0} maps && !live.Any(x=>x.Offer.Category=="Map"))
+            Add("SentinelHub",new("Map","Review queued maps",$"{maps.Entries.Length} queued in Hub","Select the next map",3,20,30));
         if(condition is <=25)Add("SentinelHub",new("Daily","Review gear condition",$"Lowest gear condition {condition}%","Prevent broken gear",3,100,90));
         if(free is <=10)Add("SentinelInventory",new("Collection","Review storage",$"{free} free slots","Space for rewards",5,95,70));
         if(allowances>book.Reserve && (allowances>=94 || leveTask!=""))
@@ -124,9 +195,10 @@ public sealed partial class MainWindow
     private static string Short(string value)=>value.Length>156?value[..156]:value;
     private void Generate()
     {
-        if(owner==0)return;
+        if(owner==0 || waitingStart!=null || itinerary.Current!="")return;
+        int variant=shuffle++;
         RefreshEvidence();
-        var rows=Agenda.Build(evidence,book.Minutes,Clock,place,job,jobLevel,book.Interests,book.Favourites,shuffle++,book.Surprise);
+        var rows=Agenda.Build(evidence,book.Minutes,Clock,place,job,jobLevel,book.Interests,book.Favourites,variant,book.Surprise);
         itinerary=new(){Steps=rows};
         approvalKey=null;
         message=rows.Count>0?"Review suggestions. No gameplay actions were started.":"No matching observations fit. Change the duration or enable a related plugin.";
@@ -143,6 +215,11 @@ public sealed partial class MainWindow
     private void Schedule()
     {
         RefreshEvidence();
+        if(itinerary.Steps.Any(Itinerary.Shared)){
+            var both=privateMode?null:Local<DuoConsent>("Sentinel.SentinelDuo.Plan.v1");
+            if(both==null || !itinerary.Steps.All(x=>Itinerary.MaySchedule(x,both.Ready,both.Accepted,both.Activity,both.Minutes))){
+                message="Review Duo permissions, accepted activity and both ready checks before sending this plan.";return;}
+        }
         if(!itinerary.Approved || !itinerary.Accepted || !itinerary.Fits(evidence,book.Minutes,Clock)){
             message="Review the plan again. Approval or a current observation is missing.";return;
         }
@@ -155,7 +232,12 @@ public sealed partial class MainWindow
     }
     private void OpenStep(PlanStep step)
     {
-        if(step.Plugin=="SentinelHub"){Navigate((int)HubPage.Readiness);return;}
+        if(step.Plugin=="SentinelHub"){
+            if(step.Offer.Category is "Mount" or "PvP")OpenMount(step.Offer.RowId);
+            else Navigate((int)(step.Offer.Category switch {"Map"=>HubPage.TreasureMaps,"Collection"=>HubPage.Minions,_=>HubPage.Readiness}));
+            return;
+        }
+        if(step.Plugin=="SentinelGoals" && step.Offer.RowId>0){Later(()=>GoalDetail(step.Offer.RowId));return;}
         if(Availability(step.Plugin)!=Presence.Loaded){message="Plugin is not loaded.";return;}
         OpenDashboardItem(DashboardItem.Get(step.Plugin));
     }
@@ -170,7 +252,7 @@ public sealed partial class MainWindow
         var left=book.Minutes==0?0:book.Minutes-itinerary.Steps.Where((_,i)=>i!=index).Sum(x=>x.Cost);
         if(book.Minutes>0 && left<=0){message="No time remaining.";return;}
         var choices=evidence.Where(x=>!itinerary.Steps.Any(y=>x.Key==y.Key));
-        var step=Agenda.Build(choices,left,Clock,place,job,jobLevel,book.Interests,book.Favourites,shuffle++,book.Surprise).FirstOrDefault();
+        var step=Agenda.Build(choices,left,Clock,place,job,jobLevel,book.Interests,book.Favourites,shuffle+index+1,book.Surprise).FirstOrDefault();
         if(step==null){message="No replacement fits this slot.";return;}
         itinerary.Steps[index]=step;itinerary.Edit();approvalKey=null;
     }
@@ -236,6 +318,8 @@ public sealed partial class MainWindow
                     ImGui.Separator();
                     ImGui.TextWrapped($"{i+1}. {o.Title} · ~{x.Cost} min · {HubDirectory.Find(x.Plugin)?.Name}");
                     ImGui.TextWrapped($"{o.Reason} · {o.Reward}");
+                    if(x.Plugin=="SentinelGoals" && o.RowId>0)ImGui.TextWrapped($"Achievement #{o.RowId} · {o.Title}");
+                    if(o.Objectives>1)ImGui.TextWrapped($"{o.Objectives} related objectives");
                     if(o.DeadlineUtc>0)ImGui.TextWrapped("Due "+DateTimeOffset.FromUnixTimeSeconds(o.DeadlineUtc).LocalDateTime.ToString("g"));
                     if(o.TravelMinutes>0 || o.GilCost>=0)ImGui.TextWrapped($"Travel ~{o.TravelMinutes} min · "+(o.GilCost>=0?$"{o.GilCost} gil":"Fare unknown"));
                     if(ImGui.SmallButton("Open relevant plugin"))OpenStep(x);
@@ -247,6 +331,11 @@ public sealed partial class MainWindow
                     if(i+1<itinerary.Steps.Count){ImGui.SameLine();if(ImGui.SmallButton("Down")){ChangeStep(i,i+1);break;}}
                     }
                     if(!StillLive(x) && itinerary.Current!=x.Key){ImGui.TextWrapped("This observation expired. Regenerate before starting.");continue;}
+                    if(x.Plugin!="SentinelHub" && ImGui.TreeNode("Plugin requirements")){
+                        foreach(var line in StatusPolicy.IntegrationDetails(snapshot(),x.Plugin))ImGui.TextWrapped(line);
+                        ImGui.TextWrapped("Some integrations are optional. The plugin verifies permissions before starting.");
+                        ImGui.TreePop();
+                    }
                     if(!itinerary.Accepted)continue;
                     if(itinerary.Current==x.Key && ImGui.Button("Mark finished")){
                         if(x.Plugin!="SentinelDuo" && o.Category!="Duo")book.Remember(x.Key,(int)(Clock-itinerary.StepStart));
@@ -260,7 +349,7 @@ public sealed partial class MainWindow
                         var w=Workflows?.Rows.GetValueOrDefault(x.Plugin);
                         if(w is {CanStart:true} && !unsafeSession){
                             ImGui.TextWrapped("Current plugin workflow · "+w.Task+" · "+w.Step+". Verify that it matches your selected activity.");
-                            if(ImGui.Button("Confirm start of this plugin workflow")){
+                            if(ImGui.Button("Confirm start of this plugin workflow") && !Workflows!.Pending){
                                 waitingStart=(x.Plugin,x.Key);Workflows!.Queue(x.Plugin,"Start");approvalKey=null;itinerary.Approved=false;
                             }
                         }else{

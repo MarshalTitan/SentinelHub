@@ -121,7 +121,7 @@ public sealed partial class MainWindow
     {
         ClearLeveJournal();cancelPaused=false;Workflows?.ClearGroup();waitingStart=null;approvalKey=null;lastFit=0;
         seenGoals.Clear();seenPets.Clear();seenMounts.Clear();observedGoals=observedCollections=false;
-        collectionAt=planAt=place=job=0;jobLevel=0;fishMinutes=-1;weeklyMax=0;
+        shuffle=0;collectionAt=planAt=place=job=0;jobLevel=0;fishMinutes=-1;weeklyMax=0;
         if(owner!=0 && book.OwnLayout && draft==null)book.Layout=ScopeSnapshot();
         Touch();FlushDesk();
         if(priorLayout!="")RestoreScope(priorLayout);
@@ -129,8 +129,8 @@ public sealed partial class MainWindow
         evidence.Clear();balances.Clear();wallet=[];roster=null;stock=null;allowances=weekly=-1;craftsBaseline=gatherBaseline=-1;
         previousGil=-1;leveTask="";leveStart=sampleAt=refreshAt=planAt=nextAllowance=toastUntil=0;
         readOnly=dirtyBook=fallen=false;message=toast="";latestError=null;free=condition=null;
-        previewPoint=null;chosenParts.Clear();previewParts.Clear();itemDetails=null;
-        chosenHit=null;searchPhrase="";pickedLeve=0;otherLeve=0;planName="";pointName="";draft=null;
+        previewPoint=null;confirmRestore=false;quotes.Clear();deliveryOwner=0;chosenParts.Clear();previewParts.Clear();itemDetails=null;
+        chosenHit=null;searchPhrase=lastSearch=lastKind=leveFilter=dateFrom=dateTo="";hits=[];firstResult=0;pickedLeve=0;otherLeve=0;planName="";pointName="";draft=null;
     }
     internal void ShutdownDesk()
     {
@@ -168,6 +168,7 @@ public sealed partial class MainWindow
     private void Signal(SentinelSignal s)
     {
         if(current==null)return;
+        if(s.Kind==SignalKind.WindowMinutes)return; // Reading changes every minute. Notify once at the threshold.
         if(s.Kind==SignalKind.LeveCompleted && s.Source==SignalSource.Leves)
         {
             current.Leves++;
