@@ -76,6 +76,7 @@ internal static partial class Program
     private static void PrismTests(ImFontPtr font)
     {
         LiquidCrystalTests(font);
+        AppearanceControlTests(font);
         var io = ImGui.GetIO();
         var originalScale = io.FontGlobalScale;
         var loaded = StatusPolicy.Build([new(PrismBridge.Id, true, "0.1.0.0")], true, _ => Response.Unknown);

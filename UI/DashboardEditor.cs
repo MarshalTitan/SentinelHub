@@ -32,6 +32,8 @@ public sealed partial class MainWindow
     internal void OpenDashboardItem(DashboardItem item)
     {
         if (draft != null) return; // The preview is read-only, including plugin commands.
+        foreach(var route in ControlRoutes)
+            if(item.Id==route.Key){OpenControls(route.Page);return;}
         if (item.Id == "SentinelHub") { Navigate((int)HubPage.Appearance); return; }
         if (item.PluginId is { } id)
         {
@@ -247,6 +249,8 @@ public sealed partial class MainWindow
     // Read cached views only. Collection loading, party actions and IPC dispatch stay out of Draw.
     private (string Line, string Detail) Summarize(DashboardItem item)
     {
+        foreach(var route in ControlRoutes)
+            if(item.Id==route.Key)return StatusFor(route.Page);
         if (item.Id=="pvp-session")
             return (PvPActivity, $"{PvPCompleted} duties completed this login · {PvPDeaths} deaths observed");
         switch (item.Page)

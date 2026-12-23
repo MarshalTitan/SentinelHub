@@ -310,7 +310,15 @@ public sealed partial class MainWindow : Window, IDisposable
             case HubPage.Planning: DrawDesk(); break;
             case HubPage.Plugins: DrawPlugins(); break;
             case HubPage.Profiles: DrawProfiles(); break;
-            case HubPage.Dependencies: health.Draw(); break;
+            case HubPage.Dependencies:
+                var appearanceState=Controls[LookOwner.Prism];
+                if(appearanceState.Ready)
+                {
+                    SafeText($"Prism · {appearanceState.Int("Conflicts")} compatibility conflicts · {appearanceState.Int("Outstanding")} outstanding elements");
+                    if(ImGui.SmallButton("Check UI coverage"))OpenControls(LookPage.Coverage);
+                }
+                health.Draw();
+                break;
             case HubPage.Utilities: DrawUtilities(); break;
             case HubPage.Diagnostics: DrawDiagnostics(); break;
             case HubPage.Appearance: DrawAppearance(); break;

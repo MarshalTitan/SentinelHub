@@ -42,6 +42,7 @@ internal sealed class Daybook
     public HashSet<string> Hidden=[],Interests=[],Favourites=[];
     public List<SavedPlan> Plans=[];
     public List<RestorePoint> Points=[];
+    public Dictionary<string,string> LookBackups=[];
     public List<LeveRun> Leves=[];
     public Dictionary<string,List<int>> Durations=[];
     public Dictionary<uint,int> MaterialCosts=[];
@@ -96,6 +97,7 @@ internal sealed class Daybook
     public void Normalize()
     {
         if(Schema!=1)throw new InvalidDataException();
+        LookBackups=(LookBackups??[]).Where(p=>AppearanceData.Valid(p.Key,p.Value)).Take(3).ToDictionary();
         Reservations=Reservations.Where(x=>x.Key>0 && x.Value is >=1 and <=100).Take(100).ToDictionary(x=>x.Key,x=>x.Value);
         Overview=Overview.Concat(Defaults).Where(Defaults.Contains).Distinct().ToList();
         Retention=Math.Clamp(Retention,1,20);

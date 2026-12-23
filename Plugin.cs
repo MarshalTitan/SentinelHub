@@ -152,6 +152,11 @@ public sealed partial class Plugin : IDalamudPlugin
             var channel = Pi.GetIpcSubscriber<string, string>(SentinelCore.Ipc.NativeAppearance.Channel);
             return channel.HasFunction ? channel.InvokeFunc(request) : null;
         });
+        window.Controls.Exchange=(channel,command)=>
+        {
+            var service=Pi.GetIpcSubscriber<string,string>(channel);
+            return service.HasFunction?service.InvokeFunc(command):null;
+        };
         window.Companions = new(channel =>
         {
             return ReadCard(channel);
@@ -180,7 +185,7 @@ public sealed partial class Plugin : IDalamudPlugin
         windows.AddWindow(deathWindow);
         windows.AddWindow(notificationWindow);
         windows.AddWindow(partyReadinessWindow);
-        Commands.AddHandler("/shub", new CommandInfo(OnCommand) { HelpMessage = "Open Sentinel Hub. /shub liquid previews Liquid Crystal for plugins. /shub export saves a sanitized Sentinel diagnostics ZIP." });
+        Commands.AddHandler("/shub", new CommandInfo(OnCommand) { HelpMessage = "Open Sentinel Hub. /shub prism, coverage, automatic, tracker or looks opens appearance controls. /shub liquid previews Liquid Crystal for plugins. /shub export saves a sanitized Sentinel diagnostics ZIP." });
         Pi.UiBuilder.Draw += Draw;
         Pi.UiBuilder.OpenConfigUi += Open;
         Pi.UiBuilder.OpenMainUi += Open;
@@ -240,7 +245,7 @@ public sealed partial class Plugin : IDalamudPlugin
     {
         if(disposed)return;
         performance.Context(HasOpenWindow);using var updateTiming=performance.Measure(HubService.Update);
-        if(sessionInvalidated){sessionInvalidated=false;window.Prism.Reset();window.Companions?.Reset();window.Workflows?.Reset();mounts.Invalidate();minions.Invalidate();fashion.Invalidate();identifyMenu.Invalidate();inspector.Clear();quest.Invalidate();}
+        if(sessionInvalidated){sessionInvalidated=false;window.Prism.Reset();window.ResetControls();window.Companions?.Reset();window.Workflows?.Reset();mounts.Invalidate();minions.Invalidate();fashion.Invalidate();identifyMenu.Invalidate();inspector.Clear();quest.Invalidate();}
         var expanded=window.IsOpen&&!settings.Collapsed;
         var forceHealth=healthRefreshRequested;healthRefreshRequested=false;
         var opened=expanded&&!wasExpanded;wasExpanded=expanded;
@@ -248,6 +253,7 @@ public sealed partial class Plugin : IDalamudPlugin
         window.DesktopTick(readiness,expanded);
         window.Prism.Tick(expanded && settings.Page == Configuration.HubPage.Appearance && window.NativeSection,
             discovery.Snapshot, Environment.TickCount64);
+        window.TickControls(expanded,discovery.Snapshot,Environment.TickCount64);
         window.Companions?.Tick(expanded, discovery.Snapshot, Environment.TickCount64);
         SampleMatch(Environment.TickCount64);
         window.Workflows?.Tick(expanded && settings.Page is Configuration.HubPage.Workflows or Configuration.HubPage.Dashboard or Configuration.HubPage.Planning,
@@ -266,7 +272,7 @@ public sealed partial class Plugin : IDalamudPlugin
         using(performance.Measure(HubService.Menu))identifyMenu.Tick();
         // The menu may have opened/restored Hub during this tick; evaluate visibility after consuming it.
         using(performance.Measure(HubService.Inspector))inspector.Tick(window.IsOpen&&!settings.Collapsed&&settings.Page==Configuration.HubPage.PlayerInspector);
-        using(performance.Measure(HubService.Profiles))profiles.Tick(expanded && (settings.Page == Configuration.HubPage.Profiles || window.ProfilesPinned));
+        using(performance.Measure(HubService.Profiles))profiles.Tick(expanded && (settings.Page == Configuration.HubPage.Profiles || window.ProfileControlsVisible || window.ProfilesPinned));
         using(performance.Measure(HubService.TreasureMaps))treasures.Tick();
         using(performance.Measure(HubService.DeathRecaps))deaths.Tick();
         using(performance.Measure(HubService.Readiness))readiness.Tick();
@@ -304,6 +310,15 @@ public sealed partial class Plugin : IDalamudPlugin
             Open();
             return;
         }
+        var section=command.ToLowerInvariant() switch
+        {
+            "coverage"=>LookPage.Coverage,
+            "automatic"=>LookPage.Automatic,
+            "tracker"=>LookPage.Tracker,
+            "looks"=>LookPage.Backups,
+            _=>LookPage.Themes
+        };
+        if(section!=LookPage.Themes){window.OpenControls(section);Open();Save();return;}
         var native = command.Equals("prism", StringComparison.OrdinalIgnoreCase);
         if (native || command.Equals("appearance", StringComparison.OrdinalIgnoreCase) ||
             command.Equals("themes", StringComparison.OrdinalIgnoreCase))

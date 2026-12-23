@@ -37,6 +37,8 @@ public sealed partial class MainWindow
                 index.All.Add(new("Settings",0,plugin.Name+" · "+plugin.Description,plugin.Id));
             }
             foreach(var p in Enum.GetValues<HubPage>())index.All.Add(new("Settings",0,PageTitle(p),"SentinelHub",0,(int)p));
+            foreach(var route in ControlRoutes)
+                index.All.Add(new("Settings",0,route.Title,"SentinelHub",0,(int)HubPage.Appearance));
             foreach(var k in Sections)index.All.Add(new("Settings",0,k.Name,"SentinelHub",0,(int)HubPage.Planning));
             Source("Items",()=>{
                 foreach(var r in data.GetExcelSheet<S.Item>()){
@@ -188,6 +190,7 @@ public sealed partial class MainWindow
             }
             else if(ImGui.Button("Open "+HubDirectory.Find(h.Plugin)?.Name)){
                 if(h.Page==(int)HubPage.Planning)OpenDesk(Sections.FirstOrDefault(s=>s.Name==h.Name).Key??"plan");
+                else if(h.Page==(int)HubPage.Appearance)OpenControls(ControlRoutes.FirstOrDefault(x=>x.Title==h.Name).Page);
                 else if(h.Page>=0)Navigate(h.Page);
                 else if(h.Kind=="Achievement")Later(()=>GoalDetail(h.Row));
                 else if(h.Kind=="Mount")OpenMount(h.Row);

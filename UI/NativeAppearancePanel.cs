@@ -10,7 +10,11 @@ namespace SentinelHub.UI;
 public sealed partial class MainWindow
 {
     internal PrismBridge Prism { get; set; } = new(_ => null);
-    internal bool NativeSection { get; set; }
+    internal bool NativeSection
+    {
+        get=>lookPage==LookPage.Native;
+        set=>ChooseControls(value?LookPage.Native:LookPage.Themes);
+    }
     private static readonly string[] NativeQuality = ["Performance", "Balanced", "High", "Ultra"];
     private int? opacityEdit;
 
@@ -22,13 +26,7 @@ public sealed partial class MainWindow
 
     private bool DrawAppearanceTarget()
     {
-        if (ImGui.Selectable("Sentinel Plugin Appearance", !NativeSection))
-        {
-            NativeSection = false;
-            opacityEdit = null;
-        }
-        if (ImGui.Selectable("Native FFXIV Appearance", NativeSection)) NativeSection = true;
-        ImGui.Separator();
+        if (SelectControls()) return true;
         if (!NativeSection) return false;
 
         var state = Prism.State;
@@ -107,6 +105,7 @@ public sealed partial class MainWindow
             }
         }
         NativeAction("Manage presets", "presets");
+        DrawPrismOptions(Controls[LookOwner.Prism]);
         NativeAction("Advanced Prism settings", "settings");
         return true;
     }
