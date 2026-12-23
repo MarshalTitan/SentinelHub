@@ -13,6 +13,7 @@ internal sealed class ThemeManagerPanel
     private static readonly string[] QualityNames = ["Performance", "Balanced", "Quality", "Ultra"];
     private static readonly string[] Sections = ["Plugins", "Presets", "Colours", "Layout", "Motion"];
     private static readonly string[] PluginLabels = Appearance.Plugins.Select(id => Catalog.Find(id)?.Name ?? id).ToArray();
+    private static readonly ThemeSpec LiquidCrystal = ThemeSpec.LiquidCrystal;
     private readonly HashSet<string> targets = new(StringComparer.Ordinal);
     private ThemeSpec? baseline;
     private ThemeSpec sample = null!;
@@ -44,6 +45,14 @@ internal sealed class ThemeManagerPanel
         return ThemeSpec.BuiltIns[2];
     }
 
+    internal void PreviewLiquidCrystal(int local)
+    {
+        baseline = Applied(local) with { };
+        Select(LiquidCrystal);
+        targets.Clear();
+        selectionSummary = null;
+    }
+
     internal void Draw(int local)
     {
         var current = Applied(local);
@@ -59,6 +68,10 @@ internal sealed class ThemeManagerPanel
             ImGui.Separator();
             if (baseline != current)
                 ImGui.TextWrapped("Your active theme changed. Cancel to load it or continue editing this preview.");
+            if (sample == LiquidCrystal)
+                ImGui.TextWrapped("Liquid Crystal matches Prism’s blue glass and bright highlights. Plugin windows can use it without Prism.");
+            else if (FullButton("Preview Liquid Crystal"))
+                PreviewLiquidCrystal(local);
             ImGui.SetNextItemWidth(-1);
             if (ImGui.BeginCombo("##Design", sample.Name))
             {
@@ -148,7 +161,7 @@ internal sealed class ThemeManagerPanel
         return yes;
     }
 
-    private void Apply(int local, bool all)
+    internal void Apply(int local, bool all)
     {
         pending = Confirm.None;
         if (!Appearance.Apply(sample with { }, all)) { message = "Could not save this theme. Check your preset and try again."; return; }

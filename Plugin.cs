@@ -180,7 +180,7 @@ public sealed partial class Plugin : IDalamudPlugin
         windows.AddWindow(deathWindow);
         windows.AddWindow(notificationWindow);
         windows.AddWindow(partyReadinessWindow);
-        Commands.AddHandler("/shub", new CommandInfo(OnCommand) { HelpMessage = "Open Sentinel Hub. /shub export saves a sanitized Sentinel diagnostics ZIP." });
+        Commands.AddHandler("/shub", new CommandInfo(OnCommand) { HelpMessage = "Open Sentinel Hub. /shub liquid previews Liquid Crystal for plugins. /shub export saves a sanitized Sentinel diagnostics ZIP." });
         Pi.UiBuilder.Draw += Draw;
         Pi.UiBuilder.OpenConfigUi += Open;
         Pi.UiBuilder.OpenMainUi += Open;
@@ -297,6 +297,12 @@ public sealed partial class Plugin : IDalamudPlugin
         {
             settings.Page=Configuration.HubPage.Workflows;
             Open(); Save(); return;
+        }
+        if (command.Equals("liquid", StringComparison.OrdinalIgnoreCase))
+        {
+            window.PreviewLiquidCrystal();
+            Open();
+            return;
         }
         var native = command.Equals("prism", StringComparison.OrdinalIgnoreCase);
         if (native || command.Equals("appearance", StringComparison.OrdinalIgnoreCase) ||

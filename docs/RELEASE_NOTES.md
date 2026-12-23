@@ -1,8 +1,8 @@
-# Sentinel Hub 0.19.1.0
+# Sentinel Hub 0.19.2.0
 
-- Open **Appearance → Native FFXIV Appearance** or use `/shub prism` for optional Sentinel Prism controls. Review compatibility, choose a theme, preview, apply presets, adjust opacity and visual quality, or restore the game interface.
-- Existing Sentinel themes stay under **Sentinel Plugin Appearance**. Native theme synchronization is optional. Initial activation after a build change requires confirmation in Prism.
-- Add Prism to your dashboard and Quick Launch. Hub refreshes detailed native appearance settings only while the panel is visible.
-- Updated to SentinelCore 0.9.1.0. Install Sentinel Prism separately from the same Sentinel catalog.
+- Run `/shub liquid` or open **Appearance → Sentinel Plugin Appearance** and choose **Prism / Liquid Crystal**. Preview the translucent blue panels, bright highlights and rounded controls before you apply them.
+- **Apply** keeps individual plugin overrides. **Apply to All Plugins** asks for confirmation before clearing them. To try the look on a smaller set of windows, use **Plugins → Apply to selected**.
+- The preset works independently of Sentinel Prism. For matching game windows, use `/shub prism` with Prism installed. The preview leaves your native UI and existing preferences untouched.
+- Bundles SentinelCore 0.9.2.0.
 
-Automated checks exercise the interface with simulated providers. Native game visuals and interactions still need in-game verification.
+Automated tests cover theme distribution using simulated plugins and a Hub reload. Visual checks inside FFXIV remain separate.

@@ -16,6 +16,10 @@ Start with `/shub plan` to choose a time budget and preferences. Use `/shub work
 
 ## Appearance and Theme Manager
 
+Run `/shub liquid` to preview **Prism / Liquid Crystal** in Sentinel windows. You can also find it in **Appearance → Sentinel Plugin Appearance**. Choose **Apply** to keep individual plugin preferences, or choose **Apply to All Plugins** and **Confirm** for one matching look. To try it on just a few windows, check them under **Plugins** and choose **Apply to selected**.
+
+The preset works without installing Prism. To match the game interface too, open `/shub prism` with Sentinel Prism installed and choose **Liquid Crystal**. The plugin preview leaves the game settings untouched. If you already enabled **Follow Sentinel theme**, applying a plugin theme also updates Prism’s palette.
+
 Use `/shub themes`, `/shub appearance` or open **Appearance**. Choose a built-in or saved preset and try its controls in the preview. Editing the preview does not change any active window. **Apply** updates the global theme while keeping overrides. **Apply to All Plugins** clears individual overrides after confirmation. **Cancel** discards the draft and **Reset** previews Obsidian.
 
 - **Plugins** lets you check one or more targets, including Hub. Use **Apply to selected** to give them their own appearance and **Restore selected to global** to make them follow Hub again. A named button beneath a plugin previews its override.
@@ -30,7 +34,7 @@ Open Hub, Goals and a floating Treasure Maps queue together. Preview Crystal, ca
 
 ## Dashboard layouts
 
-Choose Obsidian, Crystal or Imperial in Appearance and open **Dashboard → Customize**. Your earlier cards and shortcuts become Home. Select Crafting, Hunting, Fishing or Daily Tasks to start from an activity preset. Enter a unique name and choose **Save as copy** to keep a custom preset.
+Choose Obsidian, Crystal, Liquid Crystal or Imperial in Appearance and open **Dashboard → Customize**. Your earlier cards and shortcuts become Home. Select Crafting, Hunting, Fishing or Daily Tasks to start from an activity preset. Enter a unique name and choose **Save as copy** to keep a custom preset.
 
 Add a module or registered plugin, drag titles to change their order, or use Up and Down. Standard and Tall fit one column. Wide and Large span two. Narrow windows use a single column. Set up to twelve Quick Launch shortcuts for each layout. Preview leaves the saved layout untouched. **Save layout** applies the draft, including edited presets. Cancel drops it. Reset restores the selected preset.
 

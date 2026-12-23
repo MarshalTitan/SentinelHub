@@ -526,11 +526,20 @@ public sealed partial class MainWindow : Window, IDisposable
         if (Button("Clear recent Hub faults")) faults.Clear();
     }
     private ThemeManagerPanel? themeManager;
+    internal ThemeManagerPanel ThemeManager => themeManager ??= new();
+
+    internal void PreviewLiquidCrystal()
+    {
+        NativeSection = false;
+        opacityEdit = null;
+        config.Page = HubPage.Appearance;
+        ThemeManager.PreviewLiquidCrystal(config.Theme);
+    }
+
     private void DrawAppearance()
     {
         if (DrawAppearanceTarget()) return;
-        themeManager ??= new ThemeManagerPanel();
-        themeManager.Draw(config.Theme);
+        ThemeManager.Draw(config.Theme);
         if (ImGui.CollapsingHeader("Hub window settings"))
         {
             if (obsidian) config.Design.Draw(save, false);
