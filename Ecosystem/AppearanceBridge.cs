@@ -117,7 +117,12 @@ internal sealed class AppearanceBridge
                     var part=Parts.First(x=>x.Owner==source);
                     if(AppearanceData.Valid(part.Id,raw) && action!.Value.Capture!=null)
                     {
-                        action.Value.Capture!(raw!);
+                        try {action.Value.Capture!(raw!);}
+                        catch
+                        {
+                            Message="Backup could not be saved. Previous data retained.";
+                            continue;
+                        }
                         Message=part.Label+" backed up for this character.";
                     }
                     else Message="Provider did not supply a compatible backup. Previous data retained.";

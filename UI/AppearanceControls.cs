@@ -77,6 +77,7 @@ public sealed partial class MainWindow
         }:0;
         // Dashboard content requested during Draw is valid until its next draw.
         if(!expanded || config.Page!=HubPage.Dashboard)dashboardRequests=0;
+        if(visible==0){editKey=null;confirmLook="";opacityEdit=null;}
         Controls.Tick(visible,status,now,expanded && ProfileControlsVisible?profileId:"");
         var state=Controls[LookOwner.Prism];
         if(!state.Ready || owner==0 || readOnly)return;
@@ -92,7 +93,6 @@ public sealed partial class MainWindow
     }
     private (string,string) StatusFor(LookPage page)
     {
-        dashboardRequests|=MaskFor(page);
         if(page==LookPage.Backups)return ("Manage saved appearances","Character backups and profiles");
         if(page==LookPage.Tracker)
         {
@@ -142,7 +142,7 @@ public sealed partial class MainWindow
         if(lookPage==LookPage.Tracker){DrawTracker();return true;}
         if(lookPage==LookPage.Backups){DrawLookBackups();return true;}
         var state=Controls[LookOwner.Prism];
-        if(state.Ready && state.Text("Message")!="")SafeText(state.Text("Message"));
+        if(!Masked && state.Ready && state.Text("Message")!="")SafeText(state.Text("Message"));
         if(lookPage==LookPage.Native)return false;
         if(!state.Ready){Unavailable(LookOwner.Prism);return true;}
         if(lookPage==LookPage.Automatic)DrawAutomatic(state);

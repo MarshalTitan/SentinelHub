@@ -116,6 +116,7 @@ public sealed partial class MainWindow
 
     private void DrawObsidianContent(ObsidianCanvas c)
     {
+        dashboardRequests=0;
         if (more)
         {
             c.Text("More", 6, 43, 34, c.Width - 12, bold: true);

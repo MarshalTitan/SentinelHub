@@ -232,6 +232,11 @@ public sealed partial class MainWindow
             DrawCompanion(box, item, plugin);
             return;
         }
+        foreach(var route in ControlRoutes)
+        {
+            if(route.Key==item.Id && route.Page!=LookPage.Backups)
+            {dashboardRequests|=MaskFor(route.Page);break;}
+        }
         box.Card(item.Title, item.Icon, true);
         var now = Environment.TickCount64;
         if (!pinSummaries.TryGetValue(item.Id, out var text) || now >= text.Expires)

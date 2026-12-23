@@ -127,7 +127,7 @@ public sealed partial class MainWindow
         if(ImGui.CollapsingHeader("Window exclusions and restoration"))
         {
             ImGui.SetNextItemWidth(-1);
-            if(ImGui.InputTextWithHint("##addon","Exact addon name from a coverage report",ref addon,65))confirmLook="";
+            if(ImGui.InputTextWithHint("##addon","Exact addon name from a coverage report",ref addon,49))confirmLook="";
             if(addon.Length>0 && addon.All(c=>char.IsAsciiLetterOrDigit(c)||c=='_'))
             {
                 ControlButton("Exclude window","exclude:"+addon);
@@ -152,7 +152,8 @@ public sealed partial class MainWindow
             if(pending.Length==0)SafeText("No matches awaiting approval.");
             foreach(var name in pending)
                 if(ConfirmLook("Approve "+name,"approve"+name))Controls.Send(LookOwner.Prism,"approve:"+name);
-            foreach(var name in state.Strings("Approved"))SafeText("Approved · "+name);
+            foreach(var name in state.Strings("Approved"))
+                if(ConfirmLook("Revoke approval for "+name,"revoke"+name))Controls.Send(LookOwner.Prism,"revoke:"+name);
         }
         if(ImGui.Button("Review coverage and reports"))ChooseControls(LookPage.Coverage);
     }
@@ -194,7 +195,11 @@ public sealed partial class MainWindow
         ControlButton("Generate report",request);
         ControlButton("Export full report to Prism folder","export:"+reportKind);
         if(Controls.ReportRequest!=request || Controls.Report.Length==0)return;
-        if(ImGui.Button("Copy report to clipboard"))ImGui.SetClipboardText(Controls.Report);
+        if(ImGui.Button("Copy report to clipboard"))
+        {
+            try {ImGui.SetClipboardText(Controls.Report);}
+            catch {Notice="Clipboard unavailable. Use report export in Prism.";}
+        }
         const int chunk=3600;
         int last=(Controls.Report.Length-1)/chunk;
         reportPage=Math.Clamp(reportPage,0,last);

@@ -61,6 +61,12 @@ internal static partial class Program
             service.Tick(15,loaded,2100,profile);
             Check(AppearanceData.Valid(part.Id,copy),"Invalid capture "+part.Id);
         }
+        service.Send(LookOwner.Prism,"revoke:TestWindow");
+        service.Tick(15,loaded,2102,profile);
+        Check(calls[^1]==(channels[0].Channel,"revoke:TestWindow"),"Window approval revocation went to the wrong owner");
+        service.Send(LookOwner.Tracker,"capture",_=>throw new IOException());
+        service.Tick(15,loaded,2103,profile);
+        Check(service.Message.Contains("could not be saved") && service[LookOwner.Tracker].Ready,"Local backup error invalidated provider");
         var daybook=new Daybook{LookBackups=new(){{"tracker",tracker},{"pins",pins},{"prism",appearance},{"other",pins}}};
         daybook.Normalize();
         Check(daybook.LookBackups.Count==3 &&
@@ -95,6 +101,17 @@ internal static partial class Program
                     "Appearance control rendering called IPC");
             }
         }
+        settings.Page=HubPage.Dashboard;
+        calls.Clear();
+        win.TickControls(true,loaded,10_000);
+        Check(calls.Count==0,"Dashboard without visible cards should not poll customization channels");
+        win.OpenControls(LookPage.Tracker);
+        win.TickControls(true,loaded,11_000);
+        Check(calls.Count==2 && calls.All(c=>c.Channel==channels[1].Channel || c.Channel==channels[2].Channel),
+            "Tracker controls must only poll Goals and HUD");
+        calls.Clear();
+        win.TickControls(false,loaded,12_001);
+        Check(calls.Count==0,"Hidden window polled optional channels");
         Console.WriteLine("PASS two-way appearance controls, profile isolation, backup projections, report lifecycle and dashboard routes");
     }
 }

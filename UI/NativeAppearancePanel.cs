@@ -98,8 +98,11 @@ public sealed partial class MainWindow
             {
                 try
                 {
-                    foreach (var preset in state.Presets)
-                        if (ImGui.Selectable(preset)) Prism.Queue("preset:" + preset);
+                    for (var i = 0; i < state.Presets.Length; i++)
+                    {
+                        var preset = state.Presets[i];
+                        if (ImGui.Selectable(Masked ? "Preset " + (i + 1) : preset)) Prism.Queue("preset:" + preset);
+                    }
                 }
                 finally { ImGui.EndCombo(); }
             }
