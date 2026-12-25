@@ -180,12 +180,13 @@ public sealed partial class Plugin : IDalamudPlugin
         operationsIpc.BindTreasure(Pi, treasures.QueueHint, faults);
         readiness.ActionSubmitted += timeline.ActionRequest;
         window.BindDesk();
+        window.BindNavigation(discovery);
         windows.AddWindow(window);
         windows.AddWindow(treasureWindow);
         windows.AddWindow(deathWindow);
         windows.AddWindow(notificationWindow);
         windows.AddWindow(partyReadinessWindow);
-        Commands.AddHandler("/shub", new CommandInfo(OnCommand) { HelpMessage = "Open Sentinel Hub. /shub prism, coverage, automatic, tracker or looks opens appearance controls. /shub liquid previews Liquid Crystal for plugins. /shub export saves a sanitized Sentinel diagnostics ZIP." });
+        Commands.AddHandler("/shub", new CommandInfo(OnCommand) { HelpMessage = "Open Sentinel Hub. /shub navigation opens MappingTheRealm controls. /shub prism, coverage, automatic, tracker or looks opens appearance controls. /shub liquid previews Liquid Crystal for plugins. /shub export saves a sanitized Sentinel diagnostics ZIP." });
         Pi.UiBuilder.Draw += Draw;
         Pi.UiBuilder.OpenConfigUi += Open;
         Pi.UiBuilder.OpenMainUi += Open;
@@ -249,6 +250,7 @@ public sealed partial class Plugin : IDalamudPlugin
         var expanded=window.IsOpen&&!settings.Collapsed;
         var forceHealth=healthRefreshRequested;healthRefreshRequested=false;
         var opened=expanded&&!wasExpanded;wasExpanded=expanded;
+        window.TickNavigation(expanded,forceHealth||opened||discovery.PendingChange);
         using(performance.Measure(HubService.Discovery))discovery.Refresh(forceHealth||opened,expanded);
         window.DesktopTick(readiness,expanded);
         window.Prism.Tick(expanded && settings.Page == Configuration.HubPage.Appearance && window.NativeSection,
@@ -272,7 +274,7 @@ public sealed partial class Plugin : IDalamudPlugin
         using(performance.Measure(HubService.Menu))identifyMenu.Tick();
         // The menu may have opened/restored Hub during this tick; evaluate visibility after consuming it.
         using(performance.Measure(HubService.Inspector))inspector.Tick(window.IsOpen&&!settings.Collapsed&&settings.Page==Configuration.HubPage.PlayerInspector);
-        using(performance.Measure(HubService.Profiles))profiles.Tick(expanded && (settings.Page == Configuration.HubPage.Profiles || window.ProfileControlsVisible || window.ProfilesPinned));
+        using(performance.Measure(HubService.Profiles))profiles.Tick(expanded && (settings.Page is Configuration.HubPage.Profiles or Configuration.HubPage.Navigation || window.ProfileControlsVisible || window.ProfilesPinned));
         using(performance.Measure(HubService.TreasureMaps))treasures.Tick();
         using(performance.Measure(HubService.DeathRecaps))deaths.Tick();
         using(performance.Measure(HubService.Readiness))readiness.Tick();
@@ -298,6 +300,10 @@ public sealed partial class Plugin : IDalamudPlugin
         if(command.ToLowerInvariant() is "plan" or "today" or "search" or "sessions" or "alerts" or "backups" or "leves")
         {
             window.OpenDesk(command.ToLowerInvariant());Open();return;
+        }
+        if(command.ToLowerInvariant() is "navigation" or "nav" or "mtr")
+        {
+            Open();window.OpenDashboardItem(Configuration.DashboardItem.Get("navigation"));return;
         }
         if (command.Equals("workflows", StringComparison.OrdinalIgnoreCase))
         {

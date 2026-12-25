@@ -17,12 +17,12 @@ internal static class CompanionTests
             }
             var links = StatusPolicy.IntegrationDetails(all,"SentinelWorkshop").ToArray();
             check(links.Any(x=>x=="Sentinel Exchange · Loaded / readiness unknown") &&
-                  links.Any(x=>x=="vnavmesh · Not installed"));
+                  links.Any(x=>x=="MappingTheRealm · Not installed"));
         });
         test("Azure reports optional integrations once and never assumes quest readiness", () =>
         {
             var missing = StatusPolicy.IntegrationDetails(all, "SentinelAzure").ToArray();
-            foreach (var id in new[] { "vnavmesh", "Lifestream", "Questionable" })
+            foreach (var id in new[] { "MappingTheRealm", "Lifestream", "Questionable" })
             {
                 check(Catalog.Dependencies.Single(d => d.Id == id).Uses.Split(", ").Contains("Sentinel Azure"));
                 check(missing.Count(x => x == $"{id} · Not installed") == 1);

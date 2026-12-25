@@ -46,8 +46,8 @@ public static class HealthPolicy
     public static HealthCheck Dependency(DependencyStatus d) => new(d.Dependency.Id,
         d.State switch { Presence.Missing=>HealthState.DependencyMissing,Presence.Disabled=>HealthState.DependencyDisabled,
             Presence.Degraded=>HealthState.Degraded,Presence.Unknown=>HealthState.Unknown,
-            _=>d.Response switch { Response.Ready=>HealthState.Ready,Response.Unavailable=>HealthState.IpcUnavailable,
-                Response.NotReady=>HealthState.Degraded,_=>HealthState.Loaded } },
+            _=>d.Response switch { Response.Ready or Response.Ground or Response.Flight=>HealthState.Ready,Response.Unavailable=>HealthState.IpcUnavailable,
+                Response.NotReady or Response.Incompatible or Response.Failed=>HealthState.Degraded,_=>HealthState.Loaded } },
         StatusPolicy.NumericVersion(d.Version),"Unknown",false,
         StatusPolicy.DependencyText(d)+". "+d.Dependency.Purpose+
         (d.Dependency.Probe is null?" No supported readiness probe; internal enabled state unknown.":" Read-only probe; feature configuration is owned by its plugin.")) { Loaded = d.State == Presence.Loaded };

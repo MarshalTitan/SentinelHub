@@ -163,6 +163,7 @@ public sealed partial class MainWindow
             ImGui.PushID(i);
             ImGui.TextWrapped($"{DateTimeOffset.FromUnixTimeSeconds(n.At).LocalDateTime:g} · {n.Source} · {n.Kind} · {n.Text}");
             if(ImGui.SmallButton(n.Read?"Mark unread":"Mark read")){book.History[i]=n with{Read=!n.Read};Touch();}
+            if(n.Source=="Navigation"){ImGui.SameLine();if(ImGui.SmallButton("Navigation"))Navigate((int)HubPage.Navigation);}
             if(n.Kind is FeedKind.Error or FeedKind.Interruption){
                 ImGui.SameLine();if(ImGui.SmallButton("Rewind"))Later(()=>{
                     var f=Plugin.Pi.GetIpcSubscriber<long,bool>("SentinelRewind.Focus.v1");

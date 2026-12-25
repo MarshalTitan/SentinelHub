@@ -2,6 +2,19 @@
 
 Optional ecosystem control center for MarshalTitan Sentinel plugins. Open with `/shub`; export sanitized diagnostics with `/shub export`.
 
+## Navigation · 0.20.0.0
+
+Open **/shub navigation**, **More → Navigation** in Obsidian, or search for MTR. **Customize** adds a Navigation dashboard card or Quick Launch shortcut. **Health**, **Plugins** and **Active Workflows** also link to Navigation.
+
+1. Add the Puni.sh repository `https://love.puni.sh/ment.json` to Dalamud. Use **Copy Puni.sh repository** in Hub. Install [MappingTheRealm](https://github.com/PunishXIV/MappingTheRealm) 2.0+ and run `/mtr` to finish setup.
+2. Use **Test connection**. Release and IPC versions are checked separately. Allow the initial mesh build to complete, then check ground and flight readiness for the territory.
+3. Review the reported owner, workflow, travel mode, pending requests, distance and recovery attempts. Only participating clients can respond to commands. Hub rechecks the route before dispatch. It asks each Sentinel owner to stop through its own caller context. No provider-wide stop is sent.
+4. Edit **Travel preferences** and apply them. Participating plugins refresh defaults periodically in this game process. Shared MTR travel honors the chosen options for supported calls. Setting a maximum cost disables paid travel on those calls because MTR cannot enforce an exact per-trip cap. Leave -1 to inherit. Existing plugin-specific spending limits, hunt tolerances, flight choices, combat rules and Lifestream paths remain separate.
+5. **Backups and Profiles** saves the applied defaults locally for this character or associates a separate backup with the selected Sentinel Profiles profile. Load the draft, review it and explicitly apply it to change the shared defaults. Restoring preferences does not start routes.
+6. Review failures in Notifications or use **Open Rewind** to prepare a local capture. **Copy navigation report** omits raw destination and provider text. Rewind gives a longer history of sanitized transitions when recording is enabled.
+
+Updated Sentinel clients use MTR directly. Atlas previews are optional. Exchange delegates travel to Workshop. Keep vnavmesh enabled when using [AutoDuty 0.0.0.409](https://github.com/erdelf/AutoDuty/blob/0.0.0.409/AutoDuty/IPC/IPCSubscriber.cs) for dungeon traversal. This external controller checks the plugin by name. Hub itself can run without MTR. Closing or unloading Hub does not cancel another plugin's route.
+
 ## Native FFXIV appearance
 
 Use `/shub prism` or open **Appearance → Native FFXIV Appearance**. Install **Sentinel Prism** separately to enable its controls. The first activation after a new build requires confirmation in Prism. Check its compatibility message and preview the supported effects before enabling them. You can select a native theme, adjust opacity or quality, follow the Sentinel theme, manage presets and restore the original interface here. Choose **Advanced Prism settings** to manage individual surfaces.
@@ -40,7 +53,7 @@ Add a module or registered plugin, drag titles to change their order, or use Up 
 
 Every registered plugin remains visible when missing or disabled. Review its optional integration states on Plugins. A click checks availability again before opening settings. Previews cannot dispatch actions. Each plugin keeps its own permissions and automation controls.
 
-Add **Sentinel Azure** as a Blue Mage dashboard card or Quick Launch shortcut. When Azure is loaded, the shortcut opens `/sazure`. The Plugins page shows availability for vnavmesh, Lifestream and Questionable. Hub checks Questionable through the installed plugin list only.
+Add **Sentinel Azure** as a Blue Mage dashboard card or Quick Launch shortcut. When Azure is loaded, the shortcut opens `/sazure`. The Plugins page shows availability for MappingTheRealm, Lifestream and Questionable. Hub checks Questionable through the installed plugin list only.
 
 Workshop can report a protected Grade 8 Dark Matter quantity. Automatic repairs require the normal Hub setting and enough additional material for every eligible damaged piece.
 
@@ -100,7 +113,7 @@ HUD visuals and camera, SRankSentinel, ClassySentinel, SentinelProfiles and Sent
 
 ## Control center and utilities
 
-Dashboard, Plugins, Health, Profiles, Utilities, Mount Collection, Fashion Accessories, Player Inspector, Recent Activity, Diagnostics, Appearance and About. Inventory comes from public Dalamud installed-plugin interfaces. Loaded means enabled in Dalamud, not gameplay-ready or automation-enabled. Verified read-only dependency IPC covers vnavmesh, Lifestream, RotationSolverReborn and Splatoon.
+Dashboard, Plugins, Health, Profiles, Utilities, Mount Collection, Fashion Accessories, Player Inspector, Recent Activity, Diagnostics, Appearance and About. Inventory comes from public Dalamud installed-plugin interfaces. Loaded means enabled in Dalamud, not gameplay-ready or automation-enabled. Verified read-only dependency IPC covers MappingTheRealm, Lifestream, RotationSolverReborn and Splatoon.
 
 Consumer settings use a fixed source-verified command allowlist; some consumers toggle their windows. Disabled/missing/restricted components have unavailable actions. No consumer assembly dependency or private reflection.
 

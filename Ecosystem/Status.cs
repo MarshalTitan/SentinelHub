@@ -1,6 +1,6 @@
 namespace SentinelHub.Ecosystem;
 public enum Presence { Unknown, Missing, Disabled, Loaded, Degraded }
-public enum Response { Unknown, Responding, Ready, NotReady, Unavailable }
+public enum Response { Unknown, Responding, Ready, NotReady, Unavailable, Incompatible, Loading, Building, Ground, Flight, Busy, Failed }
 public sealed record InstalledPlugin(string Id, bool Loaded, string? Version, bool Restricted = false, bool IsDev = false);
 public sealed record PluginStatus(Component Component, Presence State, string Version, bool IsDev = false);
 public sealed record DependencyStatus(Dependency Dependency, Presence State, string Version, Response Response);
@@ -56,9 +56,30 @@ public static class StatusPolicy
         }
     }
 
+    // Provider state and workflow state are independent. A first mesh build is not an incident.
+    public static Response NavigationState(bool compatible, int api, bool ready, bool flight, bool busy,
+        bool loading, bool building, bool failed)
+    {
+        if (loading) return Response.Loading;
+        if (api<=0) return Response.Unavailable;
+        if (!compatible) return Response.Incompatible;
+        if (building) return Response.Building;
+        if (failed) return Response.Failed;
+        if (busy) return Response.Busy;
+        if (!ready) return Response.NotReady;
+        return flight ? Response.Flight : Response.Ground;
+    }
+
     public static string DependencyText(DependencyStatus status) => status.State != Presence.Loaded ? PresenceText(status.State) : status.Response switch
     {
         Response.Ready => "Ready (mesh available)",
+        Response.Incompatible => "Incompatible release or IPC version",
+        Response.Loading => "Loading",
+        Response.Building => "Building navigation mesh",
+        Response.Ground => "Ground navigation ready",
+        Response.Flight => "Ground and flight navigation ready",
+        Response.Busy => "Busy",
+        Response.Failed => "Navigation failed",
         Response.NotReady => "Responding / mesh not ready",
         Response.Responding => "Responding",
         Response.Unavailable => "Loaded / status unavailable",

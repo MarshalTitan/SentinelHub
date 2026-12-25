@@ -41,7 +41,7 @@ public sealed partial class MainWindow
         new(-1,"More",ObsidianIcon.More)
     ];
     private static readonly HubPage[] Extra =
-        [HubPage.Planning, HubPage.Workflows, HubPage.Utilities, HubPage.Fashion, HubPage.PlayerInspector, HubPage.RecentActivity, HubPage.Dependencies, HubPage.About];
+        [HubPage.Planning, HubPage.Workflows, HubPage.Navigation, HubPage.Utilities, HubPage.Fashion, HubPage.PlayerInspector, HubPage.RecentActivity, HubPage.Dependencies, HubPage.About];
     private readonly Func<ActivityEntry[]> recentEntries;
     private bool obsidian, more, overview;
     private long nextDashboard, dashboardRetry;

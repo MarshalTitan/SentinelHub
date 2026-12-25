@@ -36,6 +36,7 @@ public sealed partial class MainWindow
                 index.All.Add(new("Plugin",0,plugin.Name,plugin.Id));
                 index.All.Add(new("Settings",0,plugin.Name+" · "+plugin.Description,plugin.Id));
             }
+            index.All.Add(new("Settings",0,"MappingTheRealm (MTR) · Navigation and recovery","SentinelHub",0,(int)HubPage.Navigation));
             foreach(var p in Enum.GetValues<HubPage>())index.All.Add(new("Settings",0,PageTitle(p),"SentinelHub",0,(int)p));
             foreach(var route in ControlRoutes)
                 index.All.Add(new("Settings",0,route.Title,"SentinelHub",0,(int)HubPage.Appearance));

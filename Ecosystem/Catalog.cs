@@ -8,7 +8,8 @@ public static class Catalog
         .Select(e => new Component(e.Id, e.Name, e.Command, e.Description)).ToArray();
     public static readonly Dependency[] Dependencies =
     [
-        new("vnavmesh", "vnavmesh", ["vnavmesh"], "S Rank Sentinel, Sentinel Train, Sentinel Leves, Sentinel Workshop, Sentinel Azure", "Movement for enabled automation; not globally required.", "vnavmesh.Nav.IsReady"),
+        new("MappingTheRealm", "MappingTheRealm", ["MappingTheRealm"], "S Rank Sentinel, Sentinel Train, Sentinel Leves, Sentinel Workshop, Sentinel Azure, Sentinel Atlas, Sentinel Exchange", "Puni.sh MTR 2.0+ for movement. Optional Atlas previews. Exchange travels through Workshop.", "MappingTheRealm"),
+        new("AutoDuty", "AutoDuty", ["AutoDuty"], "Sentinel Azure", "Optional dungeon traversal. AutoDuty 0.0.0.409 requires vnavmesh separately. This is an indirect dependency."),
         new("Lifestream", "Lifestream", ["Lifestream"], "S Rank Sentinel, Sentinel Workshop, Sentinel Azure", "Optional world and inn travel.", "Lifestream.IsBusy"),
         new("Questionable", "Questionable", ["Questionable"], "Sentinel Azure", "Optional Blue Mage quest support."),
         new("GatherBuddyReborn", "GatherBuddy Reborn", ["GatherBuddyReborn"], "Sentinel Workshop", "Optional gathering automation."),

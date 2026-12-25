@@ -131,9 +131,9 @@ public sealed partial class MainWindow
                     }catch{continue;}
                 }
                 if(id=="SentinelGoals" && seenGoals.Contains(a.RowId))continue;
-                if(id is "SentinelAzure" or "SentinelWorkshop" or "SentinelTrain" or "SRankSentinel" &&
-                    source.Dependencies.Any(x=>x.Dependency.Id=="vnavmesh" && x.State!=Presence.Loaded))
-                    offer=offer with {Value=Math.Max(0,offer.Value-20),Reason=Short("Manual travel · vnavmesh unavailable · "+offer.Reason)};
+                if(id is "SentinelAzure" or "SentinelWorkshop" or "SentinelTrain" or "SRankSentinel" or "SentinelLeves" &&
+                    source.Dependencies.Any(x=>x.Dependency.Id=="MappingTheRealm" && (x.State!=Presence.Loaded || x.Response is Response.Incompatible or Response.Unavailable or Response.Failed)))
+                    offer=offer with {Value=Math.Max(0,offer.Value-20),Reason=Short("Manual travel · MappingTheRealm unavailable · "+offer.Reason)};
                 live.Add(new(id,offer));
             }
         }

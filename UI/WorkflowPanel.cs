@@ -38,6 +38,7 @@ public sealed partial class MainWindow
     private static string TimeValue(int seconds) => TimeSpan.FromSeconds(seconds).ToString("g");
     private void DrawWorkflows()
     {
+        NavigationShortcut(false);
         var board=Workflows;
         if (board==null) { ImGui.TextDisabled("No workflow providers connected."); return; }
         var owner=SentinelActivityLease.CurrentOwner;

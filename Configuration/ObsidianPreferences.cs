@@ -76,7 +76,8 @@ internal sealed record DashboardItem(string Id, string Title, ObsidianIcon Icon,
         new("automatic","Automatic theming",ObsidianIcon.Gear,HubPage.Appearance,ShortTitle:"Automatic"),
         new("coverage","UI coverage and scans",ObsidianIcon.Search,HubPage.Appearance,ShortTitle:"Coverage"),
         new("tracker","Achievement tracker",ObsidianIcon.Star,HubPage.Appearance,ShortTitle:"Tracker"),
-        new("looks","Appearance backups",ObsidianIcon.Layers,HubPage.Appearance,ShortTitle:"Backups")
+        new("looks","Appearance backups",ObsidianIcon.Layers,HubPage.Appearance,ShortTitle:"Backups"),
+        new("navigation","Navigation",ObsidianIcon.Map,HubPage.Navigation,ShortTitle:"MTR")
     ];
 
     private static DashboardItem Companion(string id, string label, ObsidianIcon icon) =>

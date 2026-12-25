@@ -63,7 +63,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private readonly SentinelModernAppShellState shell = new();
     private readonly SentinelModernNavItem[] navigation;
     private static readonly HubPage[] PageOrder = [HubPage.Dashboard, HubPage.Plugins, HubPage.Profiles,
-        HubPage.Utilities, HubPage.TreasureMaps, HubPage.DeathRecaps, HubPage.Readiness, HubPage.Mounts, HubPage.Fashion, HubPage.PlayerInspector, HubPage.RecentActivity, HubPage.Dependencies, HubPage.Diagnostics, HubPage.Appearance, HubPage.About];
+        HubPage.Utilities, HubPage.TreasureMaps, HubPage.DeathRecaps, HubPage.Readiness, HubPage.Mounts, HubPage.Fashion, HubPage.PlayerInspector, HubPage.RecentActivity, HubPage.Dependencies, HubPage.Navigation, HubPage.Diagnostics, HubPage.Appearance, HubPage.About];
     private static readonly string[] PageNames=PageOrder.Select(PageTitle).ToArray();
     private Vector2 frameSize;
     private Vector2? pendingSize;
@@ -124,7 +124,7 @@ public sealed partial class MainWindow : Window, IDisposable
     {
         HubPage.Dashboard => FontAwesomeIcon.Home, HubPage.Workflows => FontAwesomeIcon.Play, HubPage.Plugins => FontAwesomeIcon.Cubes,
         HubPage.Profiles => FontAwesomeIcon.Users, HubPage.Dependencies => FontAwesomeIcon.Link, HubPage.PlayerInspector=>FontAwesomeIcon.Search, HubPage.RecentActivity=>FontAwesomeIcon.Bell,
-        HubPage.Utilities => FontAwesomeIcon.Tools, HubPage.TreasureMaps => FontAwesomeIcon.Map, HubPage.DeathRecaps => FontAwesomeIcon.Heartbeat, HubPage.Diagnostics => FontAwesomeIcon.Heartbeat,
+        HubPage.Navigation => FontAwesomeIcon.Map, HubPage.Utilities => FontAwesomeIcon.Tools, HubPage.TreasureMaps => FontAwesomeIcon.Map, HubPage.DeathRecaps => FontAwesomeIcon.Heartbeat, HubPage.Diagnostics => FontAwesomeIcon.Heartbeat,
         HubPage.Appearance => FontAwesomeIcon.Palette, HubPage.Mounts => FontAwesomeIcon.Horse, HubPage.Fashion => FontAwesomeIcon.Umbrella,
         HubPage.Readiness => FontAwesomeIcon.Check, _ => FontAwesomeIcon.InfoCircle,
     };
@@ -171,7 +171,7 @@ public sealed partial class MainWindow : Window, IDisposable
             SentinelModernAppShell.Draw(new("SentinelHub.Modern", "Sentinel Hub", NavigationPage.ToString())
             {
                 Scale = ImGuiHelpers.GlobalScale, DeltaTime = ImGui.GetIO().DeltaTime,
-                Layout = SentinelModernAppLayoutOptions.Compact with { RailButtonSize = Math.Clamp((frameSize.Y / ImGuiHelpers.GlobalScale - 108) / PageOrder.Length - 8,20,42) },
+                Layout = SentinelModernAppLayoutOptions.Compact with { RailButtonSize = Math.Clamp((frameSize.Y / ImGuiHelpers.GlobalScale - 108) / PageOrder.Length - 8,16,42) },
                 ContextLabel = PageTitle(config.Page),
                 ReducedMotion = config.ReducedMotion || systemReducedMotion(),
                 EnableWindowDragging = true,
@@ -307,10 +307,12 @@ public sealed partial class MainWindow : Window, IDisposable
         {
             case HubPage.Dashboard: DrawDashboard(); break;
             case HubPage.Workflows: DrawWorkflows(); break;
+            case HubPage.Navigation: DrawNavigation(); break;
             case HubPage.Planning: DrawDesk(); break;
             case HubPage.Plugins: DrawPlugins(); break;
             case HubPage.Profiles: DrawProfiles(); break;
             case HubPage.Dependencies:
+                NavigationShortcut(true);
                 var appearanceState=Controls[LookOwner.Prism];
                 if(appearanceState.Ready)
                 {
@@ -346,6 +348,7 @@ public sealed partial class MainWindow : Window, IDisposable
     {
         ImGui.TextWrapped("Detailed settings stay in their owning plugins. Settings commands may toggle an already-open window.");
         if(ImGui.Button("Versions and release notes"))OpenDesk("updates");
+        NavigationShortcut(true);
         foreach (var p in snapshot().Plugins) PluginCard(p, true);
     }
     private void PluginCard(PluginStatus plugin, bool detailed)
@@ -410,6 +413,7 @@ public sealed partial class MainWindow : Window, IDisposable
 
     private void DrawProfiles()
     {
+        if(ImGui.SmallButton("Navigation profiles"))Navigate((int)HubPage.Navigation);
         var p = snapshot().Plugins.Single(x => x.Component.Id == "SentinelProfiles");
         PluginCard(p, false);
         var v=profilesView();

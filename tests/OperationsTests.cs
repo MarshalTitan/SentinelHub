@@ -1,4 +1,5 @@
 using SentinelHub.Ecosystem;
+using SentinelCore.Navigation;
 using SentinelHub.Health;
 using System.Text;
 using System.Text.Json;
@@ -14,6 +15,66 @@ internal static class OperationsTests
 {
     public static void Run(Action<string,Action> test,Action<bool> check)
     {
+        test("MTR is independent of other installed path providers",()=>{
+            var d=Catalog.Dependencies.Single(x=>x.Id=="MappingTheRealm");
+            var provider=new InstalledPlugin(d.Id,true,"2.0.1");
+            var other=new InstalledPlugin("vnavmesh",true,"1.0");
+            foreach(var only in new[]{true,false}){
+                InstalledPlugin[] inventory=only?[provider]:[provider,other];
+                int probes=0;
+                var status=StatusPolicy.Build(inventory,true,dependency=>{
+                    check(dependency.Id==d.Id);probes++;return Response.Ground;
+                });
+                check(probes==1 && HealthPolicy.Dependency(status.Dependencies.Single(x=>x.Dependency==d)).State==HealthState.Ready);
+            }
+            foreach(var dep in new[]{new[]{other},new[]{provider with {Loaded=false}}})
+                check(StatusPolicy.Build(dep,true,_=>throw new Exception("unexpected IPC")).Dependencies
+                    .Single(x=>x.Dependency==d).Response==Response.Unknown);
+            Response Probe(bool compatible=true,int api=1,bool ready=true,bool flight=false,bool busy=false,bool loading=false,
+                bool building=false,bool failed=false) => StatusPolicy.NavigationState(compatible,api,ready,flight,busy,loading,building,failed);
+            check(Probe()==Response.Ground && Probe(flight:true)==Response.Flight && Probe(ready:false)==Response.NotReady);
+            check(Probe(compatible:false)==Response.Incompatible && Probe(api:0)==Response.Unavailable);
+            check(Probe(loading:true,failed:true)==Response.Loading && Probe(building:true,failed:true)==Response.Building);
+            check(Probe(failed:true)==Response.Failed && Probe(busy:true)==Response.Busy);
+            foreach(var state in new[]{Response.Ground,Response.Flight,Response.Busy,Response.Loading,Response.Building,
+                Response.Incompatible,Response.Failed,Response.Unavailable})
+                check(!StatusPolicy.DependencyText(new(d,Presence.Loaded,"2.0",state)).Contains("unknown"));
+        });
+        test("Navigation preferences validate and restore independently",()=>{
+            var defaults=new MtrPreferences();
+            check(NavigationPolicy.Valid(defaults) && defaults.MaximumCost==-1);
+            var ids=NavigationPolicy.Exclusions(" 21, 2 ");
+            check(ids!=null && ids.SequenceEqual(new uint[]{2,21}));
+            foreach(string bad in new[]{"-,1","1,1","1,2,0","3,","65536",string.Join(",",Enumerable.Range(1,65))})
+                check(NavigationPolicy.Exclusions(bad)==null);
+            var sample=defaults with {MaximumCost=0,UseFlight=false,ExcludedAetheryteIds=ids!,MaxRetries=5};
+            var copy=NavigationPolicy.Copy(sample);
+            sample.ExcludedAetheryteIds[0]=22;
+            check(copy.ExcludedAetheryteIds[0]==2 && NavigationPolicy.Valid(copy));
+            var book=new Daybook{TravelBackups=new(){["local"]=copy,["profile-1"]=copy with {MaxRetries=6}}};
+            var format=new JsonSerializerOptions{IncludeFields=true};
+            var backup=JsonSerializer.Deserialize<Daybook>(JsonSerializer.Serialize(book,format),format)!;
+            backup.Normalize();
+            check(backup.TravelBackups.Count==1 && backup.TravelBackups["local"].UseFlight==false);
+            check(!NavigationPolicy.Valid(copy with {UseMountRoulette=true,MountId=1}));
+            check(!NavigationPolicy.Valid(copy with {PreferCheapest=true,PreferFastest=true}));
+            check(!NavigationPolicy.Valid(copy with {MinimumGilReserve=-1}));
+        });
+        test("Navigation commands require the same Sentinel owner and route",()=>{
+            var shown=new MtrStatus{Plugin="SentinelTrain",Workflow="Private workflow",Territory=11,
+                Owns=true,IsReady=true,Destination="Private destination",Mode="Flight"};
+            check(NavigationPolicy.CanSend(shown,shown,"pause") && NavigationPolicy.CanSend(shown,shown,"cancel"));
+            foreach(var changed in new[]{shown with {Plugin="SRankSentinel"},shown with {Territory=12},
+                shown with {Destination="New"},shown with {Owns=false},shown with {Workflow="New"}})
+                check(!NavigationPolicy.CanSend(shown,changed,"cancel"));
+            var external=shown with {Mode="External"};
+            check(!NavigationPolicy.CanSend(external,external,"recalculate"));
+            var failed=shown with {Owns=false,Error="Private error",Paused=true};
+            check(NavigationPolicy.CanSend(failed,failed,"retry") && NavigationPolicy.CanSend(failed,failed,"clear"));
+            check(!NavigationPolicy.Summary(failed).Contains("Private"));
+            var fake=shown with {Plugin="NotAPlugin"};
+            check(!NavigationPolicy.CanSend(fake,fake,"cancel"));
+        });
         var component=Catalog.Find("SRankSentinel")!;
         var versions=new Dictionary<string,string>{{"SRankSentinel","0.7.62.0"}};
         test("Health distinguishes missing/not-loaded/loaded/responding and discovery failure",()=>{

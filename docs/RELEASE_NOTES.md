@@ -1,11 +1,8 @@
-# Sentinel Hub 0.19.3.1
+# Sentinel Hub 0.20.0.0
 
-- Open **Automatic Theming → Review matches** to approve or revoke an individual window match. Dashboard cards now request updates only while visible. Local backup failures preserve the previous copy and display a separate message.
-- **Appearance** now has pages for Prism, automatic theming, coverage reports, tracker settings and character backups. Choose a page from the selector at the top.
-- **/shub prism** manages native appearance, login behaviour, HUD categories, icons and rendering preferences. Prism still checks compatibility before applying changes.
-- **/shub automatic** controls recognition, rules, approvals and window exclusions. **/shub coverage** starts and stops scans, tracks progress and exports local reports. Detection counts do not establish visual quality.
-- **/shub tracker** controls the compact Sentinel HUD tracker and the larger Pinned Goals window independently. Sharing pinned progress or custom names requires a separate choice for each character.
-- **/shub looks** backs up each settings group locally and attaches settings to a Sentinel Profiles profile. Applying a profile still requires review. Native write approval and sharing permissions stay outside these backups.
-- Add dashboard cards or Quick Launch buttons, search by name, or favourite a page in Appearance. The Health page includes Prism conflicts when available.
+- Open **/shub navigation** to check MappingTheRealm 2.0+, its IPC version, the current mesh and flight readiness. Copy the Puni.sh repository from Health, Plugins or Navigation.
+- Inspect route owners and pending requests. Pause, resume, cancel or retry supported workflows. Emergency stop sends requests only to participating Sentinel clients.
+- Save shared defaults, including recovery limits and travel options for shared MTR calls. Load a character or selected Sentinel Profiles backup for review before applying. Setting a travel cost cap disables paid shared travel. Plugin-specific movement and spending rules remain in effect.
+- Add Navigation to Quick Launch and dashboard cards. Find it through search or Active Workflows. Open a local Sentinel Rewind report from Navigation and find movement alerts in Notifications.
 
-Update the corresponding optional plugins for the new controls. Older versions can still use the previous appearance controls. In-game positioning and rendering require a live client check.
+Install MappingTheRealm from https://love.puni.sh/ment.json for movement. Update the participating Sentinel plugins. Keep vnavmesh for AutoDuty 0.0.0.409 and check other external controllers before changing providers. In-game validation is still needed for route handoffs, travel and rendering.

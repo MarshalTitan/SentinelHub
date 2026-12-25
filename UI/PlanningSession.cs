@@ -119,7 +119,7 @@ public sealed partial class MainWindow
     }
     internal void EndDesk()
     {
-        ResetControls();
+        ResetControls();ResetNavigationView();
         ClearLeveJournal();cancelPaused=false;Workflows?.ClearGroup();waitingStart=null;approvalKey=null;lastFit=0;
         seenGoals.Clear();seenPets.Clear();seenMounts.Clear();observedGoals=observedCollections=false;
         pendingPlan=false;shuffle=0;collectionAt=planAt=place=job=0;jobLevel=0;fishMinutes=-1;weeklyMax=0;

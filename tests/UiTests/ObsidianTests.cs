@@ -131,6 +131,7 @@ internal static partial class ObsidianTests
         Require(config.Design.TextScale == 1.15f);
         Require(config.Cards!.SequenceEqual(["treasure-maps", "profiles", "quick-launch", "readiness", "up-next", "death-recaps"]));
         Require(config.Shortcuts!.SequenceEqual(["SentinelRelay", "profiles"]));
+        Require(DashboardItem.CanPin("navigation") && DashboardItem.CanLaunch("navigation") && DashboardItem.Get("navigation").Page == HubPage.Navigation);
         Require(Enum.GetValues<HubPage>().All(page => page == HubPage.Dashboard || DashboardItem.Items.Any(i => i.Page == page)));
         Require(Catalog.Components.All(plugin => plugin.Id == "SentinelHub" || DashboardItem.CanLaunch(plugin.Id)));
         int saves = 0;

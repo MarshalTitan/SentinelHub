@@ -5,6 +5,7 @@ public sealed class PluginDiscovery : IDisposable
 {
     private readonly IDalamudPluginInterface pi;
     private readonly FaultJournal faults;
+    internal Func<Response>? NavigationProbe { get; set; }
     private volatile bool dirty = true;
     private volatile bool capturing;
     public bool PendingChange=>dirty||capturing;
@@ -57,8 +58,9 @@ public sealed class PluginDiscovery : IDisposable
     {
         try
         {
-            var result = pi.GetIpcSubscriber<bool>(d.Probe!).InvokeFunc();
-            return d.Id == "vnavmesh" ? result ? Response.Ready : Response.NotReady : Response.Responding;
+            if (d.Id=="MappingTheRealm") return NavigationProbe?.Invoke() ?? Response.Unavailable;
+            pi.GetIpcSubscriber<bool>(d.Probe!).InvokeFunc();
+            return Response.Responding;
         }
         catch { faults.Record(FaultCode.DependencyStatusUnavailable); return Response.Unavailable; }
     }

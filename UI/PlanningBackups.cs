@@ -153,6 +153,7 @@ public sealed partial class MainWindow
     }
     private void DrawBackups()
     {
+        if(ImGui.Button("Navigation backups"))Navigate((int)HubPage.Navigation);
         if(ImGui.Button("Prism, tracker and Pinned Goals backups"))OpenControls(LookPage.Backups);
         ImGui.TextWrapped("Character restore points include settings explicitly provided by each plugin. Private data, credentials, gameplay approvals and histories stay out. A theme-only entry contains accent, text size, icon size and motion for an existing override.");
         if(ImGui.BeginCombo("Scope",targetPlugin)){
