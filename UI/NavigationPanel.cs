@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Dalamud.Bindings.ImGui;
-using SentinelCore.Ipc;
+using SentinelCore.UI;
 using SentinelCore.Navigation;
 using SentinelHub.Configuration;
 using SentinelHub.Ecosystem;
