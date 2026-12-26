@@ -2,6 +2,12 @@
 
 Optional ecosystem control center for MarshalTitan Sentinel plugins. Open with `/shub`; export sanitized diagnostics with `/shub export`.
 
+## Leves and production
+
+Open **/shub production**, **/shub leveling**, **/shub batches** or **/shub workshop**. Hub displays the current character’s Leves, Workshop and Scheduler controls using the running plugins. Install or update the corresponding plugin if its controls are unavailable. Queuing selections adds them to Leves for review. It never starts a run. Each plugin retains its own settings and checks before any action.
+
+**Customize** offers live allowance, target, delivery, inventory, production and schedule cards. Open a card to inspect or change its underlying settings. The **Leves and leveling** layout groups related shortcuts. Save a layout before applying a preset to preserve a custom selection. Unavailable readings clear when a provider unloads or a character changes.
+
 ## Navigation · 0.20.0.1
 
 Open **/shub navigation**, **More → Navigation** in Obsidian, or search for MTR. **Customize** adds a Navigation dashboard card or Quick Launch shortcut. **Health**, **Plugins** and **Active Workflows** also link to Navigation.
