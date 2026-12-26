@@ -22,6 +22,9 @@ internal static class CompanionTests
         test("Azure reports optional integrations once and never assumes quest readiness", () =>
         {
             var missing = StatusPolicy.IntegrationDetails(all, "SentinelAzure").ToArray();
+            check(StatusPolicy.IntegrationRows(all,"SentinelAzure").Count(row=>row.Id=="MappingTheRealm")==1);
+            check(StatusPolicy.IntegrationDetails(all,"SentinelAzure","Building navigation mesh")
+                .Single(x=>x.StartsWith("MappingTheRealm · "))=="MappingTheRealm · Building navigation mesh");
             foreach (var id in new[] { "MappingTheRealm", "Lifestream", "Questionable" })
             {
                 check(Catalog.Dependencies.Single(d => d.Id == id).Uses.Split(", ").Contains("Sentinel Azure"));

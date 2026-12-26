@@ -18,6 +18,8 @@ public sealed class HealthPanel(Func<HealthView> view,Action refresh,Action publ
         if(!v.Available)ImGui.TextWrapped("Current inventory unavailable. No cached state is presented as current.");
         foreach (var check in v.Checks)
         {
+            // NavigationShortcut renders the shared live MTR card at the top of Health.
+            if(check.Id=="MappingTheRealm")continue;
             var status = check.State switch
             {
                 HealthState.Disabled when check.Loaded => "PAUSED",

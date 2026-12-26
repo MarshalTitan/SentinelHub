@@ -2,11 +2,11 @@
 
 Optional ecosystem control center for MarshalTitan Sentinel plugins. Open with `/shub`; export sanitized diagnostics with `/shub export`.
 
-## Navigation · 0.20.0.0
+## Navigation · 0.20.0.1
 
 Open **/shub navigation**, **More → Navigation** in Obsidian, or search for MTR. **Customize** adds a Navigation dashboard card or Quick Launch shortcut. **Health**, **Plugins** and **Active Workflows** also link to Navigation.
 
-1. Add the Puni.sh repository `https://love.puni.sh/ment.json` to Dalamud. Use **Copy Puni.sh repository** in Hub. Install [MappingTheRealm](https://github.com/PunishXIV/MappingTheRealm) 2.0+ and run `/mtr` to finish setup.
+1. If [MappingTheRealm](https://github.com/PunishXIV/MappingTheRealm) is missing, use **Copy Puni.sh repository** in Health, Plugins or Navigation to add `https://love.puni.sh/ment.json` to Dalamud and install version 2.0 or later. Installed copies show **Open Settings** instead. Enable or update the provider in Dalamud if prompted.
 2. Use **Test connection**. Release and IPC versions are checked separately. Allow the initial mesh build to complete, then check ground and flight readiness for the territory.
 3. Review the reported owner, workflow, travel mode, pending requests, distance and recovery attempts. Only participating clients can respond to commands. Hub rechecks the route before dispatch. It asks each Sentinel owner to stop through its own caller context. No provider-wide stop is sent.
 4. Edit **Travel preferences** and apply them. Participating plugins refresh defaults periodically in this game process. Shared MTR travel honors the chosen options for supported calls. Setting a maximum cost disables paid travel on those calls because MTR cannot enforce an exact per-trip cap. Leave -1 to inherit. Existing plugin-specific spending limits, hunt tolerances, flight choices, combat rules and Lifestream paths remain separate.

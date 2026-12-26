@@ -52,6 +52,7 @@ internal static partial class Program
                 ObsidianTests.Run();
                 DashboardEditorTests(font);
                 PrismTests(font);
+                NavigationCardTests(font);
                 {
                     var settings=new HubSettings{Cards=["planning","workflows"],Shortcuts=["SentinelAzure"],ActiveLayout="Saved",FollowActivity=true};
                     settings.Layouts["Saved"]=new(){Cards=["readiness"]};
@@ -321,6 +322,9 @@ internal static partial class Program
                     }
                     ClickSettings(true);
                     Check(opened.SequenceEqual(new[]{(cardId,false)}),"Right-side settings action did not open its owning plugin");
+                    // The Plugins page now starts with a provider card. Keep its color distinct
+                    // so FirstStatusCard still clicks the unavailable Sentinel plugin below it.
+                    plugins.NavigationInstall=SentinelCore.Navigation.MtrDependency.Evaluate(true,true,true,new Version(2,0));
                     pluginData=fixtures[0];ClickSettings(false);
                     Check(opened.Count==1,"Unavailable right-side action was clickable");
                     Check(JsonSerializer.Serialize(settings)==saved,"Plugin action changed feature preferences");

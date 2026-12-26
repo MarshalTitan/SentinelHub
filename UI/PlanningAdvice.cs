@@ -345,7 +345,11 @@ public sealed partial class MainWindow
                     }
                     if(!StillLive(x) && itinerary.Current!=x.Key){ImGui.TextWrapped("This observation expired. Regenerate before starting.");continue;}
                     if(x.Plugin!="SentinelHub" && ImGui.TreeNode("Plugin requirements")){
-                        foreach(var line in StatusPolicy.IntegrationDetails(snapshot(),x.Plugin))ImGui.TextWrapped(line);
+                        foreach(var row in StatusPolicy.IntegrationRows(snapshot(),x.Plugin))
+                        {
+                            if(row.Id=="MappingTheRealm")DrawNavigationDependency();
+                            else ImGui.TextWrapped(row.Text);
+                        }
                         ImGui.TextWrapped("Some integrations are optional. The plugin verifies permissions before starting.");
                         ImGui.TreePop();
                     }

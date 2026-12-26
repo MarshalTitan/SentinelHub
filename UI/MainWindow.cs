@@ -370,7 +370,7 @@ public sealed partial class MainWindow : Window, IDisposable
                 details.Add("Installed version: " + plugin.Version);
                 details.Add(plugin.IsDev ? "Installation: development" : "Installation: live");
             }
-            var links = StatusPolicy.IntegrationDetails(current, plugin.Component.Id).ToArray();
+            var links = StatusPolicy.IntegrationDetails(current, plugin.Component.Id, NavigationStatus).ToArray();
             if (links.Length > 0)
             {
                 details.Add("Integrations depend on the features you enable");

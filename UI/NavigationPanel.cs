@@ -12,6 +12,10 @@ public sealed partial class MainWindow
 {
     private MtrNavigation? provider;
     private MtrStatus? connection;
+    internal MtrDependency NavigationInstall { get; set; }
+    private bool HasCurrentConnection => NavigationInstall.Current && connection is { Enabled:true } &&
+        connection.Version==NavigationInstall.Version?.ToString();
+    internal string NavigationStatus => HasCurrentConnection ? ConnectionLabel(connection!) : NavigationInstall.Status;
     private MtrStatus[] routes=[];
     private readonly HashSet<string> failedRoutes=[];
     private long nextNavigation;
@@ -38,7 +42,7 @@ public sealed partial class MainWindow
 
     private void ResetNavigationView()
     {
-        routes=[];failedRoutes.Clear();connection=null;requestNavigation=null;
+        routes=[];failedRoutes.Clear();NavigationInstall=default;connection=null;requestNavigation=null;
         navigationResult="";nextNavigation=0;travelDraft=null;excludedIds=preferenceResult="";
     }
 
@@ -69,6 +73,10 @@ public sealed partial class MainWindow
         {
             if(action==null && !refreshRequested && now<nextNavigation)return;
             nextNavigation=now+(visible?750:3500);
+            // Inventory includes disabled installs. IPC, mesh and route state are independent.
+            var inventory=MtrDependency.Inspect(Plugin.Pi);
+            if(inventory!=NavigationInstall)pluginPresentations.Clear();
+            NavigationInstall=inventory;
             if(refreshRequested)provider.Refresh();else provider.Tick();
             connection=provider.Snapshot;
             routes=Plugin.Client.IsLoggedIn?MtrNavigation.ReadAll(Plugin.Pi)
@@ -88,22 +96,38 @@ public sealed partial class MainWindow
 
     private (string Line,string Detail) NavigationSummary()
     {
-        var status=connection==null?"Checking MappingTheRealm":ConnectionLabel(connection);
+        var status=NavigationStatus;
         var active=routes.FirstOrDefault(r=>r.Owns || r.Paused || r.Pending || !string.IsNullOrEmpty(r.Error));
         return (status,active==null?"No Sentinel route reported":NavigationPolicy.Summary(active));
     }
 
-    private void NavigationShortcut(bool repository)
+    private void NavigationShortcut(bool showCard)
     {
         var (line,detail)=NavigationSummary();
         if(ImGui.SmallButton("Navigation"))Navigate((int)HubPage.Navigation);
-        if(repository)CopyRepository();
-        SafeText("MappingTheRealm · "+line+" · "+detail);
+        if(showCard)DrawNavigationDependency();
+        else SafeText("MappingTheRealm · "+line);
+        SafeText(detail);
     }
 
-    private static void CopyRepository()
+    private void DrawNavigationDependency()
     {
-        if(ImGui.SmallButton("Copy Puni.sh repository"))ImGui.SetClipboardText(MtrNavigation.Repository);
+        var state=NavigationInstall;
+        var definition=Catalog.Dependencies.First(x=>x.Id=="MappingTheRealm");
+        var description=definition.Purpose;
+        if(state.Guidance.Length>0)description+=" "+state.Guidance;
+        var status=NavigationStatus;
+        if(state.Version!=null)status+=" · "+state.Version;
+        SentinelCardAction? action=state.ActionLabel is {} label ? new(label,true,()=>
+        {
+            if(state.ShowRepository)MtrDependency.CopyRepository(Plugin.Pi);
+            else requestNavigation=()=>
+            {
+                if(!MtrDependency.OpenSettings(Plugin.Pi))navigationResult="MappingTheRealm settings unavailable.";
+            };
+        }) : null;
+        SentinelStatusCard.DrawPlugin(definition.Id,definition.Name,status,state.Current,false,
+            ControlScale,description,primary:action);
     }
 
     private void SendNavigation(MtrStatus shown,string verb)
@@ -139,11 +163,10 @@ public sealed partial class MainWindow
 
     private void DrawNavigation()
     {
-        SafeText("MappingTheRealm 2.0+ · Puni.sh · "+(connection==null?"Checking provider":ConnectionLabel(connection)));
-        if(connection is {} s)
+        DrawNavigationDependency();
+        if(HasCurrentConnection && connection is {} s)
         {
-            string version=StatusPolicy.NumericVersion(s.Version);
-            SafeText($"Release {version} · IPC {(s.ApiVersion>0?s.ApiVersion.ToString():"unavailable")} · "+
+            SafeText($"IPC {(s.ApiVersion>0?s.ApiVersion.ToString():"unavailable")} · "+
                 (s.Compatible?"compatible":"compatibility unconfirmed")+$" · Territory #{s.Territory}");
             if(s.Building)SafeText($"Building navigation mesh · {Math.Clamp(s.Progress,0,1):P0}");
             SafeText($"Ground {(s.IsReady?"ready":"unavailable")} · Flight {(s.CanFly?"available":"unavailable")}");
@@ -152,19 +175,13 @@ public sealed partial class MainWindow
         if(ImGui.Button("Test connection"))requestNavigation=()=>
         {
             provider!.Refresh();connection=provider.Snapshot;
-            navigationResult="Connection test · "+ConnectionLabel(connection);
+            navigationResult="Connection test · "+NavigationStatus;
         };
         if(ImGui.Button("Refresh status")){refresh();nextNavigation=0;}
-        if(ImGui.Button("Open MappingTheRealm"))requestNavigation=()=>
-            navigationResult=connection?.Enabled==true && Plugin.Commands.ProcessCommand("/mtr")
-                ?"Sent /mtr.":"Enable MappingTheRealm in the Dalamud plugin installer.";
-        CopyRepository();
-        if(ImGui.CollapsingHeader("Installation and compatibility"))
+        if(ImGui.CollapsingHeader("Compatibility"))
         {
-            SafeText("Add the Puni.sh repository in Dalamud settings, install MappingTheRealm, then let the current mesh finish building.");
-            SafeText(MtrNavigation.Repository);SafeText(MtrNavigation.Source);
             SafeText("Atlas previews are optional. Exchange uses Workshop for travel. AutoDuty 0.0.0.409 checks for vnavmesh by name. Keep it enabled for that external dungeon integration.");
-            if(ImGui.Button("Open plugin installer"))requestNavigation=()=>Plugin.Commands.ProcessCommand("/xlplugins");
+            if(NavigationInstall.ShowRepository && ImGui.Button("Open plugin installer"))requestNavigation=()=>Plugin.Commands.ProcessCommand("/xlplugins");
         }
         ImGui.Separator();
         if(navigationResult!="")SafeText(navigationResult);

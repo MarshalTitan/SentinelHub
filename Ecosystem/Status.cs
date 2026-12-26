@@ -40,7 +40,11 @@ public static class StatusPolicy
         input is { Length: <= 40 } && System.Version.TryParse(input, out var version) ? version.ToString() : "Unknown";
     public static bool CanOpen(Component? component, IEnumerable<InstalledPlugin> current, bool available) =>
         available && component is not null && SelectPlugin(current, component.Id) is { Loaded: true, Restricted: false };
-    public static IEnumerable<string> IntegrationDetails(HubSnapshot current, string id)
+    public static IEnumerable<string> IntegrationDetails(HubSnapshot current, string id, string? navigationStatus=null)
+        => IntegrationRows(current,id).Select(row => row.Id=="MappingTheRealm" && navigationStatus!=null
+            ? $"MappingTheRealm · {navigationStatus}" : row.Text);
+
+    public static IEnumerable<(string Id,string Text)> IntegrationRows(HubSnapshot current, string id)
     {
         var row = SentinelCore.Ipc.HubDirectory.Find(id);
         if (row == null) yield break;
@@ -49,10 +53,10 @@ public static class StatusPolicy
         foreach (var key in ids)
         {
             var plugin = current.Plugins.FirstOrDefault(x => x.Component.Id == key);
-            if (plugin != null) yield return $"{plugin.Component.Name} · {PresenceText(plugin.State)}";
+            if (plugin != null) yield return (key,$"{plugin.Component.Name} · {PresenceText(plugin.State)}");
             else if (current.Dependencies.FirstOrDefault(x => x.Dependency.Id == key) is { } d)
-                yield return $"{d.Dependency.Name} · {DependencyText(d)}";
-            else yield return $"{key} · Unknown";
+                yield return (key,$"{d.Dependency.Name} · {DependencyText(d)}");
+            else yield return (key,$"{key} · Unknown");
         }
     }
 
