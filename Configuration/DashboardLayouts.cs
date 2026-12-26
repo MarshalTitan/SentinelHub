@@ -37,7 +37,7 @@ internal sealed partial class DashboardDraft
     internal string NewName = "";
     internal Dictionary<string,CardSize> Sizes = new(settings.CardSizes);
     internal readonly Dictionary<string,DashboardLayout> Saved = settings.Layouts.ToDictionary(x => x.Key, x => x.Value.Clean());
-    internal static readonly string[] Presets = ["Home","Crafting","Hunting","Fishing","Daily Tasks","PvP","Achievement Hunting","Collection Hunting"];
+    internal static readonly string[] Presets = ["Home","Crafting","Leves and leveling","Hunting","Fishing","Daily Tasks","PvP","Achievement Hunting","Collection Hunting"];
     internal IEnumerable<string> Names => Presets.Concat(Saved.Keys).Append(Name).Distinct();
     internal void Store() => Saved[Name] = new DashboardLayout
     {
@@ -91,6 +91,7 @@ internal sealed partial class DashboardDraft
     {
         string[] ids = Name switch
         {
+            "Leves and leveling" => ["leve-queue","leve-target","leve-balance","leve-production","leve-missing","leve-monitor","leve-deliveries","leve-schedule","leve-all"],
             "Crafting" => ["SentinelWorkshop","SentinelExchange","SentinelInventory","SentinelRoster","readiness","SentinelGlamour"],
             "Hunting" => ["SRankSentinel","SentinelTrain","SentinelAtlas","SentinelFarms","readiness","activity"],
             "Fishing" => ["SentinelScheduler","up-next","SentinelAtlas","SentinelGoals","SentinelInventory","readiness"],

@@ -186,7 +186,7 @@ public sealed partial class Plugin : IDalamudPlugin
         windows.AddWindow(deathWindow);
         windows.AddWindow(notificationWindow);
         windows.AddWindow(partyReadinessWindow);
-        Commands.AddHandler("/shub", new CommandInfo(OnCommand) { HelpMessage = "Open Sentinel Hub. /shub navigation opens MappingTheRealm controls. /shub prism, coverage, automatic, tracker or looks opens appearance controls. /shub liquid previews Liquid Crystal for plugins. /shub export saves a sanitized Sentinel diagnostics ZIP." });
+        Commands.AddHandler("/shub", new CommandInfo(OnCommand) { HelpMessage = "Open Sentinel Hub. /shub production, leveling or workshop opens the embedded controls. /shub navigation opens MappingTheRealm controls. /shub prism, coverage, automatic, tracker or looks opens appearance controls. /shub liquid previews Liquid Crystal for plugins. /shub export saves a sanitized Sentinel diagnostics ZIP." });
         Pi.UiBuilder.Draw += Draw;
         Pi.UiBuilder.OpenConfigUi += Open;
         Pi.UiBuilder.OpenMainUi += Open;
@@ -258,7 +258,7 @@ public sealed partial class Plugin : IDalamudPlugin
         window.TickControls(expanded,discovery.Snapshot,Environment.TickCount64);
         window.Companions?.Tick(expanded, discovery.Snapshot, Environment.TickCount64);
         SampleMatch(Environment.TickCount64);
-        window.Workflows?.Tick(expanded && settings.Page is Configuration.HubPage.Workflows or Configuration.HubPage.Dashboard or Configuration.HubPage.Planning,
+        window.Workflows?.Tick(expanded && settings.Page is Configuration.HubPage.Workflows or Configuration.HubPage.Dashboard or Configuration.HubPage.Planning or Configuration.HubPage.Production,
             discovery.Snapshot,Environment.TickCount64,DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
         if (expanded && settings.Page==Configuration.HubPage.Dashboard) window.UpdateActivityLayout();
         bool healthChanged,compatibilityChanged;
@@ -297,6 +297,11 @@ public sealed partial class Plugin : IDalamudPlugin
     private void OnCommand(string _, string arguments)
     {
         var command=arguments.Trim();
+        if(command.ToLowerInvariant() is "production" or "leveling" or "workshop" or "batches")
+        {
+            Open();window.OpenProduction(command.ToLowerInvariant() switch {
+                "leveling"=>"leve-target","workshop"=>"leve-production","batches"=>"leve-schedule",_=>"leve-queue"});return;
+        }
         if(command.ToLowerInvariant() is "plan" or "today" or "search" or "sessions" or "alerts" or "backups" or "leves")
         {
             window.OpenDesk(command.ToLowerInvariant());Open();return;

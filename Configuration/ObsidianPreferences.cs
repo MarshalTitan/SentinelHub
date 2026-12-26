@@ -77,7 +77,23 @@ internal sealed record DashboardItem(string Id, string Title, ObsidianIcon Icon,
         new("coverage","UI coverage and scans",ObsidianIcon.Search,HubPage.Appearance,ShortTitle:"Coverage"),
         new("tracker","Achievement tracker",ObsidianIcon.Star,HubPage.Appearance,ShortTitle:"Tracker"),
         new("looks","Appearance backups",ObsidianIcon.Layers,HubPage.Appearance,ShortTitle:"Backups"),
-        new("navigation","Navigation",ObsidianIcon.Map,HubPage.Navigation,ShortTitle:"MTR")
+        new("navigation","Navigation",ObsidianIcon.Map,HubPage.Navigation,ShortTitle:"MTR"),
+        new("leve-queue","Levequest queue",ObsidianIcon.List,HubPage.Production,ShortTitle:"Leves"),
+        new("leve-balance","Leve allowances",ObsidianIcon.BagCheck,HubPage.Production,ShortTitle:"Allowances"),
+        new("leve-active","Active levequest",ObsidianIcon.Book,HubPage.Production,ShortTitle:"Browse"),
+        new("leve-production","Workshop production",ObsidianIcon.Layers,HubPage.Production,ShortTitle:"Crafts"),
+        new("leve-missing","Missing materials",ObsidianIcon.Bag,HubPage.Production,ShortTitle:"Materials"),
+        new("leve-gather","Gathering progress",ObsidianIcon.Map,HubPage.Production,ShortTitle:"Gather"),
+        new("leve-deliveries","Delivery progress",ObsidianIcon.History,HubPage.Production,ShortTitle:"Deliveries"),
+        new("leve-profit","Leve profit",ObsidianIcon.Pulse,HubPage.Production,ShortTitle:"Profit"),
+        new("leve-goals","Leve achievements",ObsidianIcon.Star,HubPage.Production,ShortTitle:"Goals"),
+        new("leve-cap","Upcoming allowance cap",ObsidianIcon.Clock,HubPage.Production,ShortTitle:"Cap"),
+        new("leve-schedule","Scheduled levequests",ObsidianIcon.Calendar,HubPage.Production,ShortTitle:"Schedule"),
+        new("leve-monitor","Production workflow",ObsidianIcon.Play,HubPage.Production,ShortTitle:"Monitor"),
+        new("leve-target","Job leveling",ObsidianIcon.Target,HubPage.Production,ShortTitle:"Leveling"),
+        new("leve-all","Multi-job progress",ObsidianIcon.Grid,HubPage.Production,ShortTitle:"All jobs"),
+        .. new[]{"CRP","BSM","ARM","GSM","LTW","WVR","ALC","CUL","MIN","BTN","FSH"}
+            .Select(j=>new DashboardItem("leve-job-"+j,j+" progress",ObsidianIcon.Target,HubPage.Production,ShortTitle:j))
     ];
 
     private static DashboardItem Companion(string id, string label, ObsidianIcon icon) =>

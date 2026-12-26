@@ -39,6 +39,13 @@ public sealed partial class MainWindow
     private void DrawWorkflows()
     {
         NavigationShortcut(false);
+        if(ImGui.CollapsingHeader("Leves and Workshop"))
+        {
+            if(ImGui.SmallButton("Manage queue"))OpenProduction("leve-queue");
+            if(CompactAction("Orders"))OpenProduction("leve-production");
+            ImGui.PushID("liveProduction");
+            try { ProductionDetails(); } finally { ImGui.PopID(); }
+        }
         var board=Workflows;
         if (board==null) { ImGui.TextDisabled("No workflow providers connected."); return; }
         var owner=SentinelActivityLease.CurrentOwner;

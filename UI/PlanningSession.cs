@@ -15,7 +15,7 @@ namespace SentinelHub.UI;
 public sealed partial class MainWindow
 {
     private sealed record WalletEntry(uint Item,long Balance,long Cap);
-    private sealed record ProductionState(int Orders,int Crafts,int Quality,int MaxQuality,int Progress,int MaxProgress,int Durability,int MaxDurability,bool Crafting,long LifetimeCrafts=-1,long LifetimeGathered=-1);
+    private sealed record ProductionState(int Orders,int Crafts,int Quality,int MaxQuality,int Progress,int MaxProgress,int Durability,int MaxDurability,bool Crafting,long LifetimeCrafts=-1,long LifetimeGathered=-1,int Gathered=-1,int Intermediate=-1,int Retrieved=-1,int Items=-1,int Needed=-1,int Short=-1);
     private sealed record RosterInfo(int Clients,int Active,int Attention,int ReadyVentures);
     private static readonly JsonSerializerOptions BookFormat=new(){IncludeFields=true,MaxDepth=16};
     private static long Clock=>DateTimeOffset.UtcNow.ToUnixTimeSeconds();
@@ -119,7 +119,7 @@ public sealed partial class MainWindow
     }
     internal void EndDesk()
     {
-        ResetControls();ResetNavigationView();
+        ResetControls();ResetNavigationView();ClearProduction();
         ClearLeveJournal();cancelPaused=false;Workflows?.ClearGroup();waitingStart=null;approvalKey=null;lastFit=0;
         seenGoals.Clear();seenPets.Clear();seenMounts.Clear();observedGoals=observedCollections=false;
         pendingPlan=false;shuffle=0;collectionAt=planAt=place=job=0;jobLevel=0;fishMinutes=-1;weeklyMax=0;
@@ -202,7 +202,7 @@ public sealed partial class MainWindow
         try
         {
             var now=Clock;
-            if(Plugin.Client.IsLoggedIn && (!Plugin.Player.IsLoaded || Plugin.Player.ContentId==0))return;
+            if(Plugin.Client.IsLoggedIn && (!Plugin.Player.IsLoaded || Plugin.Player.ContentId==0)){ProductionView=null;stock=null;scheduleLine="";nextProduction=refreshAt=0;return;}
             var id=Plugin.Client.IsLoggedIn?Plugin.Player.ContentId:0;
             if(owner!=id)SwitchCharacter(id);
             if(owner==0 || !deskAttached)return;
@@ -223,6 +223,7 @@ public sealed partial class MainWindow
             bool transit=Plugin.Condition[ConditionFlag.BetweenAreas] || Plugin.Condition[ConditionFlag.BetweenAreas51];
             unsafeSession=transit || Plugin.Condition[ConditionFlag.BoundByDuty] || Plugin.Condition[ConditionFlag.BoundByDuty56] ||
                 Plugin.Condition[ConditionFlag.InCombat] || Plugin.Client.IsPvPExcludingDen;
+            if(transit){ProductionView=null;stock=null;scheduleLine="";nextProduction=refreshAt=0;}
             var elapsed=(int)Math.Clamp(now-current.Until,0,10);
             current.Seconds+=elapsed;current.Until=now;
             var active=SentinelCore.SentinelActivityLease.CurrentOwner;
@@ -236,7 +237,7 @@ public sealed partial class MainWindow
                 place=Plugin.Client.TerritoryType;job=self.ClassJob.RowId;jobLevel=self.Level;
                 if(!fallen && self.IsDead)current.Deaths++;
                 fallen=self.IsDead;
-                SampleNative();ObserveLeveJournal();
+                SampleNative();ObserveLeveJournal();PollProduction(visible);
                 if(pendingPlan && (search!=null || pendingIndex?.IsCompleted==true)){
                     pendingPlan=false;Generate();
                 }

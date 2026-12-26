@@ -113,6 +113,8 @@ public sealed partial class MainWindow
                 "Minions"=>("minions",SentinelHub.Collections.CollectionQuery.Progress(minionSummary()).Remaining is {} missing?$"{missing} confirmed entries missing":"Open Minions to check unlocks"),
                 "Maps"=>("treasure-maps",mapsSummary().Available?$"{mapsSummary().Entries.Length} queued":"Queue unavailable"),
                 "Wallet"=>("SentinelExchange",weeklyMax>0?$"{weekly} / {weeklyMax} weekly tomestones":"Weekly limit unavailable"),
+                "Leveling"=>("leve-target",ProductionSummary("leve-target").Line),
+                "Production"=>("leve-queue",ProductionSummary("leve-queue").Line+" · "+ProductionSummary("leve-missing").Line),
                 "Leves"=>("SentinelLeves",allowances<0?"Unavailable":$"{allowances} / 100 allowances"),
                 "Ventures"=>("SentinelRoster",roster?.ReadyVentures>=0?$"{roster.ReadyVentures} ready across clients":"Unavailable"),
                 "Roster"=>("SentinelRoster",roster==null?"Unavailable":$"{roster.Active} active · {roster.Clients} clients · {roster.Attention} need attention"),
@@ -124,7 +126,7 @@ public sealed partial class MainWindow
                 _=>("Sentinel"+key,Label("Sentinel"+key))
             };
             if(ImGui.Selectable(key+"   ·   "+value+"##overview-"+key)){
-                if(id=="SentinelLeves")OpenDesk("leves");else OpenDashboardItem(DashboardItem.Get(id));}
+                if(id==LevesId)OpenDesk("leves");else if(id==WorkshopId)OpenProduction("leve-production");else OpenDashboardItem(DashboardItem.Get(id));}
             if(book.Tooltips && ImGui.IsItemHovered())ImGui.SetTooltip(value);
         }
     }
@@ -163,6 +165,7 @@ public sealed partial class MainWindow
             ImGui.PushID(i);
             ImGui.TextWrapped($"{DateTimeOffset.FromUnixTimeSeconds(n.At).LocalDateTime:g} · {n.Source} · {n.Kind} · {n.Text}");
             if(ImGui.SmallButton(n.Read?"Mark unread":"Mark read")){book.History[i]=n with{Read=!n.Read};Touch();}
+            if(n.Source=="Leves" && ImGui.SmallButton("Manage queue"))OpenProduction("leve-queue");
             if(n.Source=="Navigation"){ImGui.SameLine();if(ImGui.SmallButton("Navigation"))Navigate((int)HubPage.Navigation);}
             if(n.Kind is FeedKind.Error or FeedKind.Interruption){
                 ImGui.SameLine();if(ImGui.SmallButton("Rewind"))Later(()=>{

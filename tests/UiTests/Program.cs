@@ -53,6 +53,7 @@ internal static partial class Program
                 DashboardEditorTests(font);
                 PrismTests(font);
                 NavigationCardTests(font);
+                ProductionTests(font);
                 {
                     var settings=new HubSettings{Cards=["planning","workflows"],Shortcuts=["SentinelAzure"],ActiveLayout="Saved",FollowActivity=true};
                     settings.Layouts["Saved"]=new(){Cards=["readiness"]};

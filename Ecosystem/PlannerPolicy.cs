@@ -47,7 +47,7 @@ internal sealed class Daybook
     public List<LeveRun> Leves=[];
     public Dictionary<string,List<int>> Durations=[];
     public Dictionary<uint,int> MaterialCosts=[];
-    public static readonly string[] Defaults=["Gear","Inventory","Mounts","Minions","Maps","Leves","Ventures","Wallet","Duo","Workshop","Goals","Fishing","Reset","Roster","Azure","Hunts","Train","Exchange","Farms","Glamour","Atlas"];
+    public static readonly string[] Defaults=["Gear","Inventory","Mounts","Minions","Maps","Leves","Ventures","Wallet","Duo","Workshop","Goals","Fishing","Reset","Roster","Azure","Hunts","Train","Exchange","Farms","Glamour","Atlas","Leveling","Production"];
     public bool QuietAt(int hour)=>Quiet && (QuietStart<QuietEnd?hour>=QuietStart && hour<QuietEnd:
         QuietStart!=QuietEnd && (hour>=QuietStart || hour<QuietEnd));
     public bool Note(News n)

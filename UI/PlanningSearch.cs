@@ -38,6 +38,8 @@ public sealed partial class MainWindow
             }
             index.All.Add(new("Settings",0,"MappingTheRealm (MTR) · Navigation and recovery","SentinelHub",0,(int)HubPage.Navigation));
             foreach(var p in Enum.GetValues<HubPage>())index.All.Add(new("Settings",0,PageTitle(p),"SentinelHub",0,(int)p));
+            foreach(var route in ProductionSections)
+                index.All.Add(new("Settings",0,route.Provider.Replace("Sentinel","")+" · "+route.Title,"SentinelHub",0,(int)HubPage.Production));
             foreach(var route in ControlRoutes)
                 index.All.Add(new("Settings",0,route.Title,"SentinelHub",0,(int)HubPage.Appearance));
             foreach(var k in Sections)index.All.Add(new("Settings",0,k.Name,"SentinelHub",0,(int)HubPage.Planning));
@@ -192,6 +194,7 @@ public sealed partial class MainWindow
             else if(ImGui.Button("Open "+HubDirectory.Find(h.Plugin)?.Name)){
                 if(h.Page==(int)HubPage.Planning)OpenDesk(Sections.FirstOrDefault(s=>s.Name==h.Name).Key??"plan");
                 else if(h.Page==(int)HubPage.Appearance)OpenControls(ControlRoutes.FirstOrDefault(x=>x.Title==h.Name).Page);
+                else if(h.Page==(int)HubPage.Production)OpenProduction(ProductionSections.FirstOrDefault(r=>h.Name.EndsWith(" · "+r.Title,StringComparison.Ordinal)).Key??"leve-queue");
                 else if(h.Page>=0)Navigate(h.Page);
                 else if(h.Kind=="Achievement")Later(()=>GoalDetail(h.Row));
                 else if(h.Kind=="Mount")OpenMount(h.Row);
@@ -199,6 +202,7 @@ public sealed partial class MainWindow
                 else if(h.Kind=="Leve"){pickedLeve=h.Row;section="leves";}
                 else OpenDashboardItem(DashboardItem.Get(h.Plugin));
             }
+            if(h.Kind=="Leve")AddLeveControls(h.Row);
             ImGui.Separator();
         }
         if(ImGui.SmallButton("Previous"))firstResult=Math.Max(0,firstResult-15);

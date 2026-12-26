@@ -128,7 +128,7 @@ public sealed partial class MainWindow : Window, IDisposable
         HubPage.Appearance => FontAwesomeIcon.Palette, HubPage.Mounts => FontAwesomeIcon.Horse, HubPage.Fashion => FontAwesomeIcon.Umbrella,
         HubPage.Readiness => FontAwesomeIcon.Check, _ => FontAwesomeIcon.InfoCircle,
     };
-    public static string PageTitle(HubPage p) => p==HubPage.Planning ? "Planning centre" : p==HubPage.Workflows ? "Active Workflows" : p == HubPage.DeathRecaps ? "Death Recaps" : p == HubPage.TreasureMaps ? "Treasure Maps" : p == HubPage.Mounts ? "Mounts / Minions" : p == HubPage.Fashion ? "Fashion Accessories" : p == HubPage.Dependencies ? "Health" : p==HubPage.PlayerInspector?"Player Inspector":p==HubPage.RecentActivity?"Recent Activity":p.ToString();
+    public static string PageTitle(HubPage p) => p==HubPage.Production ? "Leves and Workshop" : p==HubPage.Planning ? "Planning centre" : p==HubPage.Workflows ? "Active Workflows" : p == HubPage.DeathRecaps ? "Death Recaps" : p == HubPage.TreasureMaps ? "Treasure Maps" : p == HubPage.Mounts ? "Mounts / Minions" : p == HubPage.Fashion ? "Fashion Accessories" : p == HubPage.Dependencies ? "Health" : p==HubPage.PlayerInspector?"Player Inspector":p==HubPage.RecentActivity?"Recent Activity":p.ToString();
     public override void PreDraw()
     {
         style.Pop();
@@ -205,7 +205,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private HubPage NavigationPage => config.Page switch
     {
         HubPage.Minions => HubPage.Mounts,
-        HubPage.Workflows or HubPage.Planning => HubPage.Dashboard,
+        HubPage.Workflows or HubPage.Planning or HubPage.Production => HubPage.Dashboard,
         _ => config.Page
     };
 
@@ -286,6 +286,7 @@ public sealed partial class MainWindow : Window, IDisposable
         {
             if(ImGui.Button("What should I do next?"))OpenDesk("plan");
             ImGui.SameLine();if(ImGui.Button("Search"))OpenDesk("search");
+            if(ImGui.Button("Leves and Workshop"))OpenProduction("leve-queue");
             if(ImGui.Button("Daily overview"))OpenDesk("today");
             ImGui.SameLine();if(ImGui.Button("Notifications"))OpenDesk("alerts");
         }
@@ -307,6 +308,7 @@ public sealed partial class MainWindow : Window, IDisposable
         {
             case HubPage.Dashboard: DrawDashboard(); break;
             case HubPage.Workflows: DrawWorkflows(); break;
+            case HubPage.Production: DrawProduction(); break;
             case HubPage.Navigation: DrawNavigation(); break;
             case HubPage.Planning: DrawDesk(); break;
             case HubPage.Plugins: DrawPlugins(); break;
@@ -396,6 +398,9 @@ public sealed partial class MainWindow : Window, IDisposable
                 () => Open(plugin.Component.Id, false));
             SentinelCardAction? diagnostics = detailed && plugin.Component.DiagnosticsCommand is not null
                 ? new("Open diagnostics", plugin.State == Presence.Loaded, () => Open(plugin.Component.Id, true)) : null;
+            if (plugin.Component.Id is LevesId or WorkshopId or ScheduleId && diagnostics==null)
+                diagnostics=new SentinelCardAction("Manage",plugin.State==Presence.Loaded,()=>
+                    OpenProduction(plugin.Component.Id switch {LevesId=>"leve-queue", WorkshopId=>"leve-production",_=>"leve-schedule"}));
             if (plugin.Component.Id == PrismBridge.Id)
                 diagnostics = new SentinelCardAction("Native appearance", true, OpenNativeAppearance);
             presentation = new(status, details.ToArray(), settings, diagnostics);
@@ -413,6 +418,7 @@ public sealed partial class MainWindow : Window, IDisposable
 
     private void DrawProfiles()
     {
+        if(ImGui.SmallButton("Leves profiles and settings"))OpenProduction("leve-settings");
         if(ImGui.SmallButton("Navigation profiles"))Navigate((int)HubPage.Navigation);
         var p = snapshot().Plugins.Single(x => x.Component.Id == "SentinelProfiles");
         PluginCard(p, false);

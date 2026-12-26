@@ -32,6 +32,7 @@ public sealed partial class MainWindow
     internal void OpenDashboardItem(DashboardItem item)
     {
         if (draft != null) return; // The preview is read-only, including plugin commands.
+        if (item.Page==HubPage.Production) {OpenProduction(item.Id);return;}
         foreach(var route in ControlRoutes)
             if(item.Id==route.Key){OpenControls(route.Page);return;}
         if (item.Id == "SentinelHub") { Navigate((int)HubPage.Appearance); return; }
@@ -227,6 +228,7 @@ public sealed partial class MainWindow
 
     private void DrawPin(ObsidianCanvas box, DashboardItem item)
     {
+        if (item.Page==HubPage.Production) {DrawProductionPin(box,item);return;}
         if (item.PluginId is { } plugin)
         {
             DrawCompanion(box, item, plugin);

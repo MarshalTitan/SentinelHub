@@ -101,7 +101,10 @@ public sealed partial class MainWindow
         ImGui.TextWrapped($"Delivery plans · {total:N0} allowances · {available}");
         if(allowances>=0 && total>Math.Max(0,allowances-book.Reserve))ImGui.TextWrapped("Planned deliveries exceed spendable allowances.");
         if(ImGui.CollapsingHeader("Reserved deliveries")){
-            ImGui.TextWrapped("Advisory only. Reduce or clear reservations after your turn-ins. No queue or approvals change.");
+            ImGui.TextWrapped("Move these plans to Leves to review the actual queue and repeat settings. Successful transfer clears the advisory entries here. It never starts production or approves spending.");
+            ImGui.BeginDisabled(sendingDelivery || Availability(LevesId)!=SentinelHub.Ecosystem.Presence.Loaded || readOnly);
+            if (ImGui.Button("Move plans to queue")) QueueDeliveries(new(book.Reservations),true);
+            ImGui.EndDisabled();
             foreach(var (id,count) in book.Reservations.ToArray()){
                 ImGui.PushID("plan"+id);
                 var row=search.Routes.GetValueOrDefault(id);

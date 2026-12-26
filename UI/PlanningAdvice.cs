@@ -142,6 +142,18 @@ public sealed partial class MainWindow
             if(a.Valid && (id=="SentinelHub"||Availability(id)==Presence.Loaded) && !live.Any(p=>p.Key==new PlanStep(id,a).Key))
                 live.Add(new(id,a));
         }
+        scheduleLine=live.FirstOrDefault(p=>p.Plugin==ScheduleId && p.Offer.Title is "Calendar · SentinelLeves" or "Calendar · SentinelWorkshop")?.Offer.Reason??"";
+        if(ProductionView is {} v){
+            if(v.Target>v.Level && v.Target>0 && v.Job!="")
+                Add(LevesId,new("Leve",Short("Job leveling · "+v.Current),Short(LabelOr(v.Recommendation,v.Stock)),
+                    v.RemainingXp>=0?$"{v.RemainingXp:N0} XP remaining":"Check the leveling route",
+                    v.Eta>0?Math.Clamp((int)Math.Ceiling(v.Eta/60d),1,1440):4,45,70));
+            if(v.Total>v.Done && v.Missing>0)
+                Add(LevesId,new("Craft","Prepare leve deliveries",v.Stock,"Review inventory, costs and Workshop orders",4,50,72));
+            if(v.Total>v.Done && v.Missing==0 && v.Required>0 && v.Required<=v.Allowances-v.Reserve)
+                Add(LevesId,new("Leve","Review stocked levequests",v.Progress+" · items available",
+                    $"Budget {v.Required} allowances · check HQ and unlocks",5,65,76));
+        }
         var mountsNow=mountSummary();
         if(mountsNow is {State:MountLoadState.Ready,Character.Available:true}){
             foreach(var m in mountsNow.Catalog.Entries.Where(m=>m.Obtainable==MountKnowledge.Yes &&
@@ -250,6 +262,10 @@ public sealed partial class MainWindow
             else Navigate((int)(step.Offer.Category switch {"Map"=>HubPage.TreasureMaps,"Collection"=>HubPage.Minions,_=>HubPage.Readiness}));
             return;
         }
+        if(step.Plugin==LevesId){
+            OpenProduction(step.Offer.Title.StartsWith("Job leveling · ",StringComparison.Ordinal)?"leve-target":
+                step.Offer.Category=="Craft"?"leve-missing":"leve-queue");return;}
+        if(step.Plugin==WorkshopId){OpenProduction("leve-production");return;}
         if(step.Plugin=="SentinelGoals" && step.Offer.RowId>0){Later(()=>GoalDetail(step.Offer.RowId));return;}
         if(Availability(step.Plugin)!=Presence.Loaded){message="Plugin is not loaded.";return;}
         OpenDashboardItem(DashboardItem.Get(step.Plugin));
@@ -335,6 +351,7 @@ public sealed partial class MainWindow
                     if(o.Objectives>1)ImGui.TextWrapped($"{o.Objectives} related objectives");
                     if(o.DeadlineUtc>0)ImGui.TextWrapped("Due "+DateTimeOffset.FromUnixTimeSeconds(o.DeadlineUtc).LocalDateTime.ToString("g"));
                     if(o.TravelMinutes>0 || o.GilCost>=0)ImGui.TextWrapped($"Travel ~{o.TravelMinutes} min · "+(o.GilCost>=0?$"{o.GilCost} gil":"Fare unknown"));
+                    if(x.Plugin=="SentinelHub" && o.Category=="Leve" && o.RowId>0)AddLeveControls(o.RowId);
                     if(ImGui.SmallButton("Open relevant plugin"))OpenStep(x);
                     if(!active){
                     ImGui.SameLine();

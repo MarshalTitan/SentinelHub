@@ -62,6 +62,7 @@ public sealed partial class MainWindow
         }else ImGui.TextDisabled("Allowance reading unavailable");
         if(ImGui.SliderInt("Planning reserve",ref book.Reserve,0,100))Touch();
         ImGui.TextWrapped("Set the spending limit separately in Leves. Listed base rewards can vary. Matched journal entries time acceptance to reward, including waits. A missing duration means acceptance was not observed. A reward signal does not prove unattended completion.");
+        if(ImGui.Button("Manage queues and leveling"))OpenProduction("leve-queue");
         if(ImGui.Button("Open Sentinel Leves"))OpenDashboardItem(DashboardItem.Get("SentinelLeves"));
         ImGui.SameLine();if(ImGui.Button("Achievement progress"))OpenDashboardItem(DashboardItem.Get("SentinelGoals"));
         if(!IndexReady())return;
@@ -101,6 +102,7 @@ public sealed partial class MainWindow
         ImGui.PushID((int)route.Id+100000);
         ImGui.Separator();
         ImGui.TextWrapped($"{route.Title} · {route.Type} · {route.Area} · {route.Coverage}");
+        AddLeveControls(route.Id);
         if(route.Coverage=="Partial"){
             if(route.Cost>1)ImGui.TextWrapped("Large-scale pickup may require manual menu selection. Verify the allowance cost before accepting.");
             if(route.Type is "Battlecraft" or "Company")ImGui.TextWrapped("Complete the field objective manually. Travel, initiation and reward assistance are available.");
