@@ -2,6 +2,19 @@
 
 Optional ecosystem control center for MarshalTitan Sentinel plugins. Open with `/shub`; export sanitized diagnostics with `/shub export`.
 
+## Shared appearance and production controls · 0.22.0.0
+
+In **Appearance → Synchronize settings**, choose **Preview 85% / compact / 80%** and check the override list. Choose **Apply fields to all** or select individual plugins under **Delivery and individual overrides**. Enable **Continuous sync** to keep the shared values through profile changes. Compact spacing and your theme are independent. Native game styling remains in Prism controls.
+
+| Open from Hub | What to check |
+| --- | --- |
+| `/shub sync` | Goals sync status, pending counters, automatic reading and retry controls |
+| `/shub vendors` and `/shub shopping` | Exchange search results and shopping list |
+| `/shub budgets` | Workshop material sources, purchase permissions, spending limits and travel for this character |
+| `/shub workshop` and `/shub leveling` | Active queue, recovery, linked Leves orders and targets |
+
+New orders use Automatic sourcing. Purchases start disabled. Use Workshop 0.4.0.1 or later for resumed Leves orders. Check unresolved receipts before trying another purchase. See the [release guide](https://github.com/MarshalTitan/Sentinel/blob/main/docs/PRODUCTION_AND_APPEARANCE.md) for supported shop types, routes and verification limits.
+
 ## Leves and production
 
 Open **/shub production**, **/shub leveling**, **/shub batches** or **/shub workshop**. Hub displays the current character’s Leves, Workshop and Scheduler controls using the running plugins. Install or update the corresponding plugin if its controls are unavailable. Queuing selections adds them to Leves for review. It never starts a run. Each plugin retains its own settings and checks before any action.
