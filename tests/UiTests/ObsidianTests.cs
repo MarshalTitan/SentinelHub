@@ -64,7 +64,7 @@ internal static partial class ObsidianTests
                 using var parent = Appearance.Preview(theme);
                 foreach (var scale in new[] { 1f, 2f })
                 foreach (var width in new[] { 310f, 900f })
-                for (int section = 0; section < 5; section++)
+                for (int section = 0; section < 6; section++)
                 {
                     var panel = new ThemeManagerPanel(section);
                     io.FontGlobalScale = scale;
@@ -94,7 +94,7 @@ internal static partial class ObsidianTests
         }
         finally { io.FontGlobalScale = oldScale; }
         if (Appearance.Current != original) throw new Exception("Theme preview leaked across windows.");
-        Console.WriteLine($"PASS {frames} Hub Theme Manager preview frames, all built-ins, five sections, narrow and wide windows");
+        Console.WriteLine($"PASS {frames} Hub Theme Manager preview frames, all built-ins, six sections, narrow and wide windows");
     }
 
     internal static void Run()

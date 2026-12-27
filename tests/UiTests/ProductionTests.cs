@@ -27,7 +27,7 @@ internal static partial class Program
             !(sample with {Jobs=[new("XYZ",1,40)]}).Valid,"Malformed production reading");
         var loaded=StatusPolicy.Build(Catalog.Components.Select(c=>new InstalledPlugin(c.Id,true,"1.0")),true,_=>Response.Ready);
         var cards=DashboardItem.Items.Where(i=>i.Page==HubPage.Production).ToArray();
-        Check(cards.Length==25 && cards.All(i=>DashboardItem.CanPin(i.Id) && DashboardItem.CanLaunch(i.Id)),"Production cards");
+        Check(cards.Length==33 && cards.All(i=>DashboardItem.CanPin(i.Id) && DashboardItem.CanLaunch(i.Id)),"Production cards");
         Check(MainWindow.ProductionSections.Select(p=>p.Key).Distinct().Count()==MainWindow.ProductionSections.Length,"Production keys");
         var renders=0;
         foreach(var theme in ThemeSpec.BuiltIns)
@@ -56,7 +56,7 @@ internal static partial class Program
                 };
                 w.OpenProduction(page.Key);
                 for(int i=0;i<4;i++)Frame(w,new(width,760),1);
-                Check(cfg.Page==HubPage.Production && calls>=2 && plugin==page.Provider && first==page.Section && last=="",
+                Check(cfg.Page==HubPage.Production && calls>=2 && plugin==page.Provider && first==page.Section && last==(page.Provider is "SentinelGoals" or "SentinelPrism"?page.Section:""),
                     $"Provider controls {theme.Name} {width} {page.Key} {calls}");
                 var content=Find(MainWindow.WindowId,cfg.Theme switch{1=>"##Modern2Page",2=>"##ObsidianContent",_=>null});
                 Check(content.ContentSize.X<=content.Size.X+1 && !content.ScrollbarX,$"Production layout {theme.Name} {width}");
@@ -74,6 +74,6 @@ internal static partial class Program
             }
             Frame(w,new(width,760),1);
         }
-        Console.WriteLine($"PASS {renders} Hub embedded Leves, Workshop and Scheduler paths across {ThemeSpec.BuiltIns.Count} themes, 25 dashboard bindings, bounded queue edits and provider loss");
+        Console.WriteLine($"PASS {renders} Hub embedded Leves, Workshop and Scheduler paths across {ThemeSpec.BuiltIns.Count} themes, 33 dashboard bindings, bounded queue edits and provider loss");
     }
 }

@@ -7,12 +7,12 @@ if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne 'e91ca4fc52599221dd754f54c9c9
 Expand-Archive -LiteralPath $zip -DestinationPath $dest -Force
 New-Item -ItemType Directory -Path '.packages' -Force | Out-Null
 $hashes = @{
- 'MarshalTitan.SentinelCore.0.10.0.1.nupkg' = '183715d987bbe7aa4c628c41693faf4ce43be50d26a84b5aba01145f40170506'
- 'MarshalTitan.SentinelCore.UI.0.10.0.1.nupkg' = 'd30e38a0145c6effe7fd73713600ed027a16f3eefa3fd2dbbe0f67355217936d'
+ 'MarshalTitan.SentinelCore.0.11.0.1.nupkg' = 'cc0d93631484967e95d681c29dd6b1d573f39f2e290a5ab6b647ad6aa935005a'
+ 'MarshalTitan.SentinelCore.UI.0.11.0.1.nupkg' = '497029ddbfb40466f400dae10feb8dd9f7eee17546b629d66c6b2f089f72b706'
 }
 foreach ($name in $hashes.Keys) {
  $path = Join-Path '.packages' $name
- Invoke-WebRequest -MaximumRetryCount 4 -RetryIntervalSec 6 -Uri "https://github.com/MarshalTitan/SentinelCore/releases/download/v0.10.0.1/$name" -OutFile $path
+ Invoke-WebRequest -MaximumRetryCount 4 -RetryIntervalSec 6 -Uri "https://github.com/MarshalTitan/SentinelCore/releases/download/v0.11.0.1/$name" -OutFile $path
  if ((Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant() -ne $hashes[$name]) { throw 'Core package hash mismatch' }
 }
 $font = Join-Path $env:RUNNER_TEMP 'FontAwesomeFreeSolid.otf'

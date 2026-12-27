@@ -7,11 +7,11 @@ using static SentinelCore.UI.Obsidian;
 namespace SentinelHub.UI;
 
 /// <summary>Edits an isolated copy. Only explicit commands touch the appearance service.</summary>
-internal sealed class ThemeManagerPanel
+internal sealed partial class ThemeManagerPanel
 {
-    private enum Confirm { None, All, Delete, Defaults }
+    private enum Confirm { None, All, Delete, Defaults, ClearSync }
     private static readonly string[] QualityNames = ["Performance", "Balanced", "Quality", "Ultra"];
-    private static readonly string[] Sections = ["Plugins", "Presets", "Colours", "Layout", "Motion"];
+    private static readonly string[] Sections = ["Plugins", "Presets", "Colours", "Layout", "Motion", "Synchronize"];
     private static readonly string[] PluginLabels = Appearance.Plugins.Select(id => Catalog.Find(id)?.Name ?? id).ToArray();
     private static readonly ThemeSpec LiquidCrystal = ThemeSpec.LiquidCrystal;
     private readonly HashSet<string> targets = new(StringComparer.Ordinal);
@@ -65,6 +65,7 @@ internal sealed class ThemeManagerPanel
         try
         {
             ImGui.TextUnformatted("Theme Manager");
+            if(section!=5 && FullButton("Synchronize settings"))OpenSync();
             ImGui.Separator();
             if (baseline != current)
                 ImGui.TextWrapped("Your active theme changed. Cancel to load it or continue editing this preview.");
@@ -130,6 +131,13 @@ internal sealed class ThemeManagerPanel
         if (sample != baseline) ImGui.TextWrapped("Preview only. Apply to keep this appearance.");
         if (Appearance.Overrides.ContainsKey("SentinelHub"))
             ImGui.TextWrapped("Hub is using a plugin override. Restore it under Plugins to follow the global theme.");
+        if (section==5)
+        {
+            ImGui.TextWrapped("Only checked fields will be applied. Choose plugins below for individual overrides.");
+            if(FullButton("Cancel preview")) { baseline=current with {}; Select(current); }
+            if(message.Length>0)ImGui.TextWrapped(message);
+            return;
+        }
         var width = (Width - ImGui.GetStyle().ItemSpacing.X * 2) / 3;
         if (ImGui.Button("Apply", new Vector2(width, 0))) Apply(local, false);
         ImGui.SameLine();
@@ -144,7 +152,7 @@ internal sealed class ThemeManagerPanel
         if (ImGui.Button("Reset", new Vector2(width, 0))) Select(ThemeSpec.BuiltIns[2]);
         ImGui.TextWrapped("Apply updates the global theme and keeps plugin overrides. Reset previews Obsidian.");
         if (FullButton("Apply to All Plugins")) pending = Confirm.All;
-        if (pending == Confirm.All && ConfirmAction("Use this theme everywhere and clear individual overrides?"))
+        if (pending == Confirm.All && ConfirmAction("Replace themes and reset field sync? "+OverridesChanged(LookField.All,true)))
             Apply(local, true);
         if (message.Length > 0) ImGui.TextWrapped(message);
     }
@@ -186,6 +194,7 @@ internal sealed class ThemeManagerPanel
             case 2: Colours(); break;
             case 3: Layout(); break;
             case 4: Motion(); break;
+            case 5: SyncEditor(); break;
         }
     }
 
@@ -386,6 +395,11 @@ internal sealed class ThemeManagerPanel
         if (ImGui.Combo("##Quality", ref quality, QualityNames, QualityNames.Length)) sample.Quality = (ThemeQuality)quality;
         ImGui.TextWrapped(sample.Effects ? "Lightweight glass uses layered surfaces and highlights." :
             "Performance uses solid surfaces with minimal effects.");
+        var backdrop=Percent("Background opacity",sample.BackgroundOpacity??1,20,100);
+        if(backdrop!=(sample.BackgroundOpacity??1))sample.BackgroundOpacity=backdrop;
+        var compact=Toggle("Compact navigation",sample.CompactNavigation??false);
+        if(compact!=(sample.CompactNavigation??false))sample.CompactNavigation=compact;
+        sample.InterfaceScale=Adjust("Interface scale",sample.InterfaceScale,.8f,1.3f);
         sample.WindowOpacity = Adjust("Window opacity", sample.WindowOpacity, .35f);
         sample.CardOpacity = Adjust("Card opacity", sample.CardOpacity, .35f);
         sample.Dimming = Adjust("Background dimming", sample.Dimming);
@@ -419,8 +433,9 @@ internal sealed class ThemeManagerPanel
     {
         float width = Width;
         float unit = Math.Max(.05f, Math.Min(width / 520f, ImGui.GetFontSize() / 19));
+        unit*=Math.Min(sample.InterfaceScale,1.05f);
         float w = width / unit;
-        float rail = 68 * sample.SidebarScale;
+        float rail = (sample.CompactNavigation==false ? 108 : 68) * sample.SidebarScale;
         float gap = (sample.Compact ? 10 : 16) * sample.Spacing;
         var c = new ObsidianCanvas(ImGui.GetCursorScreenPos(), unit, w, 279);
         // Reserve the entire preview before drawing any widgets. The inner hit

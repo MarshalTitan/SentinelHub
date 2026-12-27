@@ -146,6 +146,15 @@ public sealed partial class MainWindow
     private void FindIn(string id,uint item)
     {
         if(Availability(id)!=Presence.Loaded){message="Plugin not loaded. Check Plugins for details.";return;}
+        if(id=="SentinelExchange" && item>0)
+        {
+            try
+            {
+                var vendors=Plugin.Pi.GetIpcSubscriber<uint,bool>(SentinelCore.Ipc.Production.VendorSearch);
+                if(vendors.HasFunction && vendors.InvokeFunc(item))
+                { Recent(id); message="Vendor results opened for review.";return; }
+            } catch { }
+        }
         if(!PlanningPort.Find(Plugin.Pi,id,item)){
             message="Item lookup unavailable. Opened the plugin for manual review.";
             OpenDashboardItem(DashboardItem.Get(id));return;
@@ -187,7 +196,7 @@ public sealed partial class MainWindow
                 }
                 foreach(var id in new[]{"SentinelInventory","SentinelWorkshop","SentinelAtlas","SentinelExchange","SentinelGoals","SentinelGlamour","SentinelRoster"}){
                     if(ImGui.GetContentRegionAvail().X>170 && id!="SentinelInventory")ImGui.SameLine();
-                    if(ImGui.SmallButton(HubDirectory.Find(id)!.ShortTitle+"##lookup"))Later(()=>FindIn(id,h.Item));
+                    if(ImGui.SmallButton((id=="SentinelExchange"?"Find vendors":HubDirectory.Find(id)!.ShortTitle)+"##lookup"))Later(()=>FindIn(id,h.Item));
                 }
                 if(ImGui.SmallButton("Refresh item"))Later(()=>InspectItem(h.Item));
             }

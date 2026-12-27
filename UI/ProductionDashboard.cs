@@ -84,6 +84,16 @@ public sealed partial class MainWindow
     private static string LabelOr(string? first,string fallback) => string.IsNullOrWhiteSpace(first)?fallback:first;
     internal (string Line,string Detail) ProductionSummary(string id)
     {
+        if(id is "work-vendors" or "find-vendors" or "vendor-list" or "vendor-history" or "vendor-settings" or "counter-sync" or "prism-controls" or "prism-diagnostics")
+        {
+            var route=ProductionSections.First(x=>x.Key==id);
+            var status=Availability(route.Provider);
+            if(status!=Presence.Loaded)return (StatusPolicy.PresenceText(status),route.Provider);
+            if(Workflows?.Rows.TryGetValue(route.Provider,out var current)==true && current.Active)
+                return (current.Phase,LabelOr(current.Step,current.Task));
+            var summary=Companions?.Request(route.Provider);
+            return (summary?.Line??route.Title,route.Provider);
+        }
         var v=ProductionView;
         int available=v?.Allowances is >=0?v.Allowances:allowances;
         var reserve=v?.Reserve??book.Reserve;

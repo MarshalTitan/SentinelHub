@@ -36,7 +36,23 @@ public sealed partial class MainWindow
         ("work-prices","Production costs",WorkshopId,"costs"),
         ("work-settings","Workshop settings",WorkshopId,"settings"),
         ("leve-schedule","Scheduled levequests",ScheduleId,"calendar"),
-        ("work-priority","Activity priorities",ScheduleId,"priorities")
+        ("work-priority","Activity priorities",ScheduleId,"priorities"),
+        ("vendor-wallet","Currency balances","SentinelExchange","wallet"),
+        ("vendor-planner","Shop planning","SentinelExchange","planner"),
+        ("vendor-plugins","Vendor dependencies","SentinelExchange","plugins"),
+        ("work-history","Order history",WorkshopId,"history"),
+        ("work-scrips","Scrip spending",WorkshopId,"scrips"),
+        ("work-delivery","Collectable deliveries",WorkshopId,"collectables"),
+        ("work-restock","Restock targets",WorkshopId,"restock"),
+        ("work-plugins","Production dependencies",WorkshopId,"plugins"),
+        ("work-vendors","Acquisition and budgets","SentinelWorkshop","vendors"),
+        ("find-vendors","Find vendors","SentinelExchange","vendors"),
+        ("vendor-list","Shopping list","SentinelExchange","shopping"),
+        ("vendor-history","Purchase history","SentinelExchange","history"),
+        ("vendor-settings","Purchase permissions","SentinelExchange","settings"),
+        ("counter-sync","Achievement sync","SentinelGoals","sync"),
+        ("prism-controls","Prism controls","SentinelPrism","controls"),
+        ("prism-diagnostics","Prism diagnostics","SentinelPrism","diagnostics")
     ];
     private string providerId=LevesId, requestedSection="queue";
     private string productionMessage="";
@@ -45,7 +61,7 @@ public sealed partial class MainWindow
     private bool sendingDelivery, renderingProduction, showDetails;
     internal Func<string,string,bool> RenderProvider = static (id,page) =>
     {
-        var gate=Plugin.Pi.GetIpcSubscriber<string,bool>("Sentinel."+id+".DrawHub.v1");
+        var gate=Plugin.Pi.GetIpcSubscriber<string,bool>(SentinelCore.Ipc.Production.DrawHub(id));
         return gate.HasFunction && gate.InvokeFunc(page);
     };
 
@@ -182,13 +198,16 @@ public sealed partial class MainWindow
         var lease=SentinelActivityLease.CurrentOwner;
         ImGui.TextWrapped("In control · "+LabelOr(lease,"No exclusive activity"));
         if(Workflows is not {} board)return;
-        foreach(var id in new[]{LevesId,WorkshopId,ScheduleId})
+        foreach(var id in new[]{LevesId,WorkshopId,ScheduleId,"SentinelExchange"})
         {
             if(!board.Rows.TryGetValue(id,out var state))continue;
             ImGui.PushID(id);
             ImGui.TextWrapped($"{id} · {state.Phase} · {state.Task}");
             if(state.Step.Length>0)ImGui.TextWrapped(state.Step);
             if(state.Error.Length>0)ImGui.TextWrapped(state.Error);
+            if(state.Dependency.Length>0)ImGui.TextWrapped("Waiting for "+state.Dependency);
+            if(id==WorkshopId && ImGui.SmallButton("Review sources and limits"))OpenProduction("work-vendors");
+            if(id=="SentinelExchange" && ImGui.SmallButton("Review receipts"))OpenProduction("vendor-history");
             bool first=true;
             foreach(var action in new[]{"Start","Pause","Resume","Stop"})
             {
@@ -209,12 +228,15 @@ public sealed partial class MainWindow
         if(CompactAction("Leves",true))OpenProduction("leve-queue");
         if(CompactAction("Job leveling"))OpenProduction("leve-target");
         if(CompactAction("Workshop"))OpenProduction("leve-production");
+        if(CompactAction("Vendors"))OpenProduction("find-vendors");
+        if(CompactAction("Budgets"))OpenProduction("work-vendors");
+        if(CompactAction("Shopping list"))OpenProduction("vendor-list");
         if(CompactAction("Schedule"))OpenProduction("leve-schedule");
         if(CompactAction("Efficiency"))OpenDesk("leves");
         if(CompactAction("Backups"))OpenDesk("backups");
         if(CompactAction("Workflows"))Navigate((int)HubPage.Workflows);
         ImGui.SetNextItemWidth(-1);
-        var label=providerId switch { WorkshopId=>"Workshop", ScheduleId=>"Scheduler", _=>"Leves" };
+        var label=HubDirectory.Find(providerId)?.ShortTitle??providerId;
         if(ImGui.BeginCombo("##ProductionSection",label+" · Jump to a section"))
         {
             try
@@ -252,7 +274,12 @@ public sealed partial class MainWindow
             try { handled=RenderProvider(providerId,requestedSection); }
             catch { /* Loading or unloading the child must leave Hub usable. */ }
             finally { renderingProduction=false; }
-            if(handled){requestedSection="";return;}
+            if(handled)
+            {
+                // Goals and Prism keep their own section state for the complete embedded view.
+                if(providerId is not ("SentinelGoals" or "SentinelPrism"))requestedSection="";
+                return;
+            }
             ImGui.TextWrapped($"Embedded controls unavailable. Check the active character and update {label} through Dalamud.");
             if(ImGui.Button("Open standalone plugin"))OpenDashboardItem(DashboardItem.Get(providerId));
         }

@@ -198,6 +198,10 @@ public sealed partial class MainWindow
         var near=wallet.Count(x=>x!=null && x.Item>1 && x.Cap>0 && x.Balance>=x.Cap*.9);
         if(near>0)Add("SentinelExchange",new("Gil","Review balances near cap",$"{near} currencies at 90% or higher",
             "Avoid overflow · purchases require separate approval",5,90,50,near));
+        if(stock is {Orders:>0,Short:>0})
+            Add("SentinelExchange",new("Craft","Review vendor options",$"{stock.Short} materials missing","Compare costs before approving a purchase",4,48,62));
+        if(Availability("SentinelGoals")==Presence.Loaded && !live.Any(p=>p.Plugin=="SentinelGoals"))
+            Add("SentinelGoals",new("Achievement","Check achievement sync","No current goal suggestions","Review counter availability",2,10,15));
         if(stock?.Orders>0 && !live.Any(x=>x.Plugin=="SentinelWorkshop"))
             Add("SentinelWorkshop",new("Craft","Review production queue",$"{stock.Orders} open orders","Review required materials",5,30,45));
         if(roster?.ReadyVentures>0)Add("SentinelRoster",new("Daily","Review ventures",$"{roster.ReadyVentures} ready across local clients","Check rewards per character",4,40,30));
@@ -265,6 +269,9 @@ public sealed partial class MainWindow
         if(step.Plugin==LevesId){
             OpenProduction(step.Offer.Title.StartsWith("Job leveling · ",StringComparison.Ordinal)?"leve-target":
                 step.Offer.Category=="Craft"?"leve-missing":"leve-queue");return;}
+        if(step.Plugin=="SentinelExchange" && step.Offer.Title=="Review vendor options"){OpenProduction("work-vendors");return;}
+        if(step.Plugin=="SentinelExchange" && step.Offer.Title=="Review balances near cap"){OpenProduction("vendor-wallet");return;}
+        if(step.Plugin=="SentinelGoals" && step.Offer.Title=="Check achievement sync"){OpenProduction("counter-sync");return;}
         if(step.Plugin==WorkshopId){OpenProduction("leve-production");return;}
         if(step.Plugin=="SentinelGoals" && step.Offer.RowId>0){Later(()=>GoalDetail(step.Offer.RowId));return;}
         if(Availability(step.Plugin)!=Presence.Loaded){message="Plugin is not loaded.";return;}

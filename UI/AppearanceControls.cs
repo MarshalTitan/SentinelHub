@@ -8,15 +8,16 @@ using SentinelHub.Profiles;
 
 namespace SentinelHub.UI;
 
-internal enum LookPage { Themes, Native, Automatic, Coverage, Tracker, Backups }
+internal enum LookPage { Themes, Native, Automatic, Coverage, Tracker, Backups, Synchronize }
 
 public sealed partial class MainWindow
 {
     internal AppearanceBridge Controls {get;}=new();
     private LookPage lookPage;
-    private static readonly string[] LookTitles=["Sentinel Plugin Appearance","Native FFXIV Appearance","Automatic Theming","UI Coverage","Achievement tracker","Profiles and backups"];
+    private static readonly string[] LookTitles=["Sentinel Plugin Appearance","Native FFXIV Appearance","Automatic Theming","UI Coverage","Achievement tracker","Profiles and backups","Synchronize settings"];
     private static readonly (string Key,string Title,LookPage Page)[] ControlRoutes=
     [
+        ("sync-look","Synchronize appearance · text size, compact navigation and background opacity",LookPage.Synchronize),
         ("prism","Prism · Native FFXIV Appearance, login and character settings",LookPage.Native),
         ("automatic","Automatic Theming · recognition, exclusions and compatibility",LookPage.Automatic),
         ("coverage","UI Coverage · Deep UI Scan, changes and developer reports",LookPage.Coverage),
@@ -55,6 +56,7 @@ public sealed partial class MainWindow
     private void ChooseControls(LookPage page)
     {
         lookPage=page;
+        if(page==LookPage.Synchronize)ThemeManager.OpenSync();
         editKey=null; opacityEdit=null;
         confirmLook="";
         Controls.ClearReport();reportPage=0;
@@ -63,7 +65,7 @@ public sealed partial class MainWindow
     {
         LookPage.Tracker=>AppearanceBridge.Mask(LookOwner.Tracker)|AppearanceBridge.Mask(LookOwner.Pins),
         LookPage.Backups=>15,
-        LookPage.Themes=>0,
+        LookPage.Themes or LookPage.Synchronize=>0,
         _=>AppearanceBridge.Mask(LookOwner.Prism)
     };
     internal void TickControls(bool expanded,HubSnapshot status,long now)
@@ -93,6 +95,7 @@ public sealed partial class MainWindow
     }
     private (string,string) StatusFor(LookPage page)
     {
+        if(page==LookPage.Synchronize)return (Appearance.Shared==null?"Local preferences":"Sharing "+Appearance.Shared.Fields,"Manage shared settings");
         if(page==LookPage.Backups)return ("Manage saved appearances","Character backups and profiles");
         if(page==LookPage.Tracker)
         {
@@ -137,7 +140,14 @@ public sealed partial class MainWindow
         if(ImGui.Combo("##AppearancePage",ref index,LookTitles,LookTitles.Length))ChooseControls((LookPage)index);
         DrawLookFavourites();
         ImGui.Separator();
+        if(lookPage==LookPage.Synchronize){ThemeManager.Draw(config.Theme);return true;}
         if(lookPage==LookPage.Themes)return false;
+        if(lookPage==LookPage.Tracker && ImGui.SmallButton("Achievement sync")) OpenProduction("counter-sync");
+        if(lookPage is LookPage.Coverage or LookPage.Native or LookPage.Automatic)
+        {
+            if(ImGui.SmallButton("All Prism controls"))OpenProduction("prism-controls");
+            if(ImGui.SmallButton("Prism diagnostics"))OpenProduction("prism-diagnostics");
+        }
         if(Controls.Message!="")SafeText(Controls.Message);
         if(lookPage==LookPage.Tracker){DrawTracker();return true;}
         if(lookPage==LookPage.Backups){DrawLookBackups();return true;}

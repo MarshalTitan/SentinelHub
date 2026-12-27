@@ -93,7 +93,16 @@ internal sealed record DashboardItem(string Id, string Title, ObsidianIcon Icon,
         new("leve-target","Job leveling",ObsidianIcon.Target,HubPage.Production,ShortTitle:"Leveling"),
         new("leve-all","Multi-job progress",ObsidianIcon.Grid,HubPage.Production,ShortTitle:"All jobs"),
         .. new[]{"CRP","BSM","ARM","GSM","LTW","WVR","ALC","CUL","MIN","BTN","FSH"}
-            .Select(j=>new DashboardItem("leve-job-"+j,j+" progress",ObsidianIcon.Target,HubPage.Production,ShortTitle:j))
+            .Select(j=>new DashboardItem("leve-job-"+j,j+" progress",ObsidianIcon.Target,HubPage.Production,ShortTitle:j)),
+        new("sync-look","Synchronize appearance",ObsidianIcon.Brush,HubPage.Appearance,ShortTitle:"Sync UI"),
+        new("work-vendors","Acquisition and budgets",ObsidianIcon.Bag,HubPage.Production,ShortTitle:"Vendors"),
+        new("find-vendors","Find vendors",ObsidianIcon.Search,HubPage.Production,ShortTitle:"Vendors"),
+        new("vendor-list","Shopping list",ObsidianIcon.List,HubPage.Production,ShortTitle:"Shopping"),
+        new("vendor-history","Purchase history",ObsidianIcon.History,HubPage.Production,ShortTitle:"History"),
+        new("vendor-settings","Purchase permissions",ObsidianIcon.Gear,HubPage.Production,ShortTitle:"Settings"),
+        new("counter-sync","Achievement sync",ObsidianIcon.Star,HubPage.Production,ShortTitle:"Sync"),
+        new("prism-controls","Prism controls",ObsidianIcon.Palette,HubPage.Production,ShortTitle:"Controls"),
+        new("prism-diagnostics","Prism diagnostics",ObsidianIcon.Search,HubPage.Production,ShortTitle:"Diagnostics")
     ];
 
     private static DashboardItem Companion(string id, string label, ObsidianIcon icon) =>

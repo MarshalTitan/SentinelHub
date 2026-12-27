@@ -401,6 +401,9 @@ public sealed partial class MainWindow : Window, IDisposable
             if (plugin.Component.Id is LevesId or WorkshopId or ScheduleId && diagnostics==null)
                 diagnostics=new SentinelCardAction("Manage",plugin.State==Presence.Loaded,()=>
                     OpenProduction(plugin.Component.Id switch {LevesId=>"leve-queue", WorkshopId=>"leve-production",_=>"leve-schedule"}));
+            if (plugin.Component.Id is "SentinelExchange" or "SentinelGoals" && diagnostics==null)
+                diagnostics=new SentinelCardAction("Manage",plugin.State==Presence.Loaded,()=>
+                    OpenProduction(plugin.Component.Id=="SentinelGoals"?"counter-sync":"find-vendors"));
             if (plugin.Component.Id == PrismBridge.Id)
                 diagnostics = new SentinelCardAction("Native appearance", true, OpenNativeAppearance);
             presentation = new(status, details.ToArray(), settings, diagnostics);

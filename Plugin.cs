@@ -297,9 +297,10 @@ public sealed partial class Plugin : IDalamudPlugin
     private void OnCommand(string _, string arguments)
     {
         var command=arguments.Trim();
-        if(command.ToLowerInvariant() is "production" or "leveling" or "workshop" or "batches")
+        if(command.ToLowerInvariant() is "vendors" or "shopping" or "budgets" or "sync" or "production" or "leveling" or "workshop" or "batches")
         {
             Open();window.OpenProduction(command.ToLowerInvariant() switch {
+                "vendors"=>"find-vendors","shopping"=>"vendor-list","budgets"=>"work-vendors","sync"=>"counter-sync",
                 "leveling"=>"leve-target","workshop"=>"leve-production","batches"=>"leve-schedule",_=>"leve-queue"});return;
         }
         if(command.ToLowerInvariant() is "plan" or "today" or "search" or "sessions" or "alerts" or "backups" or "leves")
