@@ -2,9 +2,19 @@
 
 Optional ecosystem control center for MarshalTitan Sentinel plugins. Open with `/shub`; export sanitized diagnostics with `/shub export`.
 
+## Shared HUD appearance
+
+Open **Appearance → HUD elements** or use `/shub hud`. You can also search for HUD elements, pin a dashboard card, or open the editor from **Health → Review HUD rendering conflicts**. The same editor is available in Prism and HUD.
+
+1. Search for an element such as **Cast bar borders**, expand it and review the current renderer. Automatic prefers an active supported HUD replacement. Native FFXIV keeps the game’s original presentation. Prism styles native elements. Supported HUD replacements also offer Sentinel HUD and Combined.
+2. Preview the colors, opacity and other supported settings. Choose whether this component follows the theme or keeps its own overrides. Turning off Prism styling leaves gameplay visibility preferences intact. HUD-specific layout tools require a running copy of Sentinel HUD.
+3. Save a preset before a larger change. To include your choices in a profile, open **Profiles and backups**, select a profile, attach **HUD elements and rendering**, and review in Sentinel Profiles. Existing Prism and achievement tracker backups remain separate.
+
+Shared settings belong to the current character. A renderer that is missing or disabled cannot draw a replacement. Check the status on the affected component and select an available mode or enable the corresponding plugin. Native write approval still belongs to Prism.
+
 ## Shared appearance and production controls · 0.22.0.0
 
-In **Appearance → Synchronize settings**, choose **Preview 85% / compact / 80%** and check the override list. Choose **Apply fields to all** or select individual plugins under **Delivery and individual overrides**. Enable **Continuous sync** to keep the shared values through profile changes. Compact spacing and your theme are independent. Native game styling remains in Prism controls.
+In **Appearance → Synchronize settings**, choose **Preview 85% / compact / 80%** and check the override list. Choose **Apply fields to all** or select individual plugins under **Delivery and individual overrides**. Enable **Continuous sync** to keep the shared values through profile changes. Compact spacing and your theme are independent. Use **Native FFXIV Appearance** for global Prism options and **HUD elements** for component overrides.
 
 | Open from Hub | What to check |
 | --- | --- |
@@ -38,7 +48,7 @@ Updated Sentinel clients use MTR directly. Atlas previews are optional. Exchange
 
 Use `/shub prism` or open **Appearance → Native FFXIV Appearance**. Install **Sentinel Prism** separately to enable its controls. The first activation after a new build requires confirmation in Prism. Check its compatibility message and preview the supported effects before enabling them. You can select a native theme, adjust opacity or quality, follow the Sentinel theme, manage presets and restore the original interface here. Choose **Advanced Prism settings** to manage individual surfaces.
 
-**Appearance → Sentinel Plugin Appearance** (`/shub themes`) still edits the Sentinel windows. Prism owns native settings. Hub keeps no copy and never enables them on its own. Add Prism to a dashboard or Quick Launch under Customize. Its settings command is `/sprism`.
+**Appearance → Sentinel Plugin Appearance** (`/shub themes`) still edits the Sentinel windows. Prism owns global native settings and write approval. Hub edits shared HUD preferences through SentinelCore. Add Prism to a dashboard or Quick Launch under Customize. Its settings command is `/sprism`.
 
 ## Install or update
 
@@ -232,7 +242,7 @@ Hub's **Death Recaps** page adds local PvE review, Frontline targeter-job histor
 
 ### Appearance controls
 
-Open **Appearance** and choose a section. The plugin theme editor and Liquid Crystal preview work without Prism. Native appearance settings remain in Prism. The compact achievement tracker lives in Sentinel HUD, while Sentinel Goals controls its own larger window and the sharing preferences. See [the commands and backup workflow](docs/RELEASE_NOTES.md).
+Open **Appearance** and choose a section. The plugin theme editor and Liquid Crystal preview work without Prism. Global native settings remain in Prism. Shared HUD appearance stays available through SentinelCore. The compact achievement tracker lives in Sentinel HUD, while Sentinel Goals controls its own larger window and the sharing preferences. See [the commands and backup workflow](docs/RELEASE_NOTES.md).
 
 Hub requests settings on the framework thread while a page or dashboard card needs them. The optional endpoints are `SentinelPrism.Control.v1`, `SentinelHUD.GoalTracker.v1`, `SentinelGoals.Pins.v1` and `SentinelProfiles.Appearance.v1`. A change sends only the requested fields. If a provider stops responding, Hub will read its settings again without replaying the change.
 

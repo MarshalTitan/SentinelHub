@@ -8,13 +8,13 @@ using SentinelHub.Profiles;
 
 namespace SentinelHub.UI;
 
-internal enum LookPage { Themes, Native, Automatic, Coverage, Tracker, Backups, Synchronize }
+internal enum LookPage { Themes, Native, Automatic, Coverage, Tracker, Backups, Synchronize, HudElements }
 
 public sealed partial class MainWindow
 {
     internal AppearanceBridge Controls {get;}=new();
     private LookPage lookPage;
-    private static readonly string[] LookTitles=["Sentinel Plugin Appearance","Native FFXIV Appearance","Automatic Theming","UI Coverage","Achievement tracker","Profiles and backups","Synchronize settings"];
+    private static readonly string[] LookTitles=["Sentinel Plugin Appearance","Native FFXIV Appearance","Automatic Theming","UI Coverage","Achievement tracker","Profiles and backups","Synchronize settings","HUD elements"];
     private static readonly (string Key,string Title,LookPage Page)[] ControlRoutes=
     [
         ("sync-look","Synchronize appearance · text size, compact navigation and background opacity",LookPage.Synchronize),
@@ -22,7 +22,8 @@ public sealed partial class MainWindow
         ("automatic","Automatic Theming · recognition, exclusions and compatibility",LookPage.Automatic),
         ("coverage","UI Coverage · Deep UI Scan, changes and developer reports",LookPage.Coverage),
         ("tracker","Achievement tracker and Pinned Goals · move, edit and lock",LookPage.Tracker),
-        ("looks","Prism and achievement tracker · Profiles and backups",LookPage.Backups)
+        ("looks","Prism, HUD and achievement tracker · Profiles and backups",LookPage.Backups),
+        ("hud-elements","HUD elements · Prism and HUD rendering, conflicts, overrides and presets",LookPage.HudElements)
     ];
     private string? editKey;
     private float slider;
@@ -41,12 +42,28 @@ public sealed partial class MainWindow
             return view.Profiles.Any(x=>x.Id==selectedProfile)?selectedProfile:view.SelectedId??"";
         }
     }
+    internal bool HudElementsSection=>lookPage==LookPage.HudElements;
     internal bool ProfileControlsVisible=>config.Page==HubPage.Appearance && lookPage==LookPage.Backups;
     internal void ResetControls()
     {
         Controls.Reset(); priorChanges=priorConflicts=null;
         editKey=null; confirmLook=selectedProfile=reportFilter=addon="";
         reportPage=dashboardRequests=0;pinSummaries.Clear();
+    }
+    internal bool OpenAppearanceCommand(string command)
+    {
+        var section=command.Trim().ToLowerInvariant() switch
+        {
+            "hud" or "hud-elements"=>LookPage.HudElements,
+            "coverage"=>LookPage.Coverage,
+            "automatic"=>LookPage.Automatic,
+            "tracker"=>LookPage.Tracker,
+            "looks"=>LookPage.Backups,
+            _=>LookPage.Themes
+        };
+        if(section==LookPage.Themes)return false;
+        OpenControls(section);
+        return true;
     }
     internal void OpenControls(LookPage page)
     {
@@ -65,7 +82,7 @@ public sealed partial class MainWindow
     {
         LookPage.Tracker=>AppearanceBridge.Mask(LookOwner.Tracker)|AppearanceBridge.Mask(LookOwner.Pins),
         LookPage.Backups=>15,
-        LookPage.Themes or LookPage.Synchronize=>0,
+        LookPage.Themes or LookPage.Synchronize or LookPage.HudElements=>0,
         _=>AppearanceBridge.Mask(LookOwner.Prism)
     };
     internal void TickControls(bool expanded,HubSnapshot status,long now)
@@ -93,9 +110,26 @@ public sealed partial class MainWindow
         }
         priorChanges=changes;priorConflicts=conflicts;
     }
+    // Effective decisions are cached by Core. Reading a dashboard card or
+    // opening Health must not discover providers or change any settings.
+    internal static (string Line,string Detail) HudSummary()
+    {
+        if(!HudStudio.Connected)return ("HUD appearance unavailable","Open the editor to check status");
+        int explicitModes=0,unavailable=0;
+        foreach(var id in HudStudio.Ids)
+        {
+            var decision=HudStudio.For(id);
+            if(decision.Mode!=HudMode.Automatic)explicitModes++;
+            if(decision.Status.Contains("unavailable",StringComparison.OrdinalIgnoreCase))unavailable++;
+        }
+        return ($"{HudStudio.Ids.Count-explicitModes} automatic · {explicitModes} manual",
+            unavailable==0?"All selected renderers available":$"{unavailable} with unavailable renderers");
+    }
+
     private (string,string) StatusFor(LookPage page)
     {
         if(page==LookPage.Synchronize)return (Appearance.Shared==null?"Local preferences":"Sharing "+Appearance.Shared.Fields,"Manage shared settings");
+        if(page==LookPage.HudElements)return HudSummary();
         if(page==LookPage.Backups)return ("Manage saved appearances","Character backups and profiles");
         if(page==LookPage.Tracker)
         {
@@ -140,6 +174,17 @@ public sealed partial class MainWindow
         if(ImGui.Combo("##AppearancePage",ref index,LookTitles,LookTitles.Length))ChooseControls((LookPage)index);
         DrawLookFavourites();
         ImGui.Separator();
+        if(lookPage is LookPage.Native or LookPage.Coverage or LookPage.Backups)
+        {
+            if(ImGui.SmallButton("HUD elements and presets"))ChooseControls(LookPage.HudElements);
+        }
+        if(HudElementsSection)
+        {
+            if(ImGui.SmallButton("Profiles and backups"))ChooseControls(LookPage.Backups);
+            if(ImGui.SmallButton("Native FFXIV appearance"))ChooseControls(LookPage.Native);
+            if(HudElementsSection)HudStudio.Draw();
+            return true;
+        }
         if(lookPage==LookPage.Synchronize){ThemeManager.Draw(config.Theme);return true;}
         if(lookPage==LookPage.Themes)return false;
         if(lookPage==LookPage.Tracker && ImGui.SmallButton("Achievement sync")) OpenProduction("counter-sync");

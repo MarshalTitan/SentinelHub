@@ -59,6 +59,7 @@ public sealed partial class Plugin : IDalamudPlugin
     private readonly Configuration.Configuration settings;
     private readonly SentinelCore.UI.ObsidianFonts fonts;
     private readonly IDisposable appearance;
+    private readonly IDisposable hudStudio;
     private readonly FaultJournal faults = new();
     private readonly PluginDiscovery discovery;
     private readonly MainWindow window;
@@ -173,6 +174,7 @@ public sealed partial class Plugin : IDalamudPlugin
         identifyMenu = new(ContextMenu, Objects, Client, Player, Framework, Data, settings, () => mounts.Ready && fashion.Ready, window.OpenIdentification, ()=>{window.ClearIdentification();inspector.Clear();}, faults,
             ticket=>{inspector.Select(ticket);window.OpenPlayerInspector();});
         appearance = SentinelCore.UI.Appearance.Attach(Pi, "SentinelHub", true);
+        hudStudio = SentinelCore.UI.HudStudio.Connect(Pi, "SentinelHub", Framework, Client, Player);
         fonts = new(Pi);
         window.Fonts = treasureWindow.Fonts = deathWindow.Fonts = notificationWindow.Fonts = partyReadinessWindow.Fonts = fonts;
         treasures.QueueChanged += timeline.Map;
@@ -186,7 +188,7 @@ public sealed partial class Plugin : IDalamudPlugin
         windows.AddWindow(deathWindow);
         windows.AddWindow(notificationWindow);
         windows.AddWindow(partyReadinessWindow);
-        Commands.AddHandler("/shub", new CommandInfo(OnCommand) { HelpMessage = "Open Sentinel Hub. /shub production, leveling or workshop opens the embedded controls. /shub navigation opens MappingTheRealm controls. /shub prism, coverage, automatic, tracker or looks opens appearance controls. /shub liquid previews Liquid Crystal for plugins. /shub export saves a sanitized Sentinel diagnostics ZIP." });
+        Commands.AddHandler("/shub", new CommandInfo(OnCommand) { HelpMessage = "Open Sentinel Hub. /shub production, leveling or workshop opens the embedded controls. /shub navigation opens MappingTheRealm controls. /shub hud, prism, coverage, automatic, tracker or looks opens appearance controls. /shub liquid previews Liquid Crystal for plugins. /shub export saves a sanitized Sentinel diagnostics ZIP." });
         Pi.UiBuilder.Draw += Draw;
         Pi.UiBuilder.OpenConfigUi += Open;
         Pi.UiBuilder.OpenMainUi += Open;
@@ -322,15 +324,7 @@ public sealed partial class Plugin : IDalamudPlugin
             Open();
             return;
         }
-        var section=command.ToLowerInvariant() switch
-        {
-            "coverage"=>LookPage.Coverage,
-            "automatic"=>LookPage.Automatic,
-            "tracker"=>LookPage.Tracker,
-            "looks"=>LookPage.Backups,
-            _=>LookPage.Themes
-        };
-        if(section!=LookPage.Themes){window.OpenControls(section);Open();Save();return;}
+        if(window.OpenAppearanceCommand(command)){Open();Save();return;}
         var native = command.Equals("prism", StringComparison.OrdinalIgnoreCase);
         if (native || command.Equals("appearance", StringComparison.OrdinalIgnoreCase) ||
             command.Equals("themes", StringComparison.OrdinalIgnoreCase))
@@ -415,6 +409,7 @@ public sealed partial class Plugin : IDalamudPlugin
         windows.RemoveAllWindows();
         window.Dispose();
         fonts.Dispose();
+        hudStudio.Dispose();
         appearance.Dispose();
     }
 }

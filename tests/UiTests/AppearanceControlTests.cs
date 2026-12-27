@@ -1,5 +1,8 @@
 using System.Text.Json;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Plugin;
+using Dalamud.Plugin.Services;
+using SentinelCore.UI;
 using SentinelHub.Configuration;
 using SentinelHub.Diagnostics;
 using SentinelHub.Ecosystem;
@@ -29,7 +32,7 @@ internal static partial class Program
             }
             if(channel==channels[1].Channel)return tracker;
             if(channel==channels[2].Channel)return pins;
-            if(channel==channels[3].Channel)return JsonSerializer.Serialize(new {Id=profile,Pins=true});
+            if(channel==channels[3].Channel)return JsonSerializer.Serialize(new {Id=profile,Pins=true,Studio=command=="capture:"+profile+":studio"});
             throw new InvalidOperationException();
         }
         service.Exchange=Mock;
@@ -67,6 +70,14 @@ internal static partial class Program
         service.Send(LookOwner.Tracker,"capture",_=>throw new IOException());
         service.Tick(15,loaded,2103,profile);
         Check(service.Message.Contains("could not be saved") && service[LookOwner.Tracker].Ready,"Local backup error invalidated provider");
+        service.Send(LookOwner.Profiles,"capture:"+profile+":studio");
+        service.Tick(15,loaded,2104,profile);
+        Check(calls[^1]==(channels[3].Channel,"capture:"+profile+":studio") && service[LookOwner.Profiles].Flag("Studio"),
+            "Hub must ask Profiles to capture its own shared settings");
+        service.Send(LookOwner.Profiles,"remove:"+profile+":studio");
+        service.Tick(15,loaded,2105,profile);
+        Check(calls[^1]==(channels[3].Channel,"remove:"+profile+":studio") && !service[LookOwner.Profiles].Flag("Studio"),
+            "Shared settings did not detach");
         var daybook=new Daybook{LookBackups=new(){{"tracker",tracker},{"pins",pins},{"prism",appearance},{"other",pins}}};
         daybook.Normalize();
         Check(daybook.LookBackups.Count==3 &&
@@ -87,10 +98,11 @@ internal static partial class Program
         var settings=new HubSettings{Page=HubPage.Appearance};
         using var win=new MainWindow(settings,()=>loaded,new FaultJournal(),()=>{},()=>{},(_,_)=>false,()=>{},()=>true,()=>font);
         win.Controls.Exchange=Mock;
-        foreach(var key in new[]{"prism","automatic","coverage","tracker","looks"})
+        foreach(var key in new[]{"prism","automatic","coverage","tracker","looks","hud-elements"})
         {
             Check(DashboardItem.CanPin(key)&&DashboardItem.CanLaunch(key),"Appearance shortcut missing");
             win.OpenDashboardItem(DashboardItem.Get(key));
+            Check(win.HudElementsSection==(key=="hud-elements"),"Wrong HUD navigation target");
             foreach(var snapshot in new[]{loaded,absent})
             {
                 win.TickControls(true,snapshot,5000);
@@ -101,6 +113,57 @@ internal static partial class Program
                     "Appearance control rendering called IPC");
             }
         }
+        calls.Clear();
+        Check(win.OpenAppearanceCommand("  HUD ") && win.HudElementsSection &&
+            win.OpenAppearanceCommand("tracker") && !win.HudElementsSection &&
+            win.OpenAppearanceCommand("hud-elements") && win.HudElementsSection &&
+            !win.OpenAppearanceCommand("sync"),"Appearance command routing displaced another command");
+        var dir=Directory.CreateTempSubdirectory("HubHudElements-");
+        try
+        {
+            var plugin=IdlePerformanceTests.Fake<IDalamudPluginInterface>((method,args)=>
+            {
+                if(method.Name=="GetPluginConfigDirectory")return Path.Combine(dir.FullName,"SentinelHub");
+                if(method.Name!="GetIpcSubscriber")return IdlePerformanceTests.Default(method.ReturnType);
+                var channel=(string)args![0]!;
+                return IdlePerformanceTests.Proxy(method.ReturnType,(call,payload)=>
+                {
+                    if(call.Name=="get_HasFunction")return true;
+                    if(call.Name!="InvokeFunc")return IdlePerformanceTests.Default(call.ReturnType);
+                    calls.Add((channel,(string)payload![0]!));
+                    return """{"Ready":true,"Enabled":["casts"],"Theme":null}""";
+                });
+            });
+            var client=IdlePerformanceTests.Fake<IClientState>((m,_)=>m.Name=="get_IsLoggedIn"?true:IdlePerformanceTests.Default(m.ReturnType));
+            var player=IdlePerformanceTests.Fake<IPlayerState>((m,_)=>m.Name switch
+            {
+                "get_IsLoaded"=>true,"get_ContentId"=>123UL,_=>IdlePerformanceTests.Default(m.ReturnType)
+            });
+            using var studio=HudStudio.Connect(plugin,"SentinelHub",IdlePerformanceTests.Fake<IFramework>(),client,player);
+            Check(HudStudio.Connected && HudStudio.For("casts").AllowHud && !HudStudio.For("casts").UsePrism,
+                "Hub failed to discover an active HUD replacement");
+            var original=HudStudio.Export();
+            Check(MainWindow.HudSummary().Line.StartsWith(HudStudio.Ids.Count+" automatic"),"Wrong automatic HUD count");
+            calls.Clear();
+            foreach(var theme in ThemeSpec.BuiltIns)
+            {
+                using var preview=Appearance.Preview(theme);
+                win.OpenControls(LookPage.HudElements);
+                win.TickControls(true,loaded,7_000);
+                Frame(win,new(520,740),1);
+                Frame(win,new(980,780),1.5f);
+                Check(calls.Count==0 && win.HudElementsSection && ImGui.GetDrawData().TotalVtxCount>0,
+                    "Shared editor polling closed controls or losing focus in "+theme.Name);
+            }
+            Check(!dir.EnumerateFiles("*",SearchOption.AllDirectories).Any() && original==HudStudio.Export(),
+                "Viewing HUD appearance altered settings");
+            Check(HudStudio.Set("casts",new HudLook {Mode=HudMode.Prism}) && HudStudio.For("casts").UsePrism &&
+                !HudStudio.For("casts").AllowHud,"Prism handoff left the replacement enabled");
+            Check(MainWindow.HudSummary().Line.EndsWith("1 manual"),"Ownership change did not reach the dashboard");
+            Check(HudStudio.Import(original,true) && !HudStudio.For("casts").UsePrism && HudStudio.For("casts").AllowHud,
+                "Hub failed to restore automatic ownership");
+        }
+        finally { dir.Delete(true); }
         settings.Page=HubPage.Dashboard;
         calls.Clear();
         win.TickControls(true,loaded,10_000);

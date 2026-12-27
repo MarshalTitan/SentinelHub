@@ -129,14 +129,21 @@ public sealed partial class MainWindow
         if(profile.Text("Id")!=active){Unavailable(LookOwner.Profiles);return;}
         SafeText("Attach the current settings to this profile for this character. Review changes in Profiles before applying them.");
         foreach(var (source,id,label) in AppearanceBridge.Parts)
+            Association(id,label,profile.Flag(source.ToString()),Controls[source].Ready);
+        // A missing field identifies earlier versions of Profiles. Do not
+        // enqueue a command that those versions cannot process.
+        if(profile["Studio"].Value.ValueKind is System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False)
+            Association("studio","HUD elements and rendering",profile.Flag("Studio"),true);
+        else SafeText("Update Sentinel Profiles to attach shared HUD appearance.");
+        ControlButton("Review in Profiles","review:"+active,LookOwner.Profiles);
+
+        void Association(string id,string label,bool attached,bool available)
         {
-            bool attached=profile.Flag(source.ToString());
             ImGui.TextUnformatted(label+(attached?" · attached":" · not attached"));
-            if(Controls[source].Ready && ConfirmLook(attached?"Replace attached settings":"Attach settings","attach"+active+id))
+            if(available && ConfirmLook(attached?"Replace attached settings":"Attach settings","attach"+active+id))
                 Controls.Send(LookOwner.Profiles,"capture:"+active+":"+id);
             if(attached && ConfirmLook("Detach settings","detach"+active+id))
                 Controls.Send(LookOwner.Profiles,"remove:"+active+":"+id);
         }
-        ControlButton("Review in Profiles","review:"+active,LookOwner.Profiles);
     }
 }

@@ -102,7 +102,8 @@ internal sealed record DashboardItem(string Id, string Title, ObsidianIcon Icon,
         new("vendor-settings","Purchase permissions",ObsidianIcon.Gear,HubPage.Production,ShortTitle:"Settings"),
         new("counter-sync","Achievement sync",ObsidianIcon.Star,HubPage.Production,ShortTitle:"Sync"),
         new("prism-controls","Prism controls",ObsidianIcon.Palette,HubPage.Production,ShortTitle:"Controls"),
-        new("prism-diagnostics","Prism diagnostics",ObsidianIcon.Search,HubPage.Production,ShortTitle:"Diagnostics")
+        new("prism-diagnostics","Prism diagnostics",ObsidianIcon.Search,HubPage.Production,ShortTitle:"Diagnostics"),
+        new("hud-elements","HUD elements",ObsidianIcon.Layers,HubPage.Appearance,ShortTitle:"HUD style")
     ];
 
     private static DashboardItem Companion(string id, string label, ObsidianIcon icon) =>

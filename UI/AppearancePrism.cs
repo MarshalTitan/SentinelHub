@@ -71,7 +71,7 @@ public sealed partial class MainWindow
             FlagControl(o,"Tabs","Tabs");
             FlagControl(o,"Rails","Scrollbars");
         }
-        if(ImGui.CollapsingHeader("Window categories and native HUD") &&
+        if(ImGui.CollapsingHeader("Window categories") &&
             state["Groups"].Value is {ValueKind:JsonValueKind.Array} groups)
         {
             var enabled=o.Strings("Groups").ToHashSet(StringComparer.Ordinal);
@@ -80,8 +80,10 @@ public sealed partial class MainWindow
                 var group=new LookState(row);
                 var id=group.Text("Id");
                 if(id.Length==0)continue;
-                var label=(group.Flag("Hud")?"HUD · ":"")+group.Text("Name");
-                if(group.Flag("Reserved")){SafeText(label+" · reserved for Sentinel HUD");continue;}
+                // Shared components have their own editor. Preserve the original
+                // fallback group IDs when changing an unrelated window category.
+                if(group.Flag("Hud"))continue;
+                var label=group.Text("Name");
                 bool on=enabled.Contains(id);
                 if(ObsidianStyle.Checkbox(label+"##category"+id,ref on))
                 {

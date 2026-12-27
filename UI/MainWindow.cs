@@ -321,6 +321,9 @@ public sealed partial class MainWindow : Window, IDisposable
                     SafeText($"Prism · {appearanceState.Int("Conflicts")} compatibility conflicts · {appearanceState.Int("Outstanding")} outstanding elements");
                     if(ImGui.SmallButton("Check UI coverage"))OpenControls(LookPage.Coverage);
                 }
+                var hud=HudSummary();
+                SafeText($"HUD · {hud.Line} · {hud.Detail}");
+                if(ImGui.SmallButton("Review HUD rendering conflicts"))OpenControls(LookPage.HudElements);
                 health.Draw();
                 break;
             case HubPage.Utilities: DrawUtilities(); break;
