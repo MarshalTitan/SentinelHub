@@ -29,6 +29,7 @@ internal static partial class Program
             if(channel==channels[0].Channel)
             {
                 if(command=="capture")return appearance;
+                if(command=="report:contrast")return "Contrast risks";
                 if(command=="report:changes")return "Updated controls";
                 return "{\"Options\":"+appearance+",\"Observed\":3,\"Known\":6,\"Changes\":1,\"Conflicts\":2}";
             }
@@ -56,6 +57,9 @@ internal static partial class Program
         service.Send(LookOwner.Prism,"report:changes");
         service.Tick(15,loaded,2003,profile);
         Check(service.Report=="Updated controls","Missing report");
+        service.Send(LookOwner.Prism,"report:contrast");
+        service.Tick(15,loaded,2004,profile);
+        Check(service.Report=="Contrast risks" && service.ReportRequest=="report:contrast","Contrast report must replace the previous result");
         service.Send(LookOwner.Profiles,"capture:"+profile+":pins");
         service.Tick(15,loaded,2004,Guid.NewGuid().ToString("D"));
         Check(!service[LookOwner.Profiles].Ready && !calls.Any(x=>x.Command.StartsWith("capture:")),"Stale profile write");

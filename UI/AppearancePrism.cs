@@ -8,8 +8,8 @@ namespace SentinelHub.UI;
 public sealed partial class MainWindow
 {
     private static readonly string[] RecognitionModes=["Conservative","Balanced","Manual approval"];
-    private static readonly string[] ReportKinds=["review","all","missing","new","conflicts","changes","performance","auto"];
-    private static readonly string[] ReportTitles=["Review queue","All definitions","Outstanding elements","New windows","Compatibility conflicts","Game update changes","Performance","Automatic matches"];
+    private static readonly string[] ReportKinds=["review","all","missing","new","conflicts","changes","performance","auto","contrast"];
+    private static readonly string[] ReportTitles=["Review queue","All definitions","Outstanding elements","New windows","Compatibility conflicts","Game update changes","Performance","Automatic matches","Text contrast risks"];
 
     private void DrawPrismOptions(LookState state)
     {
@@ -199,6 +199,11 @@ public sealed partial class MainWindow
         {reportKind=ReportKinds[kind];reportPage=0;Controls.ClearReport();}
         ImGui.SetNextItemWidth(-1);
         if(ImGui.InputTextWithHint("##filter","Filter local view",ref reportFilter,65)){reportPage=0;Controls.ClearReport();}
+        if(reportKind=="contrast")
+        {
+            SafeText("Deep UI Scan checks game layouts without opening each window. Results are potential problems. Run the scan again after a theme or game change.");
+            if(!state.Flag("Deep") && !state.Flag("Paused"))ControlButton("Scan layouts for contrast","deepscan");
+        }
         string request="report:"+reportKind+(reportFilter.Length==0?"":":"+reportFilter.Replace(':',' '));
         ControlButton("Generate report",request);
         ControlButton("Export full report to Prism folder","export:"+reportKind);
