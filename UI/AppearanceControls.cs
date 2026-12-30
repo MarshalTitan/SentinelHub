@@ -8,13 +8,15 @@ using SentinelHub.Profiles;
 
 namespace SentinelHub.UI;
 
-internal enum LookPage { Themes, Native, Automatic, Coverage, Tracker, Backups, Synchronize, HudElements }
+internal enum LookPage { Themes, Native, Automatic, Coverage, Tracker, Backups, Synchronize, HudElements, ClassSwap }
 
 public sealed partial class MainWindow
 {
     internal AppearanceBridge Controls {get;}=new();
+    internal Func<bool>? DrawSwapSettings {get;set;}
+    internal Func<bool>? DrawContrastSettings {get;set;}
     private LookPage lookPage;
-    private static readonly string[] LookTitles=["Sentinel Plugin Appearance","Native FFXIV Appearance","Automatic Theming","UI Coverage","Achievement tracker","Profiles and backups","Synchronize settings","HUD elements"];
+    private static readonly string[] LookTitles=["Sentinel Plugin Appearance","Native FFXIV Appearance","Automatic Theming","UI Coverage","Achievement tracker","Profiles and backups","Synchronize settings","HUD elements","Class Swap"];
     private static readonly (string Key,string Title,LookPage Page)[] ControlRoutes=
     [
         ("sync-look","Synchronize appearance · text size, compact navigation and background opacity",LookPage.Synchronize),
@@ -23,6 +25,7 @@ public sealed partial class MainWindow
         ("coverage","UI Coverage · Deep UI Scan, changes and developer reports",LookPage.Coverage),
         ("tracker","Achievement tracker and Pinned Goals · move, edit and lock",LookPage.Tracker),
         ("looks","Prism, HUD and achievement tracker · Profiles and backups",LookPage.Backups),
+        ("class-swap","Classy Sentinel · Class Swap background, opacity, icons and hover",LookPage.ClassSwap),
         ("hud-elements","HUD elements · Prism and HUD rendering, conflicts, overrides and presets",LookPage.HudElements)
     ];
     private string? editKey;
@@ -54,6 +57,8 @@ public sealed partial class MainWindow
     {
         var section=command.Trim().ToLowerInvariant() switch
         {
+            "swap" or "class-swap"=>LookPage.ClassSwap,
+            "contrast"=>LookPage.Native,
             "hud" or "hud-elements"=>LookPage.HudElements,
             "coverage"=>LookPage.Coverage,
             "automatic"=>LookPage.Automatic,
@@ -82,7 +87,7 @@ public sealed partial class MainWindow
     {
         LookPage.Tracker=>AppearanceBridge.Mask(LookOwner.Tracker)|AppearanceBridge.Mask(LookOwner.Pins),
         LookPage.Backups=>15,
-        LookPage.Themes or LookPage.Synchronize or LookPage.HudElements=>0,
+        LookPage.Themes or LookPage.Synchronize or LookPage.HudElements or LookPage.ClassSwap=>0,
         _=>AppearanceBridge.Mask(LookOwner.Prism)
     };
     internal void TickControls(bool expanded,HubSnapshot status,long now)
@@ -130,6 +135,8 @@ public sealed partial class MainWindow
     {
         if(page==LookPage.Synchronize)return (Appearance.Shared==null?"Local preferences":"Sharing "+Appearance.Shared.Fields,"Manage shared settings");
         if(page==LookPage.HudElements)return HudSummary();
+        if(page==LookPage.ClassSwap)return ("Classy Sentinel",Availability("ClassySentinel")==Presence.Loaded ?
+            "Edit the Class Swap background and icons" : "Enable Classy Sentinel to edit");
         if(page==LookPage.Backups)return ("Manage saved appearances","Character backups and profiles");
         if(page==LookPage.Tracker)
         {
@@ -178,6 +185,13 @@ public sealed partial class MainWindow
         {
             if(ImGui.SmallButton("HUD elements and presets"))ChooseControls(LookPage.HudElements);
         }
+        if(lookPage==LookPage.ClassSwap)
+        {
+            SafeText("Class Swap · Classy Sentinel");
+            if(!DrawAppearanceOwner(DrawSwapSettings,"ClassSwapOwner"))
+                SafeText("Install or enable the updated Classy Sentinel to edit its swap window. Your saved settings stay intact.");
+            return true;
+        }
         if(HudElementsSection)
         {
             if(ImGui.SmallButton("Profiles and backups"))ChooseControls(LookPage.Backups);
@@ -203,6 +217,16 @@ public sealed partial class MainWindow
         if(lookPage==LookPage.Automatic)DrawAutomatic(state);
         else DrawCoverage(state);
         return true;
+    }
+    // Invoke the owner only when this section is drawn. No cached copy of the
+    // settings, configuration messages or polling is needed for embedded UI.
+    private static bool DrawAppearanceOwner(Func<bool>? draw,string id)
+    {
+        if (draw==null) return false;
+        ImGui.PushID(id);
+        try {return draw();}
+        catch {return false;}
+        finally {ImGui.PopID();}
     }
     private static void SafeText(string text)
     {

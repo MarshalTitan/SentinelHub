@@ -12,6 +12,8 @@ internal static partial class Program
 {
     private static void AppearanceControlTests(ImFontPtr font)
     {
+        Check(AppearanceData.Valid("prism","""{"Finish":{"Theme":"Obsidian"},"Groups":[],"ReadableText":true,"StrongText":false}""") &&
+        !AppearanceData.Valid("prism","""{"Finish":{"Theme":"Obsidian"},"Groups":[],"ReadableText":123}"""),"Prism contrast backup validation");
         var channels=AppearanceBridge.Endpoints;
         var loaded=StatusPolicy.Build(channels.Select(x=>new InstalledPlugin(x.Plugin,true,"1.0.0.0")),true,_=>Response.Unknown);
         var absent=StatusPolicy.Build([],true,_=>Response.Unknown);
@@ -118,6 +120,26 @@ internal static partial class Program
             win.OpenAppearanceCommand("tracker") && !win.HudElementsSection &&
             win.OpenAppearanceCommand("hud-elements") && win.HudElementsSection &&
             !win.OpenAppearanceCommand("sync"),"Appearance command routing displaced another command");
+        Check(DashboardItem.CanPin("class-swap") && DashboardItem.CanLaunch("class-swap"),"Class Swap shortcut");
+        win.OpenDashboardItem(DashboardItem.Get("class-swap"));
+        int renders=0;
+        win.DrawSwapSettings=()=>{ renders++; ImGui.TextUnformatted("Class Swap Background Opacity"); return true; };
+        foreach(var theme in ThemeSpec.BuiltIns)
+        {
+            using var preview=Appearance.Preview(theme);
+            win.TickControls(true,loaded,6000);
+            int count=renders;
+            Frame(win,new(520,740),1);
+            Frame(win,new(980,780),1.5f);
+            Check(renders>count && calls.Count==0,"Owner-drawn Class Swap settings in "+theme.Name);
+        }
+        Check(win.OpenAppearanceCommand("swap"),"Class Swap route");
+        win.DrawSwapSettings=()=>throw new InvalidOperationException("simulated unload");
+        Frame(win,new(520,740),1);
+        win.DrawSwapSettings=null;
+        Frame(win,new(520,740),1);
+        Check(win.OpenAppearanceCommand("contrast") && win.NativeSection,"Contrast route");
+        Console.WriteLine("PASS Class Swap owner rendering in all themes, missing and unloading providers");
         var dir=Directory.CreateTempSubdirectory("HubHudElements-");
         try
         {

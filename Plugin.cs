@@ -158,6 +158,12 @@ public sealed partial class Plugin : IDalamudPlugin
             var service=Pi.GetIpcSubscriber<string,string>(channel);
             return service.HasFunction?service.InvokeFunc(command):null;
         };
+        window.DrawSwapSettings=()=>window.Controls.Exchange("Sentinel.ClassySentinel.SwapAppearance.v1","draw")=="ok";
+        window.DrawContrastSettings=()=>
+        {
+            var channel=Pi.GetIpcSubscriber<string,bool>(SentinelCore.Ipc.Production.DrawHub("SentinelPrism"));
+            return channel.HasFunction && channel.InvokeFunc("contrast");
+        };
         window.Companions = new(channel =>
         {
             return ReadCard(channel);

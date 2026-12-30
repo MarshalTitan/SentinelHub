@@ -1,3 +1,7 @@
+# SentinelHub 0.23.1.0 · Appearance controls
+
+Open **Appearance → Class Swap** or `/shub swap` to edit the running Classy Sentinel panel, including its background opacity. Use **Appearance → Native FFXIV Appearance → Text contrast** for Prism readability. Each editor operates on the owning plugin. Shared HUD elements, plugin overrides and theme synchronization keep their existing controls.
+
 # SentinelHub 0.23.0.0 · Shared HUD appearance
 
 Open **Appearance → HUD elements** or `/shub hud` to review each component’s renderer and edit its appearance. Search, dashboard cards, Quick Launch and Health link to the shared editor. Profiles and backups can attach HUD appearance to a profile for a reviewed restore. Existing Prism settings, tracker backups and Pinned Goals remain independent.

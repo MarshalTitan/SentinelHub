@@ -1,5 +1,9 @@
 # Sentinel Hub
 
+## Appearance controls in 0.23.1.0
+
+Open **Appearance → Class Swap** or `/shub swap` to edit the running Classy Sentinel panel, including its background opacity. Use **Appearance → Native FFXIV Appearance → Text contrast** for Prism readability. Each editor operates on the owning plugin. Shared HUD elements, plugin overrides and theme synchronization keep their existing controls.
+
 Optional ecosystem control center for MarshalTitan Sentinel plugins. Open with `/shub`; export sanitized diagnostics with `/shub export`.
 
 ## Shared HUD appearance

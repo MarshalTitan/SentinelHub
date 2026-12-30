@@ -15,6 +15,11 @@ public sealed partial class MainWindow
     {
         if(!state.Ready){Unavailable(LookOwner.Prism);return;}
         var o=state["Options"];
+        if(ImGui.CollapsingHeader("Text contrast"))
+        {
+            if(!DrawAppearanceOwner(DrawContrastSettings,"PrismReadability"))
+                SafeText("Update Prism for automatic text contrast and stronger lettering.");
+        }
         if(ImGui.CollapsingHeader("Login and character appearance"))
         {
             FlagControl(o,"PreLogin","Style the interface before login");
@@ -49,7 +54,8 @@ public sealed partial class MainWindow
             ColourControl(f,"Tint","Panel tint");
             ColourControl(f,"Accent","Accent");
             SliderControl(f,"Frost","Frost",0,100,finish:true);
-            SliderControl(f,"Contrast","Contrast",0,100,finish:true);
+            if(o["ReadableText"].Value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                SliderControl(f,"Contrast","Contrast",0,100,finish:true);
             SliderControl(f,"Border","Border",0,100,finish:true);
             SliderControl(f,"Reflection","Reflections",0,100,finish:true);
             SliderControl(f,"Shadow","Shadow",0,100,finish:true);
