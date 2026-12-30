@@ -255,3 +255,7 @@ Open **Appearance** and choose a section. The plugin theme editor and Liquid Cry
 Hub requests settings on the framework thread while a page or dashboard card needs them. The optional endpoints are `SentinelPrism.Control.v1`, `SentinelHUD.GoalTracker.v1`, `SentinelGoals.Pins.v1` and `SentinelProfiles.Appearance.v1`. A change sends only the requested fields. If a provider stops responding, Hub will read its settings again without replaying the change.
 
 The character backup page saves a separate, validated snapshot per component alongside the local character preferences. Restoring global settings may affect other characters. For multiple named configurations, attach each current setting group to a profile and use **Review in Profiles**. Report export writes to Prism's local directory. Goal titles, progress data, sharing consents, native write approval, scan output and character links stay out of the snapshots.
+
+## 0.23.1.2 · Appearance
+
+Appearance and embedded settings now pass the current window theme, scale, motion and opacity to participating controls, including nested HUD settings in Prism. Use Appearance → Synchronize to apply shared preferences or keep individual overrides.

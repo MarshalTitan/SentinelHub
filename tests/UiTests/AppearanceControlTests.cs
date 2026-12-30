@@ -127,19 +127,29 @@ internal static partial class Program
         Check(DashboardItem.CanPin("class-swap") && DashboardItem.CanLaunch("class-swap"),"Class Swap shortcut");
         win.OpenDashboardItem(DashboardItem.Get("class-swap"));
         int renders=0;
-        win.DrawSwapSettings=()=>{ renders++; ImGui.TextUnformatted("Class Swap Background Opacity"); return true; };
         foreach(var theme in ThemeSpec.BuiltIns)
         {
             using var preview=Appearance.Preview(theme);
+            int expected=Appearance.Resolve(settings.Theme);
+            bool inherited=true;
+            win.DrawSwapSettings=()=>{
+                using var host=EmbeddedTheme.Inherit();
+                inherited &= host.Present && host.Layout==expected && Appearance.Current.Toggle==theme.Toggle;
+                renders++;
+                ImGui.TextUnformatted("Class Swap Background Opacity");
+                return true;
+            };
             win.TickControls(true,loaded,6000);
             int count=renders;
             Frame(win,new(520,740),1);
             Frame(win,new(980,780),1.5f);
-            Check(renders>count && calls.Count==0,"Owner-drawn Class Swap settings in "+theme.Name);
+            Check(inherited && renders>count && calls.Count==0,"Owner-drawn Class Swap settings in "+theme.Name);
         }
         Check(win.OpenAppearanceCommand("swap"),"Class Swap route");
         win.DrawSwapSettings=()=>throw new InvalidOperationException("simulated unload");
         Frame(win,new(520,740),1);
+        using (var after=EmbeddedTheme.Inherit())
+            Check(!after.Present,"Class Swap unload left Hub's appearance active");
         win.DrawSwapSettings=null;
         Frame(win,new(520,740),1);
         Check(win.OpenAppearanceCommand("contrast") && win.NativeSection,"Contrast route");

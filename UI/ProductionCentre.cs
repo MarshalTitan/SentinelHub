@@ -251,7 +251,7 @@ public sealed partial class MainWindow
             finally { ImGui.EndCombo(); }
         }
         if(productionMessage!="")ImGui.TextWrapped(productionMessage);
-        ImGui.Checkbox("Show live workflow details",ref showDetails);
+        ObsidianStyle.Checkbox("Show live workflow details",ref showDetails);
         if(showDetails)ProductionDetails();
         if(!deskAttached || owner==0)
         {
@@ -271,7 +271,11 @@ public sealed partial class MainWindow
             if(!visible || renderingProduction)return;
             renderingProduction=true;
             bool handled=false;
-            try { handled=RenderProvider(providerId,requestedSection); }
+            try
+            {
+                using var host=EmbeddedTheme.Publish(config.Theme, EmbeddedReducedMotion);
+                handled=RenderProvider(providerId,requestedSection);
+            }
             catch { /* Loading or unloading the child must leave Hub usable. */ }
             finally { renderingProduction=false; }
             if(handled)

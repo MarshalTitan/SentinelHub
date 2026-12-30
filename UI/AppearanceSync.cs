@@ -46,6 +46,7 @@ internal sealed partial class ThemeManagerPanel
     private void SyncEditor()
     {
         ImGui.TextWrapped("Choose what to synchronize. Theme, motion, colours and glass use the preview settings. Native FFXIV windows stay under Prism control.");
+        ImGui.TextWrapped("Embedded controls follow the window showing them. To change how HUD settings look inside Prism, apply your theme to Prism.");
         if(FullButton("Preview 85% / compact / 80%"))
         {
             fields=CompactSet;

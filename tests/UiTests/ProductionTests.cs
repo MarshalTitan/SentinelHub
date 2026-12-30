@@ -48,7 +48,11 @@ internal static partial class Program
             {
                 string first="",last="",plugin="";
                 int calls=0;
+                bool inherited=true;
                 w.RenderProvider=(id,section)=>{
+                    using var host=EmbeddedTheme.Inherit();
+                    inherited &= host.Present && host.Layout==cfg.Theme && host.Scale>0 &&
+                        Appearance.Current.Toggle==theme.Toggle && ObsidianStyle.Active==(cfg.Theme==Obsidian.Theme);
                     if(calls++==0)first=section;
                     last=section;plugin=id;
                     ImGui.TextWrapped("Provider controls");
@@ -58,12 +62,15 @@ internal static partial class Program
                 for(int i=0;i<4;i++)Frame(w,new(width,760),1);
                 Check(cfg.Page==HubPage.Production && calls>=2 && plugin==page.Provider && first==page.Section && last==(page.Provider is "SentinelGoals" or "SentinelPrism"?page.Section:""),
                     $"Provider controls {theme.Name} {width} {page.Key} {calls}");
+                Check(inherited,$"Provider lost Hub appearance on {page.Key} in {theme.Name}");
                 var content=Find(MainWindow.WindowId,cfg.Theme switch{1=>"##Modern2Page",2=>"##ObsidianContent",_=>null});
                 Check(content.ContentSize.X<=content.Size.X+1 && !content.ScrollbarX,$"Production layout {theme.Name} {width}");
                 renders++;
             }
             w.RenderProvider=(_,_)=>throw new InvalidOperationException("unloaded");
             Frame(w,new(width,760),1);
+            using (var after=EmbeddedTheme.Inherit())
+                Check(!after.Present,"Failed provider left an active theme for the next window");
             w.ProductionView=null;
             Check(w.ProductionSummary("leve-missing").Line=="No live Leves reading","Stale production state");
             foreach(var card in cards)

@@ -196,7 +196,11 @@ public sealed partial class MainWindow
         {
             if(ImGui.SmallButton("Profiles and backups"))ChooseControls(LookPage.Backups);
             if(ImGui.SmallButton("Native FFXIV appearance"))ChooseControls(LookPage.Native);
-            if(HudElementsSection)HudStudio.Draw();
+            if(HudElementsSection)
+            {
+                using var host=EmbeddedTheme.Publish(config.Theme, EmbeddedReducedMotion);
+                HudStudio.Draw();
+            }
             return true;
         }
         if(lookPage==LookPage.Synchronize){ThemeManager.Draw(config.Theme);return true;}
@@ -220,9 +224,12 @@ public sealed partial class MainWindow
     }
     // Invoke the owner only when this section is drawn. No cached copy of the
     // settings, configuration messages or polling is needed for embedded UI.
-    private static bool DrawAppearanceOwner(Func<bool>? draw,string id)
+    private bool EmbeddedReducedMotion => config.ReducedMotion || config.Design.ReducedMotion ||
+        (modern ? shell.Motion.ReducedMotion : systemReducedMotion());
+    private bool DrawAppearanceOwner(Func<bool>? draw,string id)
     {
         if (draw==null) return false;
+        using var host=EmbeddedTheme.Publish(config.Theme, EmbeddedReducedMotion);
         ImGui.PushID(id);
         try {return draw();}
         catch {return false;}
