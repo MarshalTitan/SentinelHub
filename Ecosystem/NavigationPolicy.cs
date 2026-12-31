@@ -5,16 +5,24 @@ namespace SentinelHub.Ecosystem;
 
 internal static class NavigationPolicy
 {
+    private static bool Sane(MovementPreferences? p)=>p is
+        {SprintDistance:>=3 and <=500,MountDistance:>=3 and <=500,PelotonDistance:>=3 and <=500};
     public static bool Valid(MtrPreferences? p) => p is
     {
         MaximumCost: >=-1 and <=999999999, MinimumGilReserve: >=0 and <=999999999,
         MaxRetries: >=0 and <=5, ExcludedAetheryteIds.Length: <=64
-    } && !(p.PreferCheapest && p.PreferFastest) && (p.MountId is null or (>0 and <=65535)) &&
+    } && Sane(p.Movement) && p.Overrides is { Count:<=64 } &&
+        p.Overrides.All(x=>x.Key.Length>0 && x.Key.Length<=64 && x.Key.All(char.IsAsciiLetterOrDigit) && Sane(x.Value)) &&
+        !(p.PreferCheapest && p.PreferFastest) && (p.MountId is null or (>0 and <=65535)) &&
         !(p.UseMountRoulette==true && p.MountId!=null) &&
         p.ExcludedAetheryteIds.All(x=>x is >0 and <=65535) &&
         p.ExcludedAetheryteIds.Distinct().Count()==p.ExcludedAetheryteIds.Length;
 
-    public static MtrPreferences Copy(MtrPreferences p) => p with {ExcludedAetheryteIds=[..p.ExcludedAetheryteIds]};
+    public static MtrPreferences Copy(MtrPreferences p) => p with
+    {
+        ExcludedAetheryteIds=[..p.ExcludedAetheryteIds], Movement=p.Movement with {},
+        Overrides=p.Overrides.ToDictionary(x=>x.Key,x=>x.Value with {})
+    };
 
     public static uint[]? Exclusions(string input)
     {

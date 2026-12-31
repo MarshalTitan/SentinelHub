@@ -1,5 +1,26 @@
 # Sentinel Hub
 
+## Movement and diagnostics · 0.24.0.0
+
+Open Navigation and choose a section using the selector at the top. The original owner controls and MappingTheRealm dependency checks remain on **Navigation and ownership**.
+
+| Command | Use |
+| --- | --- |
+| `/shub movement` | Set character defaults or an independent copy for a particular movement client. Turn off the override to inherit defaults again. |
+| `/shub speed` | View live speed and activate the floating monitor. Adjust the background, compact mode, lock, click-through, displayed rows and filters. Unlock to move and resize. |
+| `/shub mileage` | Compare manual and automated distance, moving speed, captured delays, arrivals and recovery signals by client and period. |
+| `/shub navigation` | Review ownership and movement status. Test MTR, pause the owning route, stop participating clients, edit travel limits or save a profile copy. |
+
+The observer samples local character positions roughly ten times a second using actual elapsed time. It continues with Hub closed. No movement provider, automation or lease is required. Current speed is in 3D yalms per second. Moving averages use distance divided by moving time. Loading, zone changes, elapsed gaps over 1.25 seconds, native forced-movement conditions and implausible position jumps reset the baseline. Small unflagged displacements can look like ordinary motion. Walking is an estimate based on speed. Manual includes keyboard, controller, autorun and unreported movement. An active Sentinel path or external handoff identifies automated travel. A reserved lease alone does not establish that a player action came from automation.
+
+The optional floating monitor starts off. Its settings and position are saved per character. Existing installations inherit the previous navigation configuration on the first visit for each character. Under **Backups and Profiles**, use a local slot or associate a copy with a selected Sentinel Profiles entry. Loading for review changes the draft. Review and apply under **Travel preferences**. A profile copy does not start a route. Enabling a setting only affects clients that implement that decision. Navigator constraints, manual input checks, job requirements, mount preferences, duty and spending policies remain in effect.
+
+**Movement Performance** keeps session totals, 62 daily buckets per active character and lifetime aggregates locally. The active character selects the journal. Previous periods are compared when enough history is available. Session-only totals restart on login or reload. Disable recording to retain the live reading without new totals. Data includes distance, moving and idle time, movement mode averages, known gate and load time, reported arrival and failure changes, recovery counts and observed mount transitions. Time from mounting to flight only includes a takeoff within six seconds. Teleports require a sampled teleport cast followed by travel. Missing samples and unavailable metrics are not inferred from a gil change or a kill. Brief transitions between samples may be missed. Exact travel savings, gil spent, interaction delays and failure coordinates are not recorded.
+
+**Dashboard** offers the Movement preset plus individual cards and Quick Launch actions. Navigation's **Native UI Diagnostics** panel reads the installed Prism summary on demand. Private mode hides destination and issue text. The local `SentinelHub.Movement.Live.v1` reading is available to compatible clients while diagnostics are enabled and privacy is off. This feed includes status, owner, provider, buffs, measured speed, remaining distance and stationary time without coordinates, actor names or identifiers. Position samples stay in memory.
+
+The Windows tests exercise simulated frame rates, discontinuities, route transitions, counting, settings restoration, dashboard actions, floating controls and independent native ImGui rendering. Verify actual travel in game before relying on movement timing or intervention reports. Test walking, Sprint into Jog, manual controller and autorun, a mount and flight, teleportation, pause and resume during a route, character switching and a saved overlay after reload.
+
 ## Sentinel Hub 0.23.1.1 · HUD visibility and contrast reports
 
 Open **Appearance → HUD elements** to check the player, cast or XP component. Expand the HUD module editor to inspect live visibility and adjust global scale, opacity and native window priority with the updated HUD. Use **Appearance → UI Coverage → Text contrast risks** with Prism 0.2.3.1 to scan game layouts and generate a local report. These estimates can help find hard-to-read labels, even in windows that are closed.

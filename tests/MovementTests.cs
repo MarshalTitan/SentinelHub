@@ -1,0 +1,93 @@
+using System.Text.Json;
+using SentinelCore.Navigation;
+using SentinelHub.Ecosystem;
+
+internal static class MovementTests
+{
+    internal static void Run()
+    {
+        int passed=0;
+        void Verify(bool ok,string issue)
+        {
+            if(!ok)throw new InvalidDataException("Movement · "+issue);
+            passed++;
+        }
+        static bool Approx(double a,double b)=>Math.Abs(a-b)<.001;
+        foreach(int fps in new[]{4,12,17,30,60,144})
+        foreach(var (flags,speed,label) in new (MovementFlags,float,string)[]
+        {
+            (0,2.6f,"Walking"),(0,6,"Running"),(MovementFlags.Sprint,7.8f,"Sprinting"),
+            (MovementFlags.Jog,6.6f,"Jogging"),(MovementFlags.Mounted,10,"Mounted"),
+            (MovementFlags.Flight|MovementFlags.Mounted,20,"Flying"),(MovementFlags.Swimming,4,"Swimming"),
+            (MovementFlags.Diving,12,"Diving")
+        })
+        {
+            var m=new MovementMeter();var h=new MovementHistory();long next=0;
+            // Simulate the framework's sampling gate with no UI or provider.
+            for(int frame=0;frame<=fps*6;frame++)
+            {
+                long now=(long)Math.Round(1000d*frame/fps);
+                if(now<next)continue;
+                next=now+100;
+                m.Observe(new(now,100,new(now*speed/1000,0,0),flags),9,h,true);
+            }
+            Verify(Approx(m.Speed,speed) && Approx(m.All.Average,speed),$"{fps} FPS {label} speed");
+            Verify(m.State==label && Approx(m.All.Peak,speed),$"{fps} FPS {label} state");
+            Verify(m.All.Automated==0 && Approx(m.Totals("").Moving,m.All.Moving),"unowned movement");
+            Verify(Approx(m.All.Distance,h.Range(9,9,"").Distance),"history");
+        }
+
+        var meter=new MovementMeter();var history=new MovementHistory();
+        const string Azure="SentinelAzure";
+        void Step(long t,float pos,MovementFlags flags=0,string plugin="",uint zone=100,bool write=true)=>
+            meter.Observe(new(t,zone,new(pos,0,0),flags,plugin,plugin!=""),30,history,write);
+        Step(0,0);Step(100,0,MovementFlags.Teleport);Step(200,34,MovementFlags.Loading);Step(300,500,zone:101);
+        Verify(meter.All.Distance==0 && meter.All.Teleports==1 && meter.All.Loading>0,"loading and teleport");
+        Step(400,880,zone:101);Step(500,881,MovementFlags.Forced,zone:101);Step(600,882,zone:101);
+        Verify(meter.All.Distance==0,"known and unannounced discontinuities");
+        Step(800,0);Step(950,.9f);Step(1100,1.8f,0,Azure);Step(1250,2.7f);
+        Verify(Approx(meter.All.Automated,.15) && Approx(history.Range(-1,0,"+").Moving,.15),"route release");
+        Verify(Approx(meter.Totals(Azure).Distance,.9) && Approx(meter.Totals("").Distance,1.8),"manual and automated split");
+        for(int i=1;i<7;i++)Step(1250+i*1000,2.7f,MovementFlags.Restricted,Azure);
+        Verify(meter.Speed==0 && meter.All.Restricted>5 && meter.All.Unexplained==0,"legitimate wait");
+        Step(8250,2.7f,0,Azure);
+        Verify(meter.All.Unexplained>0,"unexplained stationary interval");
+        double before=meter.All.Distance;
+        Step(8450,3.7f,write:false);
+        Verify(Approx(meter.Speed,5) && meter.All.Distance==before,"observation without recording");
+        Step(11500,12.7f);Verify(!meter.HasReading,"resume after long gap");
+        Step(11600,12.7f,MovementFlags.Mounting);Step(12600,12.7f,MovementFlags.Mounted);
+        Step(12800,12.7f,MovementFlags.Mounted|MovementFlags.Flight);Step(13000,14,MovementFlags.Landing|MovementFlags.Flight);
+        Step(13200,15,MovementFlags.Mounted);Step(13400,16,MovementFlags.Peloton);
+        Verify(meter.All.Mounts==1 && meter.All.Takeoffs==1 && meter.All.Landings==1 && meter.Buffs=="Peloton","mounted transitions");
+        meter.Break();Step(13600,17);Verify(!meter.HasReading,"break resets position");
+        var status=new MtrStatus{Plugin=Azure,LastSuccess=DateTimeOffset.UnixEpoch};
+        meter.Route(status,30,history,true);
+        Verify(meter.All.Arrived==0,"no credit for pre-session events");
+        status=status with {LastSuccess=DateTimeOffset.UnixEpoch.AddSeconds(9),Recoveries=2,Error="Unavailable"};
+        meter.Route(status,30,history,true);meter.Route(status,30,history,true);
+        Verify(meter.All.Arrived==1 && meter.All.Recovered==2 && meter.All.Failed==1,"deduplicate route changes");
+        for(int day=31;day<=132;day++)history.Day(day,Azure).Distance+=day;
+        Verify(history.Days.Count==62 && history.Range(126,132,Azure).Distance==903,"bounded daily storage");
+        var options=new MovementDisplay {Opacity=500,Locked=false,ClickThrough=true,MovingOnly=true};
+        options.Normalize();
+        Verify(options.Locked && options.Opacity==100 && !options.Visible(true,false,true) && options.Visible(true,true,false),"monitor");
+        options.AutomatedOnly=true;
+        Verify(!options.Visible(true,true,false) && !options.Visible(false,true,true) && options.Visible(true,true,true),"automated visibility");
+        var travel=new MtrPreferences{UseFlight=false,Movement=new(){ShowMonitor=true},Overrides=new(){{Azure,new(){ReserveSprint=true}}}};
+        var backup=NavigationPolicy.Copy(travel);
+        travel.Overrides[Azure].ReserveSprint=false;travel.Movement.ShowMonitor=false;
+        Verify(backup.Overrides[Azure].ReserveSprint && backup.Movement.ShowMonitor && backup.UseFlight==false,"independent copies");
+        Verify(!NavigationPolicy.Valid(backup with{Movement=new(){SprintDistance=0}}),"distance limits");
+        var format=new JsonSerializerOptions{IncludeFields=true};
+        var state=new Daybook{Meter=options,Travel=backup,Mileage=history};
+        var restored=JsonSerializer.Deserialize<Daybook>(JsonSerializer.Serialize(state,format),format)!;
+        restored.Normalize();
+        Verify(restored.Meter==options && restored.Travel!.Overrides[Azure].ReserveSprint && restored.Mileage.Days.Count==62,"saved movement");
+        var legacy=JsonSerializer.Deserialize<Daybook>("""{"TravelBackups":{"local":{"UseMount":false}}}""",format)!;
+        legacy.Normalize();
+        Verify(legacy.TravelBackups["local"].UseMount==false && legacy.TravelBackups["local"].Movement.AutomaticSprint &&
+            !legacy.TravelBackups["local"].Movement.ShowMonitor,"upgrade");
+        Console.WriteLine($"PASS {passed} measured-motion simulations, defaults, ownership transitions and persistence checks");
+    }
+}

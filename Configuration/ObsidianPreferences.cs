@@ -104,7 +104,20 @@ internal sealed record DashboardItem(string Id, string Title, ObsidianIcon Icon,
         new("prism-controls","Prism controls",ObsidianIcon.Palette,HubPage.Production,ShortTitle:"Controls"),
         new("prism-diagnostics","Prism diagnostics",ObsidianIcon.Search,HubPage.Production,ShortTitle:"Diagnostics"),
         new("class-swap","Class Swap",ObsidianIcon.Brush,HubPage.Appearance,ShortTitle:"Class Swap"),
-        new("hud-elements","HUD elements",ObsidianIcon.Layers,HubPage.Appearance,ShortTitle:"HUD style")
+        new("hud-elements","HUD elements",ObsidianIcon.Layers,HubPage.Appearance,ShortTitle:"HUD style"),
+        new("move-speed","Live movement speed",ObsidianIcon.Pulse,HubPage.Navigation,ShortTitle:"Speed"),
+        new("move-manual","Manual movement status",ObsidianIcon.Pulse,HubPage.Navigation,ShortTitle:"Manual"),
+        new("move-active","Active navigation",ObsidianIcon.Map,HubPage.Navigation,ShortTitle:"Route"),
+        new("move-performance","Movement performance",ObsidianIcon.History,HubPage.Navigation,ShortTitle:"Travel log"),
+        new("move-destination","Current destination",ObsidianIcon.Target,HubPage.Navigation,ShortTitle:"Destination"),
+        new("move-eta","Estimated arrival time",ObsidianIcon.Clock,HubPage.Navigation,ShortTitle:"ETA"),
+        new("move-recovery","Movement recovery",ObsidianIcon.Shield,HubPage.Navigation,ShortTitle:"Recovery"),
+        new("move-provider","Navigation provider status",ObsidianIcon.Layers,HubPage.Navigation,ShortTitle:"Provider"),
+        new("move-owner","Movement ownership",ObsidianIcon.Play,HubPage.Navigation,ShortTitle:"Owner"),
+        new("move-buffs","Movement buffs",ObsidianIcon.Star,HubPage.Navigation,ShortTitle:"Buffs"),
+        new("move-options","Movement optimization",ObsidianIcon.Gear,HubPage.Navigation,ShortTitle:"Optimize"),
+        new("move-diagnostics","Native UI diagnostics",ObsidianIcon.Search,HubPage.Navigation,ShortTitle:"Native UI"),
+        new("move-theme","Theme compatibility",ObsidianIcon.Palette,HubPage.Navigation,ShortTitle:"Theme")
     ];
 
     private static DashboardItem Companion(string id, string label, ObsidianIcon icon) =>

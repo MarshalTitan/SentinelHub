@@ -153,6 +153,8 @@ public sealed partial class MainWindow
             }
         }catch{book=new();readOnly=true;message="Saved history could not be validated. The original is preserved.";}
         if(book.OwnLayout){priorLayout=ScopeSnapshot();RestoreScope(book.Layout);}
+        book.Travel??=NavigationPolicy.Copy(config.Navigation);
+        sharedPreferences=JsonSerializer.Serialize(book.Travel);
         writeAt=Clock+30;
     }
     private void Notify(FeedKind kind,string source,string text)

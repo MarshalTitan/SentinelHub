@@ -10,6 +10,8 @@ namespace SentinelHub.UI;
 public sealed partial class MainWindow
 {
     private MtrPreferences? travelDraft;
+    private MovementDisplay? meterDraft;
+    private MtrPreferences Applied=>book.Travel??config.Navigation;
     private string excludedIds="",preferenceResult="";
     private static readonly string[] TravelToggles=["Inherit","Allow","Avoid"];
     private static readonly string[] TravelObjectives=["Provider default","Fastest","Cheapest"];
@@ -25,13 +27,14 @@ public sealed partial class MainWindow
     private void LoadTravelDraft(MtrPreferences source)
     {
         travelDraft=NavigationPolicy.Copy(source);
+        meterDraft=null;
         excludedIds=string.Join(",",source.ExcludedAetheryteIds);
         preferenceResult="Review the draft under Travel preferences before applying.";
     }
 
     private void DrawTravelPreferences()
     {
-        if(travelDraft==null){LoadTravelDraft(config.Navigation);preferenceResult="";}
+        if(travelDraft==null){LoadTravelDraft(Applied);preferenceResult="";}
         var p=travelDraft!;
         float field=Math.Clamp(ImGui.GetContentRegionAvail().X*0.45f,105,240);
         if(!sharingPreferences)SafeText("Could not share preferences with other plugins. Reload Hub to retry.");
@@ -79,14 +82,15 @@ public sealed partial class MainWindow
             p.ExcludedAetheryteIds=excluded;
             if(NavigationPolicy.Valid(p))
             {
-                config.Navigation=NavigationPolicy.Copy(p);
-                sharedPreferences=JsonSerializer.Serialize(config.Navigation);
-                save();
-                preferenceResult=sharingPreferences?"Saved. Participating clients in this game process will read the new defaults.":"Saved in Hub. Sharing unavailable.";
+                if(owner==0 || readOnly){preferenceResult="Sign in with writable character storage first.";return;}
+                book.Travel=NavigationPolicy.Copy(p);
+                if(meterDraft!=null){book.Meter=meterDraft with {};book.Meter.Normalize();placeMeter=true;}
+                PublishMovement();FlushDesk();
+                preferenceResult=dirtyBook?"Applied for this session. Could not save.":sharingPreferences?"Saved. Participating clients in this game process will read the new defaults.":"Saved in Hub. Sharing unavailable.";
             }
             else preferenceResult="Review the values. Existing settings are unchanged.";
         }
-        if(ImGui.SmallButton("Discard draft")){LoadTravelDraft(config.Navigation);preferenceResult="Draft discarded.";}
+        if(ImGui.SmallButton("Discard draft")){LoadTravelDraft(Applied);preferenceResult="Draft discarded.";}
         ImGui.SameLine();
         if(ImGui.SmallButton("Preview defaults"))LoadTravelDraft(new());
         SafeText(preferenceResult);
@@ -95,7 +99,7 @@ public sealed partial class MainWindow
     private void DrawTravelBackups()
     {
         if(owner==0 || readOnly){SafeText("Character storage unavailable.");return;}
-        SafeText("Back up applied preferences for this character. Loading a backup only changes the draft. Applying it updates the shared defaults.");
+        SafeText("Save movement, monitor and travel settings for this character or the selected profile. Load for review and apply under Travel preferences.");
         void Slot(string key,string label)
         {
             ImGui.PushID(key);
@@ -106,10 +110,13 @@ public sealed partial class MainWindow
                 if(ImGui.SmallButton(exists?"Replace backup":"Save backup"))
                 {
                     if(!exists && book.TravelBackups.Count>=64){preferenceResult="All 64 backup slots are used.";return;}
-                    book.TravelBackups[key]=NavigationPolicy.Copy(config.Navigation);
+                    var oldMeter=book.MeterBackups.GetValueOrDefault(key);
+                    book.TravelBackups[key]=NavigationPolicy.Copy(Applied);
+                    book.MeterBackups[key]=book.Meter with {};
                     Touch();FlushDesk();
                     if(dirtyBook)
                     {
+                        if(oldMeter==null)book.MeterBackups.Remove(key);else book.MeterBackups[key]=oldMeter;
                         if(saved==null)book.TravelBackups.Remove(key);else book.TravelBackups[key]=saved;
                         preferenceResult="Could not save. Previous backup retained.";
                     }
@@ -118,7 +125,11 @@ public sealed partial class MainWindow
                 if(exists)
                 {
                     ImGui.SameLine();
-                    if(ImGui.SmallButton("Load for review"))LoadTravelDraft(saved!);
+                    if(ImGui.SmallButton("Load for review"))
+                    {
+                        LoadTravelDraft(saved!);
+                        if(book.MeterBackups.TryGetValue(key,out var overlay))meterDraft=overlay with {};
+                    }
                 }
             }
             finally{ImGui.PopID();}

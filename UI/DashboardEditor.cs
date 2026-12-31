@@ -32,6 +32,7 @@ public sealed partial class MainWindow
     internal void OpenDashboardItem(DashboardItem item)
     {
         if (draft != null) return; // The preview is read-only, including plugin commands.
+        if(item.Page==HubPage.Navigation)movementTab=MovementTarget(item.Id);
         if (item.Page==HubPage.Production) {OpenProduction(item.Id);return;}
         foreach(var route in ControlRoutes)
             if(item.Id==route.Key){OpenControls(route.Page);return;}
@@ -244,7 +245,7 @@ public sealed partial class MainWindow
         if (!pinSummaries.TryGetValue(item.Id, out var text) || now >= text.Expires)
         {
             var (line, detail) = Summarize(item);
-            pinSummaries[item.Id] = text = (now + 1000, line, detail);
+            pinSummaries[item.Id] = text = (now + (item.Id.StartsWith("move-",StringComparison.Ordinal)?250:1000), line, detail);
         }
         box.Icon(item.Icon, 62, (box.Height + 61) / 2, 54, Mint);
         box.Text(text.Line, 116, box.Height / 2 + 9, 25, box.Width - 140, bold: true);
@@ -263,7 +264,7 @@ public sealed partial class MainWindow
         switch (item.Page)
         {
             case HubPage.Navigation:
-                return NavigationSummary();
+                return MovementSummary(item.Id);
             case HubPage.Planning:
                 return ($"{evidence.Count} current suggestions", "Daily overview, sessions and plans");
             case HubPage.Workflows:

@@ -7,6 +7,7 @@ using SentinelHub.Configuration;
 using SentinelHub.Ecosystem;
 using SentinelHub.Diagnostics;
 using SentinelHub.Utilities;
+MovementTests.Run();
 var passed = 0;
 void Test(string name, Action action) { action(); Console.WriteLine("PASS " + name); passed++; }
 void Check(bool value) { if (!value) throw new Exception("Assertion failed"); }

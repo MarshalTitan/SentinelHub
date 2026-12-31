@@ -43,6 +43,10 @@ internal sealed class Daybook
     public List<SavedPlan> Plans=[];
     public List<RestorePoint> Points=[];
     public Dictionary<string,SentinelCore.Navigation.MtrPreferences> TravelBackups=[];
+    public SentinelCore.Navigation.MtrPreferences? Travel;
+    public MovementDisplay Meter=new();
+    public MovementHistory Mileage=new();
+    public Dictionary<string,MovementDisplay> MeterBackups=[];
     public Dictionary<string,string> LookBackups=[];
     public List<LeveRun> Leves=[];
     public Dictionary<string,List<int>> Durations=[];
@@ -99,6 +103,10 @@ internal sealed class Daybook
     {
         if(Schema!=1)throw new InvalidDataException();
         TravelBackups=(TravelBackups??[]).Where(p=>p.Key.Length<=160 && NavigationPolicy.Valid(p.Value)).Take(64).ToDictionary();
+        if(!NavigationPolicy.Valid(Travel))Travel=null;
+        Meter??=new();Meter.Normalize();
+        Mileage??=new();Mileage.Normalize();
+        MeterBackups=(MeterBackups??[]).Where(p=>TravelBackups.ContainsKey(p.Key) && p.Value!=null).Take(64).ToDictionary();
         LookBackups=(LookBackups??[]).Where(p=>AppearanceData.Valid(p.Key,p.Value)).Take(3).ToDictionary();
         Reservations=Reservations.Where(x=>x.Key>0 && x.Value is >=1 and <=100).Take(100).ToDictionary(x=>x.Key,x=>x.Value);
         Overview=Overview.Concat(Defaults).Where(Defaults.Contains).Distinct().ToList();

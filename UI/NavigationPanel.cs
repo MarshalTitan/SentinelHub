@@ -28,6 +28,7 @@ public sealed partial class MainWindow
     {
         provider=new(Plugin.Pi,"SentinelHub",()=>Plugin.Client.TerritoryType,()=>Plugin.Objects.LocalPlayer?.Position,previewOnly:true);
         deskCleanup.Push(provider.Dispose);
+        BindMovement();
         discovery.NavigationProbe=()=>connection is {} status ? ProbeNavigation(status) : Response.Unknown;
         sharedPreferences=JsonSerializer.Serialize(config.Navigation);
         try
@@ -42,6 +43,8 @@ public sealed partial class MainWindow
 
     private void ResetNavigationView()
     {
+        ResetMovement();
+        sharedPreferences=JsonSerializer.Serialize(config.Navigation);
         routes=[];failedRoutes.Clear();NavigationInstall=default;connection=null;requestNavigation=null;
         navigationResult="";nextNavigation=0;travelDraft=null;excludedIds=preferenceResult="";
     }
@@ -82,6 +85,7 @@ public sealed partial class MainWindow
             routes=Plugin.Client.IsLoggedIn?MtrNavigation.ReadAll(Plugin.Pi)
                 .Where(r=>Catalog.Find(r.Plugin)!=null).DistinctBy(r=>r.Plugin)
                 .OrderByDescending(r=>r.Owns).ThenByDescending(r=>r.Priority).ToArray():[];
+            if(current!=null)ReviewRoutes();
             if(current!=null)
             {
                 failedRoutes.RemoveWhere(id=>!routes.Any(r=>r.Plugin==id && !string.IsNullOrEmpty(r.Error)));
@@ -163,6 +167,8 @@ public sealed partial class MainWindow
 
     private void DrawNavigation()
     {
+        DrawMovementTabs();
+        if(movementTab!=0)return;
         DrawNavigationDependency();
         if(HasCurrentConnection && connection is {} s)
         {
@@ -180,7 +186,7 @@ public sealed partial class MainWindow
         if(ImGui.Button("Refresh status")){refresh();nextNavigation=0;}
         if(ImGui.CollapsingHeader("Compatibility"))
         {
-            SafeText("Atlas previews are optional. Exchange uses Workshop for travel. AutoDuty 0.0.0.409 checks for vnavmesh by name. Keep it enabled for that external dungeon integration.");
+            SafeText("Atlas previews are optional. Exchange uses Workshop for travel. AutoDuty 0.0.0.410 checks for vnavmesh by name. Keep it enabled for that external dungeon integration.");
             if(NavigationInstall.ShowRepository && ImGui.Button("Open plugin installer"))requestNavigation=()=>Plugin.Commands.ProcessCommand("/xlplugins");
         }
         ImGui.Separator();
@@ -220,6 +226,8 @@ public sealed partial class MainWindow
         if(!active && !ImGui.CollapsingHeader(r.Plugin+" · idle"))return;
         var state=r.Owns?"Owner":r.Paused?"Paused":r.Pending?"Pending":"Idle";
         SafeText($"{state} · {r.Plugin} · priority {r.Priority} · {r.Mode}");
+        if(!string.IsNullOrEmpty(r.Motion))SafeText($"{r.Motion} · {r.Recoveries} recoveries · {r.StationarySeconds??0:0.0}s still");
+        if(!privateMode && !string.IsNullOrEmpty(r.LastDecision))SafeText(r.LastDecision);
         SafeText(privateMode?"Private workflow":$"{r.Workflow} · {r.Status}");
         if(r.Mode=="External")SafeText("External travel is managed by this workflow. Its own pause and stop rules apply.");
         if(!privateMode && !string.IsNullOrEmpty(r.Destination))SafeText("Destination · "+r.Destination);
