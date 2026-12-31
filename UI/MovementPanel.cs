@@ -122,6 +122,21 @@ public sealed partial class MainWindow
         if(ImGui.SliderInt("##"+label,ref value,3,500,"%d y",ImGuiSliderFlags.AlwaysClamp))edited=true;
         return value;
     }
+    private static string ScopeGuidance(string id)=>id switch
+    {
+        "SentinelSpoils"=>"Map guidance checks the queue and inventory. There is no verified dig location to route to.",
+        "SentinelDuo"=>"Shared party activity does not own a movement route. Set travel options on the plugin performing the trip.",
+        "SentinelScheduler"=>"Set travel estimates in Scheduler → Priorities. Each scheduled plugin uses its own movement preferences.",
+        "SentinelAtlas"=>"Atlas provides route previews. Set travel options on the plugin performing the trip.",
+        "SentinelExchange"=>"The monitor can follow a confirmed vendor teleport. Configure automatic shopping travel under Workshop.",
+        "SRankSentinel"=>"Hunt profiles manage mounts, pull distance and specialized route recovery.",
+        "SentinelTrain"=>"Train validates links, flight, landing and travel costs before switching routes.",
+        "SentinelAzure"=>"Teaching and encounter rules take priority. Stationary casts and duty movement retain their safeguards.",
+        "SentinelWorkshop"=>"Recovery can retry eligible paths. Timed gathering and approved spending still take priority.",
+        "SentinelLeves"=>"The job and objective determine approach range. Bait and combat steps retain their safeguards.",
+        _=>"Character settings apply where supported. Select a plugin to see its available overrides."
+    };
+
     private void DrawMovementOptions()
     {
         var active=Applied;
@@ -130,6 +145,13 @@ public sealed partial class MainWindow
         ImGui.SetNextItemWidth(-1);
         ImGui.Combo("##movement-scope",ref movementScope,MovementLabels,MovementLabels.Length);
         string id=movementScope==0?"":MovementIds[movementScope-1];
+        SafeText(ScopeGuidance(id));
+        if(id is "SentinelSpoils" or "SentinelDuo" or "SentinelScheduler" or "SentinelAtlas")
+        {
+            ImGui.EndDisabled();
+            if(ImGui.Button("Monitor options"))movementTab=2;
+            return;
+        }
         bool inherit=false;
         if(id!="")
         {
@@ -145,39 +167,56 @@ public sealed partial class MainWindow
         }
         var p=active.Overrides.GetValueOrDefault(id)??active.Movement;
         ImGui.BeginDisabled(inherit);
-        p.Enabled=MoveSwitch("Enable Movement Optimization",p.Enabled,"Participating routes retain native movement speeds and existing safeguards.",ref edited);
-        p.RespectManual=MoveSwitch("Respect manual movement",p.RespectManual,"Yield supported paths when direct movement input is detected.",ref edited);
-        if(ImGui.CollapsingHeader("Sprint, Jog and Peloton",ImGuiTreeNodeFlags.DefaultOpen))
+        if(id!="SentinelExchange")
         {
-            p.AutomaticSprint=MoveSwitch("Automatic Sprint",p.AutomaticSprint,"For eligible owned paths on foot outside combat.",ref edited);
-            p.MaintainJog=MoveSwitch("Maintain Jog when available",p.MaintainJog,"Allow Jog to continue on short journeys after Sprint expires.",ref edited);
-            p.AutomaticPeloton=MoveSwitch("Automatic Peloton",p.AutomaticPeloton,"Use on eligible jobs when beneficial.",ref edited);
-            p.ReserveSprint=MoveSwitch("Reserve Sprint",p.ReserveSprint,"Keep Sprint available for mechanics.",ref edited);
-            p.SprintDistance=MoveRange("Minimum Sprint distance",p.SprintDistance,ref edited);
-            p.PelotonDistance=MoveRange("Minimum Peloton distance",p.PelotonDistance,ref edited);
-        }
-        if(ImGui.CollapsingHeader("Mount, flight and landing"))
-        {
-            p.FastMounting=MoveSwitch("Fast mounting",p.FastMounting,"Avoid mounting for short approaches.",ref edited);
-            p.MountDistance=MoveRange("Minimum mount distance",p.MountDistance,ref edited);
-            p.ImmediateTakeoff=MoveSwitch("Immediate takeoff when available",p.ImmediateTakeoff,"Wait for a confirmed mount and unlocked flight.",ref edited);
-            p.PreferFlight=MoveSwitch("Prefer flying over ground travel",p.PreferFlight,"Only where the destination and flight path are valid.",ref edited);
-            p.OptimizedLanding=MoveSwitch("Optimized landing",p.OptimizedLanding,"Keep route-specific altitude and interaction checks.",ref edited);
-            p.FastDismount=MoveSwitch("Fast dismount",p.FastDismount,"Dismount only on a usable approach.",ref edited);
-            p.RemainMounted=MoveSwitch("Remain mounted between stops",p.RemainMounted,"Allows compatible destinations to share travel.",ref edited);
-            p.ResumeAfterTeleport=MoveSwitch("Mount after teleportation",p.ResumeAfterTeleport,"Recheck the route after a zone change.",ref edited);
-            p.ResumeAfterInteraction=MoveSwitch("Mount after interaction",p.ResumeAfterInteraction,"Wait until the game permits travel again.",ref edited);
-            SafeText("Select a mount ID or Mount Roulette under Navigation and ownership → Travel preferences. Specialist mount rules take priority.");
-        }
-        if(ImGui.CollapsingHeader("Routes and recovery"))
-        {
-            p.IntelligentTeleport=MoveSwitch("Intelligent teleport selection",p.IntelligentTeleport,"Compare permitted routes without granting new spending permission.",ref edited);
-            p.DirectFlight=MoveSwitch("Direct flight optimization",p.DirectFlight,"Prefer an existing flight when the checked route is faster.",ref edited);
-            p.AdaptiveUpdates=MoveSwitch("Adaptive navigation updates",p.AdaptiveUpdates,"Adjust checks when approaching the endpoint.",ref edited);
-            p.PathRecovery=MoveSwitch("Automatic path recovery",p.PathRecovery,"Respect the retry limit in Travel preferences.",ref edited);
-            p.StuckRecovery=MoveSwitch("Automatic stuck recovery",p.StuckRecovery,"Re-evaluate supported paths that stop making progress.",ref edited);
-            p.Prediction=MoveSwitch("Movement prediction",p.Prediction,"Use available observations to refine travel estimates.",ref edited);
-            p.ChainDestinations=MoveSwitch("Optimize consecutive destinations",p.ChainDestinations,"Allow applicable plugins to group nearby objectives.",ref edited);
+            p.Enabled=MoveSwitch("Enable Movement Optimization",p.Enabled,"Participating routes retain native movement speeds and existing safeguards.",ref edited);
+            p.RespectManual=MoveSwitch("Respect manual movement",p.RespectManual,"Yield supported paths when direct movement input is detected.",ref edited);
+            if(ImGui.CollapsingHeader("Sprint, Jog and Peloton",ImGuiTreeNodeFlags.DefaultOpen))
+            {
+                p.AutomaticSprint=MoveSwitch("Automatic Sprint",p.AutomaticSprint,"For eligible owned paths on foot outside combat.",ref edited);
+                p.MaintainJog=MoveSwitch("Maintain Jog when available",p.MaintainJog,"Allow Jog to continue on short journeys after Sprint expires.",ref edited);
+                p.AutomaticPeloton=MoveSwitch("Automatic Peloton",p.AutomaticPeloton,"Use on eligible jobs when beneficial.",ref edited);
+                p.ReserveSprint=MoveSwitch("Reserve Sprint",p.ReserveSprint,"Keep Sprint available for mechanics.",ref edited);
+                p.SprintDistance=MoveRange("Minimum Sprint distance",p.SprintDistance,ref edited);
+                p.PelotonDistance=MoveRange("Minimum Peloton distance",p.PelotonDistance,ref edited);
+            }
+            if(ImGui.CollapsingHeader("Mount, flight and landing"))
+            {
+                if(id!="SRankSentinel")
+                    p.FastMounting=MoveSwitch("Fast mounting",p.FastMounting,"Avoid mounting for short approaches.",ref edited);
+                if(id!="SRankSentinel")
+                    p.MountDistance=MoveRange("Minimum mount distance",p.MountDistance,ref edited);
+                if(id is "" or "SentinelTrain" or "SRankSentinel")
+                    p.ImmediateTakeoff=MoveSwitch("Immediate takeoff when available",p.ImmediateTakeoff,"Wait for a confirmed mount and unlocked flight.",ref edited);
+                if(id!="SRankSentinel")
+                    p.PreferFlight=MoveSwitch("Prefer flying over ground travel",p.PreferFlight,"Only where the destination and flight path are valid.",ref edited);
+                if(id is "" or "SRankSentinel" or "SentinelLeves")
+                    p.OptimizedLanding=MoveSwitch("Optimized landing",p.OptimizedLanding,"Keep route-specific altitude and interaction checks.",ref edited);
+                if(id!="SentinelAzure")
+                    p.FastDismount=MoveSwitch("Fast dismount",p.FastDismount,"Dismount only on a usable approach.",ref edited);
+                if(id is "" or "SentinelLeves" or "SentinelAzure" or "SentinelWorkshop")
+                    p.RemainMounted=MoveSwitch("Remain mounted between stops",p.RemainMounted,"Allows compatible destinations to share travel.",ref edited);
+                if(id!="SRankSentinel")
+                    p.ResumeAfterTeleport=MoveSwitch("Resume travel after teleportation",p.ResumeAfterTeleport,"Recheck the route after a zone change.",ref edited);
+                if(id is "" or "SentinelWorkshop")
+                    p.ResumeAfterInteraction=MoveSwitch("Resume travel after interaction",p.ResumeAfterInteraction,"Wait until the game permits travel again.",ref edited);
+                SafeText("Select a mount ID or Mount Roulette under Navigation and ownership → Travel preferences. Specialist mount rules take priority.");
+            }
+            if(ImGui.CollapsingHeader("Routes and recovery"))
+            {
+                if(id is "" or "SentinelTrain")
+                    p.IntelligentTeleport=MoveSwitch("Intelligent teleport selection",p.IntelligentTeleport,"Compare permitted routes without granting new spending permission.",ref edited);
+                if(id is "" or "SentinelTrain")
+                    p.DirectFlight=MoveSwitch("Direct flight optimization",p.DirectFlight,"Prefer an existing flight when the checked route is faster.",ref edited);
+                p.AdaptiveUpdates=MoveSwitch("Adaptive navigation updates",p.AdaptiveUpdates,"Adjust checks when approaching the endpoint.",ref edited);
+                if(id is "" or "SentinelWorkshop")
+                    p.PathRecovery=MoveSwitch("Automatic path recovery",p.PathRecovery,"Retry eligible paths within the limit in Travel preferences. Complex waypoint paths are never blindly replayed.",ref edited);
+                if(id is "" or "SentinelWorkshop")
+                    p.StuckRecovery=MoveSwitch("Automatic stuck recovery",p.StuckRecovery,"Re-evaluate eligible paths that stop making progress. Specialist routes keep their own recovery.",ref edited);
+                p.Prediction=MoveSwitch("Movement prediction",p.Prediction,"Use available observations to refine travel estimates.",ref edited);
+                if(id is "" or "SentinelTrain" or "SentinelAzure")
+                    p.ChainDestinations=MoveSwitch("Optimize consecutive destinations",p.ChainDestinations,"Allow applicable plugins to group nearby objectives.",ref edited);
+            }
         }
         p.RecordStatistics=MoveSwitch("Record movement statistics",p.RecordStatistics,"Store distance and time summaries for this character. Live speed remains available when off.",ref edited);
         p.RecordDiagnostics=MoveSwitch("Record movement diagnostics",p.RecordDiagnostics,"Enable local diagnostic observations for participating integrations.",ref edited);

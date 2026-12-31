@@ -44,6 +44,8 @@ internal sealed class MovementTotals
     public double Walking,WalkY,Running,RunY,Riding,RideY,Flying,FlyY;
     public double MountDelay,TakeoffDelay,LandingDelay;
     public int Mounts,Takeoffs,Landings,Arrived,Failed,Recovered,Teleports;
+    public int TimedRoutes,RetriedRoutes,Stalled,ArrivalMisses,ProviderErrors,Interrupted,OtherErrors;
+    public double RouteSeconds;
     public double Average=>Moving>0?Distance/Moving:0;
 
     public void Add(MovementTotals s)
@@ -54,6 +56,9 @@ internal sealed class MovementTotals
         Riding+=s.Riding;RideY+=s.RideY;Flying+=s.Flying;FlyY+=s.FlyY;
         MountDelay+=s.MountDelay;TakeoffDelay+=s.TakeoffDelay;LandingDelay+=s.LandingDelay;
         Mounts+=s.Mounts;Takeoffs+=s.Takeoffs;Landings+=s.Landings;
+        TimedRoutes+=s.TimedRoutes;RouteSeconds+=s.RouteSeconds;RetriedRoutes+=s.RetriedRoutes;
+        Stalled+=s.Stalled;ArrivalMisses+=s.ArrivalMisses;ProviderErrors+=s.ProviderErrors;
+        Interrupted+=s.Interrupted;OtherErrors+=s.OtherErrors;
         Arrived+=s.Arrived;Failed+=s.Failed;Recovered+=s.Recovered;Teleports+=s.Teleports;
     }
 
@@ -135,10 +140,13 @@ internal sealed class MovementHistory
 internal sealed class MovementMeter
 {
     private MovementSample previous;
-    private bool seeded;
+    private bool seeded,recording;
     private long mountedAt,mountingAt,landingAt,teleportAt;
     private readonly Dictionary<string,MovementTotals> session=[];
-    private readonly Dictionary<string,(DateTimeOffset? Success,string Failure,int Recoveries)> receipts=[];
+    private enum Cause { None, Progress, Arrival, Provider, Interrupted, Other }
+    private readonly record struct Receipt(long Sequence,DateTimeOffset? Arrival,Cause Error,int Recoveries,
+        bool Active,long Seen,long? Started);
+    private readonly Dictionary<string,Receipt> receipts=[];
     internal MovementTotals All {get;}=new();
     internal MovementSample Current=>previous;
     internal bool HasReading {get;private set;}
@@ -164,39 +172,92 @@ internal sealed class MovementMeter
     }
     internal void Break()
     {
-        seeded=false;HasReading=false;Speed=Idle=0;State="Unavailable";
+        receipts.Clear();recording=false;seeded=false;HasReading=false;Speed=Idle=0;State="Unavailable";
         previous=default;mountedAt=mountingAt=landingAt=teleportAt=0;
     }
-    internal void Route(MtrStatus row,int day,MovementHistory history,bool record)
+    // Keep only fixed categories. Even unsanitized third-party errors never enter the journal.
+    private static Cause Classify(string? error)=>error switch
     {
-        var fresh=(row.LastSuccess,row.Error,row.Recoveries);
-        bool seen=receipts.TryGetValue(row.Plugin,out var prior);
-        receipts[row.Plugin]=fresh;
-        if(!record || !seen || prior==fresh)return;
-        int arrival=row.LastSuccess!=null && row.LastSuccess!=prior.Success?1:0;
-        int failed=!string.IsNullOrEmpty(row.Error) && row.Error!=prior.Failure?1:0;
-        int recovered=Math.Max(0,row.Recoveries-prior.Recoveries);
-        if(arrival+failed+recovered==0)return;
-        void Apply(MovementTotals t){t.Arrived+=arrival;t.Failed+=failed;t.Recovered+=recovered;}
-        Apply(All);Apply(MovementHistory.Get(session,row.Plugin));
-        Apply(history.Day(day,row.Plugin));Apply(MovementHistory.Get(history.Lifetime,row.Plugin));
+        null or ""=>Cause.None,
+        "Route stalled" or "No progress towards destination"=>Cause.Progress,
+        "Stopped outside arrival radius"=>Cause.Arrival,
+        "Route interrupted"=>Cause.Interrupted,
+        "MappingTheRealm disconnected" or "Provider rejected route" or "Provider stop unavailable" or
+            "Stop pending. Check MappingTheRealm." or "Stop unconfirmed. Check MappingTheRealm."=>Cause.Provider,
+        _=>Cause.Other
+    };
+
+    internal void Route(MtrStatus row,int day,MovementHistory history,bool record,long? nowMs=null,DateTimeOffset? utc=null)
+    {
+        string id=row.Plugin;
+        if(string.IsNullOrEmpty(id) || !MovementHistory.ValidId(id))return;
+        if(!record || row.Sequence<0 || row.Recoveries<0){receipts.Remove(id);return;}
+        long now=nowMs??Environment.TickCount64;
+        var cause=Classify(row.Error);
+        bool active=row.Navigating && row.Owns && !row.Paused && row.Sequence>0 && cause==Cause.None;
+        // Background polls are normally 3.5 seconds apart. Rebaseline silently after
+        // missing a poll, a plugin reload, a counter reset or a backward timestamp.
+        bool connected=receipts.TryGetValue(id,out var prior) && now>=prior.Seen && now-prior.Seen<=5500 &&
+            row.Sequence>=prior.Sequence && row.Recoveries>=prior.Recoveries &&
+            (prior.Arrival==null || row.LastSuccess>=prior.Arrival);
+        bool next=connected && row.Sequence>prior.Sequence;
+        long? started=active && connected ? next ? now : prior.Active ? prior.Started : null : null;
+        receipts[id]=new(row.Sequence,row.LastSuccess,cause,row.Recoveries,active,now,started);
+        if(!connected)return;
+        bool arrival=row.LastSuccess!=null && row.LastSuccess!=prior.Arrival;
+        bool failed=cause!=Cause.None && (next || cause!=prior.Error);
+        bool retried=next && row.Retries>0;
+        int recovered=row.Recoveries-prior.Recoveries;
+        if(!arrival && !failed && !retried && recovered==0)return;
+        double seconds=0;
+        if(arrival && row.LastSuccess is {} end && !next && prior.Active && prior.Started is {} begin &&
+            !row.Navigating && !row.Paused && cause==Cause.None)
+        {
+            // Subtract the delay since the client's confirmed LastSuccess instead of
+            // counting the entire final poll interval. Ignore stale clocks and outliers.
+            double lag=((utc??DateTimeOffset.UtcNow)-end).TotalMilliseconds;
+            if(lag>=0 && lag<=now-prior.Seen && now-begin-lag is >0 and <=3600000)
+                seconds=(now-begin-lag)/1000d;
+        }
+        void Apply(MovementTotals t)
+        {
+            if(arrival)t.Arrived++;
+            if(seconds>0){t.TimedRoutes++;t.RouteSeconds+=seconds;}
+            if(retried)t.RetriedRoutes++;
+            t.Recovered+=recovered;
+            if(!failed)return;
+            t.Failed++;
+            switch(cause)
+            {
+                case Cause.Progress:t.Stalled++;break;
+                case Cause.Arrival:t.ArrivalMisses++;break;
+                case Cause.Provider:t.ProviderErrors++;break;
+                case Cause.Interrupted:t.Interrupted++;break;
+                default:t.OtherErrors++;break;
+            }
+        }
+        Apply(All);Apply(MovementHistory.Get(session,id));
+        Apply(history.Day(day,id));Apply(MovementHistory.Get(history.Lifetime,id));
     }
 
     internal void Observe(MovementSample p,int day,MovementHistory history,bool record)
     {
         var old=previous;previous=p;
+        bool include=record && recording;
+        recording=record;
+        if(!include)mountedAt=mountingAt=landingAt=teleportAt=0;
         var dt=(p.Milliseconds-old.Milliseconds)/1000d;
         HasReading=false;Speed=0;
         State=p.Has(MovementFlags.Loading)?"Loading":p.Has(MovementFlags.Forced)?"Forced movement":"Sampling";
         bool consecutive=seeded && dt>0 && dt<=1.25;
         seeded=true;
-        if(p.Has(MovementFlags.Teleport))teleportAt=p.Milliseconds;
+        if(record && p.Has(MovementFlags.Teleport))teleportAt=p.Milliseconds;
         if(!consecutive || !p.Valid || !old.Valid || p.Zone!=old.Zone)
         {
             bool loaded=consecutive && p.Has(MovementFlags.Loading);
-            bool teleported=teleportAt!=0 && p.Milliseconds-teleportAt<=12000 && (loaded || p.Zone!=old.Zone);
+            bool teleported=consecutive && teleportAt!=0 && p.Milliseconds>teleportAt && p.Milliseconds-teleportAt<=12000 && (loaded || p.Zone!=old.Zone);
             if(teleported)teleportAt=0;
-            if(record && (loaded || teleported))
+            if(include && (loaded || teleported))
             {
                 void Transition(MovementTotals t){if(loaded)t.Loading+=dt;if(teleported)t.Teleports++;}
                 Transition(All);Transition(MovementHistory.Get(session,old.Owner??""));
@@ -222,6 +283,7 @@ internal sealed class MovementMeter
             p.Has(MovementFlags.Flight)?"Flying":p.Has(MovementFlags.Mounted)?"Mounted":
             p.Has(MovementFlags.Sprint)?"Sprinting":p.Has(MovementFlags.Jog)?"Jogging":
             Speed<=3.5?"Walking":"Running";
+        if(!record)return;
         double mount=0,takeoff=0,landing=0;
         if(p.Has(MovementFlags.Mounting) && mountingAt==0)mountingAt=p.Milliseconds;
         if(p.Has(MovementFlags.Landing) && landingAt==0)landingAt=p.Milliseconds;
@@ -234,7 +296,7 @@ internal sealed class MovementMeter
         if(!p.Has(MovementFlags.Flight) && old.Has(MovementFlags.Flight) && landingAt>0)
             landing=(p.Milliseconds-landingAt)/1000d;
         if(!p.Has(MovementFlags.Landing))landingAt=0;
-        if(!record)return;
+        if(!include)return;
         All.Sample(p,Moving,delta,dt,Idle,mount,takeoff,landing);
         MovementHistory.Get(session,p.Owner).Sample(p,Moving,delta,dt,Idle,mount,takeoff,landing);
         history.Day(day,p.Owner).Sample(p,Moving,delta,dt,Idle,mount,takeoff,landing);

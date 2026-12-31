@@ -46,7 +46,13 @@ public sealed partial class MainWindow
         SafeText($"Mount transition {Per(t.MountDelay,t.Mounts,"s")} · Mount to flight {Per(t.TakeoffDelay,t.Takeoffs,"s")}");
         SafeText($"Landing transition {Per(t.LandingDelay,t.Landings,"s")} · Observed teleports {t.Teleports}");
         Highlight("Route reports");
-        SafeText($"{t.Arrived} arrivals · {t.Failed} failure signals · {t.Recovered} recoveries");
+        SafeText($"{t.Arrived} arrivals · {t.Recovered} recovery attempts · {t.RetriedRoutes} observed route retries");
+        SafeText($"Average travel time {Per(t.RouteSeconds,t.TimedRoutes,"s")} · {t.TimedRoutes} timed routes");
+        if(days!=0 && priorMetrics.TimedRoutes>0)
+            SafeText($"Previous {days} day period · {Per(priorMetrics.RouteSeconds,priorMetrics.TimedRoutes,"s")} per timed route");
+        SafeText("Timing starts at the first observed active sample of a new route and ends at its confirmed arrival. Pauses, observation gaps and replaced routes are excluded.");
+        SafeText($"{t.Failed} failure signals · {t.Stalled} stalled or no progress · {t.ArrivalMisses} outside arrival range");
+        SafeText($"{t.ProviderErrors} provider errors · {t.Interrupted} interrupted · {t.OtherErrors} other causes");
         SafeText("Estimates use observed position changes. Unexplained time starts after three stationary seconds on a path outside known restrictions. Combat, crafting and loading are excluded. Missing samples are shown as a dash.");
         SafeText("Arrival and error counters reflect changes reported by navigation clients. They cannot prove a successful interaction. Manual includes movement without an active Sentinel path.");
         if(!Applied.Movement.RecordStatistics)SafeText("Statistics are off for inherited settings. Live speed remains available.");

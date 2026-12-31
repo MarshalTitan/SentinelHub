@@ -33,6 +33,16 @@ internal static partial class Program
                 Check(config.Page==HubPage.Navigation && ImGui.GetDrawData().TotalVtxCount>0,"Navigation screen");
                 count++;
             }
+            Set("movementTab",1);
+            for(int scope=0;scope<=10;scope++)
+            {
+                Set("movementScope",scope);
+                Frame(w,new(640,780),1);
+                Check(journal.Travel.Overrides.Count==0 && journal.Travel.Movement.ShowMonitor &&
+                    ImGui.GetDrawData().TotalVtxCount>0,"Reviewing a route scope must preserve inherited preferences");
+                count++;
+            }
+            Set("movementScope",0);
             foreach(bool mini in new[]{true,false})
             foreach(bool locked in new[]{true,false})
             {

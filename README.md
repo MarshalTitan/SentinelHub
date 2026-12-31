@@ -1,6 +1,10 @@
 # Sentinel Hub
 
-## Movement and diagnostics · 0.24.0.0
+## Movement and diagnostics · 0.24.0.1
+
+The scope selector shows the options each route actually uses. Guidance, preview and scheduling clients explain which plugin controls travel. Exchange supports monitoring its approved external teleport. Inactive override values are preserved.
+
+Movement Performance compares observed route duration, retry counts and broad failure categories. Timing requires a matched start and confirmed arrival for the same route. A missed sample, route change or pause can prevent a timing observation.
 
 Open Navigation and choose a section using the selector at the top. The original owner controls and MappingTheRealm dependency checks remain on **Navigation and ownership**.
 
