@@ -5,6 +5,7 @@ using SentinelCore.Navigation;
 using SentinelHub.Configuration;
 using SentinelHub.Ecosystem;
 using SentinelHub.Profiles;
+using SentinelHub.TreasureMaps;
 
 namespace SentinelHub.UI;
 
@@ -24,10 +25,14 @@ public sealed partial class MainWindow
     private string navigationResult="";
     private Action? requestNavigation;
 
-    internal void BindNavigation(PluginDiscovery discovery)
+    internal void BindNavigation(PluginDiscovery discovery, TreasureController treasures)
     {
-        provider=new(Plugin.Pi,"SentinelHub",()=>Plugin.Client.TerritoryType,()=>Plugin.Objects.LocalPlayer?.Position,previewOnly:true);
+        provider=new(Plugin.Pi,"SentinelHub",()=>Plugin.Client.TerritoryType,()=>Plugin.Objects.LocalPlayer?.Position)
+            { AllowReplay=false };
         deskCleanup.Push(provider.Dispose);
+        var pilot = new TreasureFlightPilot(provider, TreasureTravelPreferences, DirectInput);
+        deskCleanup.Push(pilot.Dispose);
+        treasures.Flight = new TreasureFlight(pilot);
         BindMovement();
         discovery.NavigationProbe=()=>connection is {} status ? ProbeNavigation(status) : Response.Unknown;
         sharedPreferences=JsonSerializer.Serialize(config.Navigation);
@@ -70,6 +75,7 @@ public sealed partial class MainWindow
     internal void TickNavigation(bool visible,bool refreshRequested)
     {
         if(provider==null)return;
+        if(provider.Owns)provider.Tick(); // Also drain an asynchronous stop with all windows closed.
         long now=Environment.TickCount64;
         var action=requestNavigation;requestNavigation=null;
         try
@@ -155,14 +161,17 @@ public sealed partial class MainWindow
     private void StopSentinel()
     {
         // Every caller cancels using its own IPC context. Do not use MTR's global stop command.
-        var active=routes.Where(r=>r.Owns || r.Pending || r.Paused).ToArray();
-        int stopped=0;
+        var active=routes.Where(r=>r.Plugin!="SentinelHub" && (r.Owns || r.Pending || r.Paused)).ToArray();
+        // Hub may own the reservation before the first local flight leg is visible.
+        bool own=provider?.Snapshot.Owns==true;
+        int stopped=own && provider!.Control("stop") ? 1 : 0;
         foreach(var r in active)
         {
             try{if(MtrNavigation.Send(Plugin.Pi,r.Plugin,"stop"))stopped++;}
             catch{ /* Continue to the other owners even when one has unloaded. */ }
         }
-        navigationResult=active.Length==0?"No Sentinel routes found.":$"Stop accepted by {stopped} of {active.Length} Sentinel workflows.";
+        int total=active.Length+(own?1:0);
+        navigationResult=total==0?"No Sentinel routes found.":$"Stop accepted by {stopped} of {total} Sentinel workflows.";
     }
 
     private void DrawNavigation()

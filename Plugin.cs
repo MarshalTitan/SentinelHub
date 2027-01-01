@@ -193,7 +193,7 @@ public sealed partial class Plugin : IDalamudPlugin
         operationsIpc.BindTreasure(Pi, treasures.QueueHint, faults);
         readiness.ActionSubmitted += timeline.ActionRequest;
         window.BindDesk();
-        window.BindNavigation(discovery);
+        window.BindNavigation(discovery, treasures);
         windows.AddWindow(window);
         windows.AddWindow(treasureWindow);
         windows.AddWindow(deathWindow);

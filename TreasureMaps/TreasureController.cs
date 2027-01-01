@@ -43,10 +43,16 @@ public sealed class TreasureController : IDisposable
     private long shareAllowedAt, teleportAllowedAt;
     private TreasureTeleportHint? teleportHint;
     private TreasureQuote preview;
+    private TreasureEntry? flyingTo;
+    private TreasureFlightView? flightView;
+    private int flightPvPEpoch, stopFlight;
+    internal ITreasureFlight? Flight { get; set; }
+    internal bool Flying => flyingTo != null;
     internal ITreasureTeleport? Travel { get; set; }
     internal Action<string>? TeleportError { get; set; }
     private volatile int activeEpoch;
     private string? characterKey;
+    private ulong flightCharacter;
     private TreasureOwner? self;
     private long saveAt, undoUntil, addedUntil, shownAt, retryAt, retryUntil, viewDue;
     private OwnTreasureMap? pendingView;
@@ -97,7 +103,14 @@ public sealed class TreasureController : IDisposable
     {
         var generation = Volatile.Read(ref pvpEpoch);
         // A click in PvP must never become a delayed send after leaving it.
-        var travel = request.Action is TreasureAction.Teleport or TreasureAction.PreviewTeleport;
+        if (request.Action == TreasureAction.StopFlight)
+        {
+            // Cancellation must not compete with incoming chat for queue space.
+            if (View.Flight?.EntryId == request.EntryId) Interlocked.Exchange(ref stopFlight, 1);
+            return;
+        }
+        var travel = request.Action is TreasureAction.Teleport or TreasureAction.PreviewTeleport
+            or TreasureAction.TeleportAndFly or TreasureAction.PreviewFlight;
         Publish(new(activeEpoch, WorkKind.Action, Request: request, PvPEpoch: generation,
             RequestedInPvP: (travel || request.Action == TreasureAction.Share) && client.IsPvP,
             RequestedAt: travel ? clock() : 0, FromTerritory: travel ? client.TerritoryType : 0));
@@ -147,7 +160,7 @@ public sealed class TreasureController : IDisposable
     public void Tick()
     {
         // Disabled and unchanged enabled sessions read no game state, clocks, metadata or inventory.
-        if (disposed || !sessionDirty && !configureDirty && Volatile.Read(ref pending) == 0 && saveAt == 0 && undoUntil == 0 && retryUntil == 0 && viewDue == 0) return;
+        if (disposed || !sessionDirty && !configureDirty && Volatile.Read(ref pending) == 0 && saveAt == 0 && undoUntil == 0 && retryUntil == 0 && viewDue == 0 && !Flying) return;
         if (!framework.IsInFrameworkUpdateThread) return;
         var now = clock();
         var changed = false;
@@ -156,6 +169,7 @@ public sealed class TreasureController : IDisposable
         else if (retryUntil != 0 && now >= retryAt) { sessionDirty = true; retryAt = now + 500; }
         if (sessionDirty)
         {
+            EndFlight();
             sessionDirty = false; Flush(); queue.Detach(); characterKey = null; self = null; notice = "";
             addedItem = 0; addedUntil = 0; shownAt = 0; undoUntil = 0; decipherHandled = false; pendingView = null; viewDue = 0; shareAllowedAt = 0;
             teleportHint = null; teleportAllowedAt = 0; preview = default;
@@ -176,7 +190,7 @@ public sealed class TreasureController : IDisposable
         {
             configureDirty = false;
             detection.SetEnabled(settings.Enabled && settings.DetectDeciphered && characterKey is not null);
-            if (!settings.Enabled) { Interlocked.Increment(ref epoch); activeEpoch = epoch; undoUntil = 0; teleportHint = null; queue.ClearTransient(); pendingView = null; viewDue = 0; }
+            if (!settings.Enabled) { EndFlight(); Interlocked.Increment(ref epoch); activeEpoch = epoch; undoUntil = 0; teleportHint = null; queue.ClearTransient(); pendingView = null; viewDue = 0; }
             changed = true;
         }
         var processed = 0;
@@ -194,6 +208,7 @@ public sealed class TreasureController : IDisposable
             if (settings.Enabled && settings.DetectDeciphered && settings.OpenWhenViewed && viewed is not null)
             { try { Open(viewed.Location); } catch { notice = "The world map could not be opened right now."; } changed = true; }
         }
+        if (Flying) changed |= AdvanceFlight(now);
         if (saveAt != 0 && now >= saveAt) Flush();
         if (changed) Rebuild(now);
     }
@@ -238,7 +253,8 @@ public sealed class TreasureController : IDisposable
                 if (settings.AddOwnMap && self is not null) queue.Add(self, own.Location, DateTimeOffset.UtcNow, settings.MaximumEntries);
                 return true;
             case WorkKind.Action:
-                if (work.Request.Action is TreasureAction.Teleport or TreasureAction.PreviewTeleport)
+                if (work.Request.Action is TreasureAction.Teleport or TreasureAction.PreviewTeleport
+                    or TreasureAction.TeleportAndFly or TreasureAction.PreviewFlight)
                     return Teleport(work, now);
                 if (work.Request.Action == TreasureAction.Share && (work.RequestedInPvP || work.PvPEpoch != Volatile.Read(ref pvpEpoch)))
                 { notice = "Party flag sharing is unavailable during PvP or a PvP transition."; return true; }
@@ -297,15 +313,17 @@ public sealed class TreasureController : IDisposable
     }
     private bool Teleport(Work work, long now)
     {
-        bool click = work.Request.Action == TreasureAction.Teleport;
+        if (Flying) return false;
+        bool fly = work.Request.Action is TreasureAction.TeleportAndFly or TreasureAction.PreviewFlight;
+        bool click = work.Request.Action is TreasureAction.Teleport or TreasureAction.TeleportAndFly;
         var id = work.Request.EntryId;
         var entry = queue.Entries.FirstOrDefault(e => e.Id == id);
         if (entry == null || now < teleportAllowedAt) return false;
-        if (!click && teleportHint is { } shown && shown.EntryId == id && shown.Until > now) return false;
+        if (!click && teleportHint is { } shown && shown.EntryId == id && shown.IsFlight == fly && shown.Until > now) return false;
 
         bool Feedback(string message, bool failed = true)
         {
-            teleportHint = new(id, message, now + 5000, click);
+            teleportHint = new(id, message, now + 5000, click, fly);
             if (click)
             {
                 notice = message;
@@ -326,23 +344,87 @@ public sealed class TreasureController : IDisposable
                 return Feedback("This saved flag is unavailable in current game data.");
             if (Travel is not { } travel) return Feedback("Teleport services are not ready.");
             // Always re-read attunement, cost and permissions, even after a preview.
-            var quote = travel.Quote(entry.Location);
+            bool local = fly && entry.Location.TerritoryId == work.FromTerritory;
+            if (fly)
+            {
+                if (Flight == null) return Feedback("Treasure flight is unavailable.");
+                if (Flight.Check(entry.Location) is { } reason) return Feedback(reason);
+            }
+            var quote = local ? new TreasureQuote(0, 0, "Fly directly to the flag · No teleport cost")
+                              : travel.Quote(entry.Location);
             if (!click)
             {
                 preview = quote;
-                return Feedback(quote.Text);
+                return Feedback(fly && !local && quote.Id != 0 ? quote.Text + " · Then fly to the flag" : quote.Text);
             }
-            if (quote.Id == 0) return Feedback(quote.Text);
-            if (teleportHint is { IsResult: false } hint && hint.EntryId == id && hint.Until > now &&
+            if (!local && quote.Id == 0) return Feedback(quote.Text);
+            if (teleportHint is { IsResult: false } hint && hint.EntryId == id && hint.IsFlight == fly && hint.Until > now &&
                 (preview.Id != quote.Id || preview.Fare < quote.Fare))
                 return Feedback("Destination or fare changed. Check the new quote and click again. " + quote.Text);
 
+            if (fly)
+            {
+                // Reserve the entire trip before spending any gil. A failed reservation
+                // never degrades silently to a paid teleport.
+                flyingTo = entry;
+                flightCharacter = player.ContentId;
+                flightPvPEpoch = work.PvPEpoch;
+                if (Flight!.Begin(entry.Location, !local, now) is { } blocked)
+                {
+                    EndFlight();
+                    return Feedback(blocked);
+                }
+            }
             teleportAllowedAt = now + 2000;
-            return travel.Send(quote.Id)
-                ? Feedback("Teleport requested · " + quote.Text, false)
-                : Feedback("Teleport unavailable. Stand still and check that Teleport is ready.");
+            if (!local && !travel.Send(quote.Id))
+            {
+                EndFlight();
+                return Feedback("Teleport unavailable. Stand still and check that Teleport is ready.");
+            }
+            return Feedback(local ? quote.Text : "Teleport requested · " + quote.Text, false);
         }
-        catch { return Feedback("Could not confirm teleport. Check the game before trying again."); }
+        catch
+        {
+            EndFlight();
+            return Feedback("Could not confirm travel. Check the game before trying again.");
+        }
+    }
+
+    private bool AdvanceFlight(long now)
+    {
+        var entry = flyingTo!;
+        string? result;
+        try
+        {
+            if (Interlocked.Exchange(ref stopFlight, 0) != 0 || !queue.Entries.Contains(entry))
+                result = "Treasure flight stopped.";
+            else if (sessionDirty || !client.IsLoggedIn || client.IsPvP || client.IsGPosing ||
+                Volatile.Read(ref pvpEpoch) != flightPvPEpoch ||
+                player.IsLoaded && player.ContentId != 0 && flightCharacter != player.ContentId)
+                result = "Treasure flight stopped because the game session changed.";
+            else if ((result = Flight!.Tick(now)) == null)
+            {
+                var status = Flight.Status;
+                if (flightView?.Status == status) return false;
+                flightView = new(entry.Id, status);
+                return true;
+            }
+        }
+        catch { result = "Treasure flight interrupted. Check MappingTheRealm."; }
+        EndFlight();
+        notice = result;
+        teleportHint = new(entry.Id, notice, now + 5000, true, true);
+        try { TeleportError?.Invoke(notice); } catch { /* Visible on the Hub page. */ }
+        return true;
+    }
+
+    private void EndFlight()
+    {
+        if (flyingTo == null) return;
+        flyingTo = null;
+        flightView = null;
+        Interlocked.Exchange(ref stopFlight, 0);
+        try { Flight?.Stop(); } catch { /* The navigation owner also stops on disposal. */ }
     }
 
     private bool Open(TreasureLocation location)
@@ -396,13 +478,14 @@ public sealed class TreasureController : IDisposable
     private void Dirty(long now) { if (saveAt == 0) saveAt = now + 300; }
     private void Flush() { if (saveAt == 0) return; saveAt = 0; save(); }
     private void Rebuild(long now) => View = new(characterKey is not null && settings.Enabled, queue.Entries,
-        queue.Current, queue.CanUndo(now), detection.Status, notice) { TeleportHint = teleportHint };
+        queue.Current, queue.CanUndo(now), detection.Status, notice) { TeleportHint = teleportHint, Flight = flightView };
     public void Dispose()
     {
         if (disposed) return; disposed = true; Interlocked.Increment(ref epoch);
         chat.ChatMessage -= OnChat; inventory.ItemAddedExplicit -= OnAdded; inventory.ItemRemovedExplicit -= OnRemoved;
         client.Login -= OnSession; client.Logout -= OnLogout;
         client.EnterPvP -= OnPvPBoundary; client.LeavePvP -= OnPvPBoundary;
+        EndFlight();
         detection.Dispose(); Flush(); while (incoming.TryDequeue(out _)) { } pending = 0;
         queue.Detach(); View = TreasureView.Empty;
     }

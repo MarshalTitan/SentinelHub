@@ -1,4 +1,4 @@
-# Treasure Maps · 0.24.0.3
+# Treasure Maps · 0.24.0.4
 
 Treasure Maps is an optional Hub page with an independent floating queue. New installations start with it turned off. Updates keep your saved settings and unfinished maps.
 
@@ -12,7 +12,7 @@ Each location retains its exact territory ID, **specific map ID**, raw signed co
 - **Teleport** requests a single native teleport to the nearest eligible aetheryte on the selected map. Hover to see its name and quoted gil fare. Normal teleport costs and in-game prompts may apply. Travel never shares, completes or reorders a map.
 - **Share** restores the selected flag without opening the world map, then submits the fixed native chat-box command `/p <flag>` once from an explicit click. A valid normal or cross-world party, confirmed flag readback, login, usable chat and non-PvP state are required. A shared 1.5-second cooldown prevents double-click spam. If the flag is restored but the command binding is unavailable, Hub copies the fixed command for manual sending; changing the flag before sending changes its target. Unavailable chat/party, mismatched coordinates or a PvP transition sends nothing. A void native return establishes submission to the client only, not server delivery.
 - **Complete** immediately removes the entry on the next framework update; the next map moves up. **Undo Complete** restores its identity and previous index for 15 seconds. Only one Undo slot exists in RAM.
-- Every row in both views offers **Teleport**, **Share**, **Complete** and **More...**. The Hub page retains visible **Up/Down arrows**; the floating queue uses draggable links and the More menu instead. Controls wrap onto another line at narrow widths. Up is disabled on the first row; Down is disabled on the final row. Reordering uses the existing persisted character queue, so Next Map always opens its current first entry.
+- Every row in both views offers a travel action (**Teleport** by default), **Share**, **Complete** and **More...**. The Hub page retains visible **Up/Down arrows**; the floating queue uses draggable links and the More menu instead. Controls wrap onto another line at narrow widths. Up is disabled on the first row; Down is disabled on the final row. Reordering uses the existing persisted character queue, so Next Map always opens its current first entry.
 - Both views place Next Map beside the heading and the clickable, draggable blue location link beside the owner when they fit; narrower layouts wrap without hiding actions. Adjust **Floating queue background opacity** and **Floating map card opacity** independently (20–100%) below Show/Hide Floating Queue in Hub. Card opacity defaults to 85%; text, links, controls and menu styling are unaffected. The floating Modern 2 header is 42 logical pixels tall, and the window has no outer border. Routine action notices are shown in the full Hub page only; the floating queue retains Undo Complete.
 - **More...** offers Delete, Move Up, Move Down and Add another in an independent native ImGui popup. Menu items size to their labels and ImGui repositions the popup inside the viewport. Delete creates no completion record. Add another supports an intentional second map from the same owner at the same location. The floating view includes all unfinished rows in its scroll area, with the same actions as Hub; only receipt timestamps are omitted for compactness.
 - Clear Entire Queue requires confirmation and affects only the active character. There is no completed-map archive.
@@ -26,6 +26,16 @@ Hub compares horizontal distances from the saved flag using unrounded coordinate
 Hub checks **Navigation → Travel preferences** for aetheryte use, excluded IDs, maximum cost and minimum gil reserve. It uses the quoted fare before any ticket savings. A blocked fare stops the request. If the destination changes or the price increases during a live preview, review the new quote before trying again.
 
 Capturing or deciphering maps never requests travel. A hover only requests a quote. Combat, duties, PvP, loading, other active Sentinel workflows and stale requests prevent dispatch. A rejected or interrupted trip never retries automatically. A successful request still needs the game to finish the cast. Hub leaves the queue and world map alone.
+
+## Teleport + Fly
+
+Choose **… → Teleport + Fly** on one map, or enable **Fly after teleport** under **Treasure Maps → Queue settings**. It starts off and persists across restarts. When enabled, both queues offer **Teleport + Fly** on the card and **Teleport only** under **…**. Hover over either action to check it. You must click to start a trip.
+
+- Install and enable MappingTheRealm 2 and allow mounts and flight in Hub travel preferences. Pick a mount or allow Mount Roulette. Flight must be unlocked at the destination.
+- On the same map, Hub flies directly without requiring an aetheryte or paying a fare. Outside the zone, Hub reserves navigation before requesting one native teleport. Normal gil costs apply. Flight access and landing terrain can only be checked after arriving. If flight fails, the teleport fare still applies.
+- Hub waits for the exact destination territory, map and navigation mesh. It checks for a reachable, landable surface within three world units of the original flag. Map links contain no elevation. A cave or another surface beneath an overhang may require manual adjustment.
+- Hub confirms mounting and takeoff, flies above the flag, then checks the surface again before descending. With **Land and dismount** set to **Avoid**, Hub stops above the flag instead. No automatic digging, sharing, queue completion or next trip.
+- **Stop flight**, **Navigation → Stop Sentinel movement**, manual movement or removing the selected entry cancels the route. The game may still complete an accepted teleport. A failed or interrupted flight never resumes on its own. Combat, PvP, duty restrictions and logout stop travel.
 
 ## Queue links and icon menus (0.8.1.1)
 
@@ -118,3 +128,6 @@ The public print API is not a party-send API. The bounded alternative uses curre
 
 The floating Modern 2 queue uses Core 0.4.1.4's opt-in `HidePrimaryNavigation` layout. No rail child or separator is drawn; the entire body width is available to the map list beneath the original header. The main Hub keeps the standard navigation rail. All cards, actions, menu/drag behavior, scrollability, Classic selection, visibility and saved geometry remain unchanged. Native regression tests assert the full-width content child, absence of the rail and existing minimize/expand/X/persistence flows at four UI scales and both motion settings.
 
+### Supervised flight checks
+
+Use one local and one distant outdoor flag. Check the quote, ticket prompt, cast, loading delay, chosen mount, takeoff, descent and final position in game. Verify the local trip spends no gil. Repeat with flight locked, landing disabled, a building mesh and a second route owner. Try **Stop flight** before and after zoning and while airborne. Confirm manual movement, combat, logout and removing the map release the route. Verify no automatic retries, digging, completion or extra fare.

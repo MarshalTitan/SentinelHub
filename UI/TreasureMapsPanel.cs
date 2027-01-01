@@ -14,6 +14,7 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
     private readonly Func<ImFontPtr> icons = iconFont ?? (() => UiBuilder.IconFont);
     private bool confirmClear;
     private Guid hoveredTeleport;
+    private bool hoveredFlight;
     private int lastHoverFrame;
     private long previewAfter;
     private static readonly Dictionary<FontAwesomeIcon, string> Glyphs = new[] { FontAwesomeIcon.GripVertical, FontAwesomeIcon.MapMarkerAlt,
@@ -23,7 +24,7 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
     private (nint Font, nint Icons, float Size, float Spacing) captionKey;
     private TreasureEntry[]? presentedEntries;
     private CardVisual[] presented = [];
-    private (float Width, float Size, float Scale, nint Font, nint Icons, Vector2 Padding, Vector2 Spacing, float Inner, bool Compact) presentationKey;
+    private (float Width, float Size, float Scale, nint Font, nint Icons, Vector2 Padding, Vector2 Spacing, float Inner, bool Compact, bool Fly) presentationKey;
     public void Draw()
     {
         Toggle("Enable Treasure Maps", settings.Enabled, value => settings.Enabled = value);
@@ -42,6 +43,8 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
         DrawCardOpacity();
         ImGui.Separator(); Queue(v, false); ImGui.Separator();
         ImGui.TextWrapped("Queue settings");
+        Toggle("Fly after teleport", settings.FlyAfterTeleport, value => settings.FlyAfterTeleport = value);
+        ImGui.TextWrapped("Teleport + Fly uses MappingTheRealm to fly to the flag. In the same zone, it skips the teleport and fare. Use the row's More menu for the other travel option.");
         Toggle("Automatically detect deciphered maps", settings.DetectDeciphered, value => settings.DetectDeciphered = value);
         Toggle("Show location after deciphering", settings.OpenAfterDecipher, value => settings.OpenAfterDecipher = value);
         Toggle("Show location when viewing a deciphered map", settings.OpenWhenViewed, value => settings.OpenWhenViewed = value);
@@ -51,7 +54,7 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
         var maximum = settings.MaximumEntries; ImGui.SetNextItemWidth(-1);
         if (ImGui.SliderInt("##TreasureMaximum", ref maximum, 5, 200)) { settings.MaximumEntries = maximum; changed(); save(); }
         ImGui.TextWrapped("Maximum queued entries (existing entries are never evicted)");
-        ImGui.TextWrapped("Click a location to open its flag. Hover over Teleport to check the nearest available aetheryte and gil cost.");
+        ImGui.TextWrapped("Click a location to open its flag. Hover over a travel action to check the destination and gil cost.");
         ImGui.TextWrapped("Chat capture pauses in PvP. Share restores the selected flag and submits /p <flag> to Party chat without opening the map. If submission is unavailable, paste the prepared command manually when prompted.");
         ImGui.TextWrapped("Repeated flags from one owner are ignored. Different owners remain independent. Use Add another for a second map at the same location.");
         if (Button("Clear Entire Queue...")) confirmClear = true;
@@ -114,6 +117,17 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
     }
     private void QueueBody(TreasureView v, bool compact)
     {
+        if (v.Flight is { } flight)
+        {
+            if (ImGui.Button("Stop flight###Stop flight")) request(new(TreasureAction.StopFlight, flight.EntryId));
+            if (ImGui.GetContentRegionAvail().X >= ImGui.GetItemRectSize().X + ImGui.GetStyle().ItemSpacing.X + ImGui.CalcTextSize(flight.Status).X)
+            {
+                ImGui.SameLine();
+                ImGui.AlignTextToFramePadding();
+            }
+            ImGui.TextWrapped(flight.Status);
+            ImGui.Separator();
+        }
         var nextInline = QueueHeading(v);
         if (!v.Available) ImGui.TextWrapped("Log in and enable Treasure Maps to use this character's queue.");
         ImGui.BeginDisabled(!v.Available);
@@ -150,7 +164,7 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
                 ? start + new Vector2(width - pad - layout.ActionsWidth, pad + (layout.ContentHeight - ImGui.GetFrameHeight()) / 2)
                 : start + new Vector2(pad, pad + layout.LinkHeight + 10 * UiScale);
             ImGui.SetCursorScreenPos(actions);
-            RowActions(entry, i, v.Entries.Length, end.X - pad, compact);
+            RowActions(entry, i, v.Entries.Length, end.X - pad, compact, v.Flight?.EntryId);
             ImGui.SetCursorScreenPos(new(start.X, end.Y + Math.Max(0, 10 * UiScale - ImGui.GetStyle().ItemSpacing.Y)));
             ImGui.Dummy(Vector2.Zero); ImGui.PopID();
         }
@@ -169,14 +183,31 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
         if (!compact && v.Notice.Length > 0) { ImGui.Spacing(); ImGui.TextWrapped(v.Notice); }
         ImGui.EndDisabled();
     }
-    internal void RowActions(TreasureEntry entry, int index, int count, float right, bool compact = false)
+    private string TravelLabel(float available) => !settings.FlyAfterTeleport ? "Teleport" :
+        ControlWidth("Teleport + Fly", FontAwesomeIcon.LocationArrow) <= available ? "Teleport + Fly" : "TP + Fly";
+
+    internal void RowActions(TreasureEntry entry, int index, int count, float right, bool compact = false, Guid? activeFlight = null)
     {
             var first = true;
             var left = ImGui.GetCursorScreenPos().X;
-            if (ActionControl("Teleport", FontAwesomeIcon.LocationArrow, right, ref first, left: left))
-                request(new(TreasureAction.Teleport, entry.Id));
-            else if (ImGui.IsItemHovered() && !ImGui.IsMouseDown(ImGuiMouseButton.Left))
-                ImGui.SetTooltip(TeleportTooltip(entry.Id, ImGui.GetFrameCount(), Environment.TickCount64));
+            var fly = settings.FlyAfterTeleport;
+            var label = TravelLabel(right - left);
+            if (activeFlight == entry.Id)
+            {
+                // Keep Stop accessible even when the header has scrolled out of view.
+                if (ImGui.Button("Stop###Stop", new(ControlWidth(label, FontAwesomeIcon.LocationArrow), ImGui.GetFrameHeight())))
+                    request(new(TreasureAction.StopFlight, entry.Id));
+                first = false;
+            }
+            else
+            {
+                ImGui.BeginDisabled(activeFlight.HasValue);
+                if (ActionControl(label, FontAwesomeIcon.LocationArrow, right, ref first, left: left) && !activeFlight.HasValue)
+                    request(new(fly ? TreasureAction.TeleportAndFly : TreasureAction.Teleport, entry.Id));
+                else if (ImGui.IsItemHovered() && !ImGui.IsMouseDown(ImGuiMouseButton.Left))
+                    ImGui.SetTooltip(TeleportTooltip(entry.Id, ImGui.GetFrameCount(), Environment.TickCount64, fly));
+                ImGui.EndDisabled();
+            }
             if (ActionControl("Share", FontAwesomeIcon.ShareAlt, right, ref first, left: left)) request(new(TreasureAction.Share, entry.Id));
             if (ActionControl("Complete", FontAwesomeIcon.Check, right, ref first, left: left)) request(new(TreasureAction.Complete, entry.Id));
             if (!compact)
@@ -198,26 +229,35 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
                 if (IconMenuItem("Move Down", FontAwesomeIcon.ArrowDown) && index < count - 1) request(new(TreasureAction.Down, entry.Id));
                 ImGui.EndDisabled();
                 if (IconMenuItem("Add another", FontAwesomeIcon.Plus)) request(new(TreasureAction.AddCopy, entry.Id));
+                ImGui.BeginDisabled(activeFlight.HasValue);
+                if (IconMenuItem(fly ? "Teleport only" : "Teleport + Fly", FontAwesomeIcon.LocationArrow) && !activeFlight.HasValue)
+                    request(new(fly ? TreasureAction.Teleport : TreasureAction.TeleportAndFly, entry.Id));
+                else if (ImGui.IsItemHovered() && !ImGui.IsMouseDown(ImGuiMouseButton.Left))
+                    ImGui.SetTooltip(TeleportTooltip(entry.Id, ImGui.GetFrameCount(), Environment.TickCount64, !fly));
+                ImGui.EndDisabled();
                 ImGui.EndPopup();
             }
     }
-    internal string TeleportTooltip(Guid id, int frame, long now)
+    internal string TeleportTooltip(Guid id, int frame, long now, bool fly = false)
     {
         // A brief pass over the button should never trigger a destination lookup.
-        if (hoveredTeleport != id || frame > lastHoverFrame + 1)
+        if (hoveredTeleport != id || hoveredFlight != fly || frame > lastHoverFrame + 1)
         {
             hoveredTeleport = id;
+            hoveredFlight = fly;
             previewAfter = now + 300;
         }
         lastHoverFrame = frame;
         var current = view();
-        if (current.Available && current.TeleportHint is { } hint && hint.EntryId == id && hint.Until > now)
+        if (current.Flight is not null) return "Stop the current flight before starting another trip.";
+        if (current.Available && current.TeleportHint is { } hint && hint.EntryId == id && hint.IsFlight == fly && hint.Until > now)
             return hint.Text;
         if (current.Available && now >= previewAfter)
         {
             previewAfter = now + 5000;
-            request(new(TreasureAction.PreviewTeleport, id));
+            request(new(fly ? TreasureAction.PreviewFlight : TreasureAction.PreviewTeleport, id));
         }
+        if (fly) return "Fly to this flag with MappingTheRealm. Outside this zone, teleport first. A gil cost may apply.";
         return "Teleport to the nearest unlocked aetheryte for this flag. A gil cost may apply.";
     }
     private void Toggle(string label, bool initial, Action<bool> set)
@@ -290,7 +330,9 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
         if (!text) { captions[label] = ("", "###" + label); return ""; }
         ImGui.PushFont(icons()); var width = ImGui.CalcTextSize(Glyphs[icon]).X; ImGui.PopFont();
         var spaces = (int)Math.Ceiling((width + ImGui.GetStyle().ItemInnerSpacing.X) / Math.Max(1, ImGui.CalcTextSize(" ").X));
-        var display = new string(' ', spaces) + label; captions[label] = (display, display + "###" + label); return display;
+        var display = new string(' ', spaces) + label;
+        captions[label] = (display, display + "###" + (label == "TP + Fly" ? "Teleport + Fly" : label));
+        return display;
     }
     internal readonly record struct LinkLayout(float OwnerWidth, float LocationWidth, float Height, bool Inline);
     internal readonly record struct CardLayout(float Height, float LinkWidth, float LinkHeight, float ContentHeight, float ActionsWidth, bool Inline, LinkLayout Metadata);
@@ -299,7 +341,7 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
     {
         var style = ImGui.GetStyle();
         var key = (width, ImGui.GetFontSize(), UiScale, (nint)ImGui.GetFont().Handle, (nint)icons().Handle,
-            style.FramePadding, style.ItemSpacing, style.ItemInnerSpacing.X, compact);
+            style.FramePadding, style.ItemSpacing, style.ItemInnerSpacing.X, compact, settings.FlyAfterTeleport);
         if (ReferenceEquals(entries, presentedEntries) && presentationKey == key) return presented;
         presentationKey = key; presentedEntries = entries;
         var next = new CardVisual[entries.Length];
@@ -318,7 +360,7 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
         var style = ImGui.GetStyle(); var scale = UiScale; var pad = 12 * scale; var gap = 10 * scale;
         var available = Math.Max(1, width - 2 * pad);
         Span<float> controls = stackalloc float[compact ? 4 : 6];
-        controls[0] = ControlWidth("Teleport", FontAwesomeIcon.LocationArrow);
+        controls[0] = ControlWidth(TravelLabel(available), FontAwesomeIcon.LocationArrow);
         controls[1] = ControlWidth("Share", FontAwesomeIcon.ShareAlt);
         controls[2] = ControlWidth("Complete", FontAwesomeIcon.Check);
         controls[3..].Fill(MathF.Ceiling(ImGui.GetFrameHeight()));

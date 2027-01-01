@@ -49,7 +49,7 @@ internal static unsafe class TreasureQueueUiTests
                         // Resolve the ID in the Core content child, before that child draws this frame.
                         var stack = body.IDStack; var seed = stack[stack.Size - 1];
                         var entrySeed = body.GetID(entries[index].Id.ToString("N"));
-                        if (activate is not ("Next Map" or "Undo Complete")) stack[stack.Size - 1] = entrySeed;
+                        if (activate is not ("Next Map" or "Undo Complete" or "Stop flight")) stack[stack.Size - 1] = entrySeed;
                         try { var context = ImGui.GetCurrentContext(); context.NavNextActivateId = body.GetID(activate is "Move Up" or "Move Down" ? activate : "###" + activate); }
                         finally { stack[stack.Size - 1] = seed; }
                     }
@@ -111,7 +111,7 @@ internal static unsafe class TreasureQueueUiTests
                         && popup.Pos.X + popup.Size.X <= viewport.WorkPos.X + viewport.WorkSize.X + 1
                         && popup.Pos.Y + popup.Size.Y <= viewport.WorkPos.Y + viewport.WorkSize.Y + 1,
                         "Queue popup escaped the game viewport");
-                    Check(popup.Size.X >= ImGui.CalcTextSize("Add another").X + ImGui.GetFontSize() + 2 * popup.WindowPadding.X,
+                    Check(popup.Size.X >= ImGui.CalcTextSize("Teleport + Fly").X + ImGui.GetFontSize() + 2 * popup.WindowPadding.X,
                         "Queue menu text clipped by intrinsic width");
                     Check(popup.ContentSize.X <= popup.Size.X + 1 && !popup.ScrollbarX, "Queue popup has horizontal clipping");
                     Check(popup.ClipRect.Min.X <= popup.Pos.X + popup.WindowPadding.X + 1
@@ -122,18 +122,21 @@ internal static unsafe class TreasureQueueUiTests
                         "Queue menu was rendered in a clipped child");
                     ClosePopup(); placementCases++;
                 }
-                foreach (var (action, row) in new[] { (TreasureAction.Delete, 0), (TreasureAction.Up, 1), (TreasureAction.Down, 2), (TreasureAction.AddCopy, 3) })
+                void ClickMenuRow(TreasureAction action, int row, int index)
                 {
-                    io.AddMousePosEvent(700, 450); Frame(menuIndex, "More..."); Frame(); Frame();
+                    io.AddMousePosEvent(700, 450); Frame(index, "More..."); Frame(); Frame();
                     var popup = Popup(); var before = actions.Count;
                     var center = popup.Pos + popup.WindowPadding + new Vector2(popup.Size.X / 3,
-                        menuFontHeight / 2 + row * ((popup.ContentSize.Y - menuFontHeight) / 3));
+                        menuFontHeight / 2 + row * ((popup.ContentSize.Y - menuFontHeight) / 4));
                     io.AddMousePosEvent(center.X, center.Y); io.AddMouseButtonEvent(0, true); Frame();
                     io.AddMouseButtonEvent(0, false); Frame();
-                    Check(actions.Count == before + 1 && actions[^1] == new TreasureRequest(action, entries[menuIndex].Id),
+                    Check(actions.Count == before + 1 && actions[^1] == new TreasureRequest(action, entries[index].Id),
                         $"Native menu action {action} not clickable in {(floating ? "floating" : "Hub")}, scale={scale}, width={width}");
                     io.AddMousePosEvent(-100, -100); Frame();
                 }
+                foreach (var (action, row) in new[] { (TreasureAction.Delete, 0), (TreasureAction.Up, 1), (TreasureAction.Down, 2), (TreasureAction.AddCopy, 3), (TreasureAction.TeleportAndFly, 4) })
+                    ClickMenuRow(action, row, menuIndex);
+                Check(!settings.TreasureMaps.FlyAfterTeleport, "One-off flight changed the default");
                 scroll = 1_000_000; Frame(); Frame(); scroll = null;
                 var last = entries.Length - 1;
                 Activate("Teleport", TreasureAction.Teleport, last); Activate("Share", TreasureAction.Share, last);
@@ -167,11 +170,24 @@ internal static unsafe class TreasureQueueUiTests
                 }
                 beforeDisabled = actions.Count; Frame(0, "Move Up"); Frame(0);
                 Check(actions.Count == beforeDisabled, "First entry Up arrow emitted actions: " + string.Join(",", actions.Skip(beforeDisabled)));
+                settings.TreasureMaps.FlyAfterTeleport = true;
+                scroll = 1_000_000; Frame(); Frame(); Frame(); scroll = null;
+                Check(body.ContentSize.X <= body.Size.X + 1 && !body.ScrollbarX, "Flight action overflowed narrow queue");
+                Activate("Teleport + Fly", TreasureAction.TeleportAndFly, last);
+                ClickMenuRow(TreasureAction.Teleport, 4, last);
+                Check(settings.TreasureMaps.FlyAfterTeleport, "Teleport only changed the default");
+                view = view with { Flight = new(entries[last].Id, "Flying to the treasure flag") };
+                scroll = 1_000_000; Frame(); Frame(); Frame(); scroll = null;
+                Activate("Stop", TreasureAction.StopFlight, last);
+                scroll = 0; Frame(); Frame(); Frame(); scroll = null;
+                Activate("Stop flight", TreasureAction.StopFlight, last);
+                beforeDisabled = actions.Count; Frame(0, "Teleport + Fly"); Frame();
+                Check(actions.Count == beforeDisabled, "Starting another flight was allowed while busy");
                 actionCases++;
             }
         }
         finally { io.DisplaySize = oldDisplay; io.FontGlobalScale = oldScale; io.AddMousePosEvent(-100, -100); }
-        Console.WriteLine($"PASS {placementCases} queue popup viewport/width/theme/scale placements and {actionCases} native menu, Hub-only arrows, Next, Undo and all-row action flows.");
+        Console.WriteLine($"PASS {placementCases} queue popup viewport/width/theme/scale placements and {actionCases} native menu, Hub-only arrows, Next, Undo, Teleport + Fly, Stop and all-row action flows.");
         TeleportPreview(font);
         DragLinks(font);
         CardLayouts(font);
@@ -203,7 +219,19 @@ internal static unsafe class TreasureQueueUiTests
         v = v with { Available = false };
         panel.TeleportTooltip(second, 14, 2400);
         Check(actions.Count == 1, "Unavailable queue or current fare emitted work");
-        Console.WriteLine("PASS Teleport tooltip delay, preview isolation, result visibility and expiration.");
+        v = v with { Available = true, TeleportHint = new(second, "Normal teleport fare", 6000, false) };
+        Check(panel.TeleportTooltip(second, 15, 2450, true).Contains("MappingTheRealm"), "Flight tooltip inherited the normal teleport fare");
+        panel.TeleportTooltip(second, 16, 2750, true);
+        panel.TeleportTooltip(second, 17, 2850, true);
+        Check(actions.Count == 2 && actions[^1] == new TreasureRequest(TreasureAction.PreviewFlight, second),
+            "Flight hover did not issue exactly one read-only preview");
+        v = v with { TeleportHint = new(second, "Fly directly", 6000, false) { IsFlight = true } };
+        Check(panel.TeleportTooltip(second, 18, 2900, true) == "Fly directly", "Same-zone flight preview missing");
+        Check(panel.TeleportTooltip(second, 19, 2950) == fallback, "Flight preview was reused for teleport alone");
+        v = v with { Flight = new(first, "Flying") };
+        panel.TeleportTooltip(second, 20, 3300);
+        Check(actions.Count == 2, "Flight in progress allowed more previews");
+        Console.WriteLine("PASS Teleport and flight tooltip delay, preview isolation, result visibility and expiration.");
     }
     private static void CardLayouts(ImFontPtr font)
     {
@@ -256,6 +284,9 @@ internal static unsafe class TreasureQueueUiTests
                         Check(ReferenceEquals(cached, panel.Presentations(v.Entries, compact, cardWidth)), "Unchanged card layout was rebuilt");
                         if (cases == 0)
                         {
+                            settings.FlyAfterTeleport = true;
+                            Check(!ReferenceEquals(cached, panel.Presentations(v.Entries, compact, cardWidth)), "Flight label reused stale card width");
+                            settings.FlyAfterTeleport = false;
                             Check(!ReferenceEquals(cached, panel.Presentations(v.Entries, compact, cardWidth + 50)), "Resize reused stale card layout");
                             Check(!ReferenceEquals(cached, panel.Presentations(v.Entries.ToArray(), compact, cardWidth)), "Changed queue snapshot reused card layout");
                         }

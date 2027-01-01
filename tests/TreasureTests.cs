@@ -7,6 +7,7 @@ internal static class TreasureTests
     internal static TreasureLocation Location(int x = 123456, uint map = 400) => new(100, map, x, -34567, "A multi-map zone", 24.2f, 18.5f, [2, 39, 1, 3]);
     public static void Run(Action<string, Action> test, Action<bool> check)
     {
+        TreasureFlightTests.Run(test, check);
         var a = new TreasureOwner("First Player", 20); var b = new TreasureOwner("Second Player", 30);
         var time = DateTimeOffset.Parse("2026-10-27T12:00:00Z");
         test("Teleport uses exact raw coordinates and the requested map, with fare only as a tie breaker", () =>

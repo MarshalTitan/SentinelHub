@@ -25,6 +25,7 @@ public sealed class CharacterTreasureQueue
 public sealed class TreasureSettings
 {
     public bool Enabled { get; set; }
+    public bool FlyAfterTeleport { get; set; }
     public bool DetectDeciphered { get; set; } = true;
     public bool OpenAfterDecipher { get; set; } = true;
     public bool OpenWhenViewed { get; set; } = true;
@@ -65,12 +66,14 @@ public sealed class TreasureSettings
         }
     }
 }
-public sealed record TreasureTeleportHint(Guid EntryId, string Text, long Until, bool IsResult);
+public sealed record TreasureTeleportHint(Guid EntryId, string Text, long Until, bool IsResult, bool IsFlight = false);
+public sealed record TreasureFlightView(Guid EntryId, string Status);
 public sealed record TreasureView(bool Available, TreasureEntry[] Entries, OwnTreasureMap? Current,
     bool CanUndo, string Detection, string Notice)
 {
+    public TreasureFlightView? Flight { get; init; }
     public TreasureTeleportHint? TeleportHint { get; init; }
     public static readonly TreasureView Empty = new(false, [], null, false, "Disabled", "");
 }
-public enum TreasureAction { Open, Share, Complete, Delete, Up, Down, Undo, Clear, OpenMine, AddMine, AddCopy, Next, MoveBefore, MoveAfter, Teleport, PreviewTeleport }
+public enum TreasureAction { Open, Share, Complete, Delete, Up, Down, Undo, Clear, OpenMine, AddMine, AddCopy, Next, MoveBefore, MoveAfter, Teleport, PreviewTeleport, TeleportAndFly, PreviewFlight, StopFlight }
 public readonly record struct TreasureRequest(TreasureAction Action, Guid EntryId = default, Guid TargetId = default);

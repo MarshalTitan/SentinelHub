@@ -36,6 +36,7 @@ internal static class TreasureIntegrationTests
         QueueOrderAndRecovery();
         CaptureAndShare();
         TeleportActions();
+        FlightActions();
         Console.WriteLine("PASS Treasure structured payload round-trip, text/channel rejection, shared controller queue, lifecycle cleanup and zero-allocation dormant ticks.");
     }
     private static void HintLifecycle()
@@ -168,8 +169,9 @@ internal static class TreasureIntegrationTests
         internal readonly List<TreasureLocation> Priced = [];
         internal TreasureQuote Next = new(44, 700, "Destination · 700 gil");
         internal bool Accept = true;
+        internal Action? Sending;
         public TreasureQuote Quote(TreasureLocation flag) { Priced.Add(flag); return Next; }
-        public bool Send(uint id) { Sent.Add(id); return Accept; }
+        public bool Send(uint id) { Sending?.Invoke(); Sent.Add(id); return Accept; }
     }
 
     private static void TeleportActions()
@@ -243,6 +245,134 @@ internal static class TreasureIntegrationTests
         c.Request(TreasureAction.Delete, selected.Id); Click(); c.Tick();
         Check(travel.Sent.Count == 2 && travel.Priced.Count == 5, "Deleted map teleported");
         Console.WriteLine("PASS Treasure teleport preview, exact entry, fare changes, one dispatch, stale work, blocked travel and rejection.");
+    }
+
+    private sealed class FakeFlight : ITreasureFlight
+    {
+        internal readonly List<(TreasureLocation Flag, bool Teleport)> Starts = [];
+        internal string? Blocked, ReservationError, Result;
+        internal bool Held;
+        internal int Releases, Ticks;
+        public string Status { get; set; } = "Preparing";
+        public string? Check(TreasureLocation flag) => Blocked;
+        public string? Begin(TreasureLocation flag, bool teleport, long now)
+        {
+            if (ReservationError != null) return ReservationError;
+            Starts.Add((flag, teleport));
+            Held = true;
+            return null;
+        }
+        public string? Tick(long now) { Ticks++; return Result; }
+        public void Stop() { if (Held) Releases++; Held = false; }
+    }
+
+    private static void FlightActions()
+    {
+        var existing = System.Text.Json.JsonSerializer.Deserialize<TreasureSettings>("{\"Enabled\":true}")!;
+        existing.Normalize();
+        Check(!existing.FlyAfterTeleport, "An existing queue automatically opted into flight");
+        existing.FlyAfterTeleport = true;
+        var restored = System.Text.Json.JsonSerializer.Deserialize<TreasureSettings>(System.Text.Json.JsonSerializer.Serialize(existing))!;
+        restored.Normalize();
+        Check(restored.FlyAfterTeleport, "Saved treasure flight preference was lost");
+
+        var first = new TreasureEntry(Guid.NewGuid(), new("First", 1), new(100, 400, 10000, 20000, "A", 10, 20, []), DateTimeOffset.UtcNow);
+        var target = first with { Id = Guid.NewGuid(), Location = new(100, 401, -123456, 987654, "B", 25, 13, []) };
+        var player = IdlePerformanceTests.Fake<IPlayerState>((m, _) => m.Name == "get_IsLoaded" ? true :
+            m.Name == "get_ContentId" ? 789UL : IdlePerformanceTests.Default(m.ReturnType));
+        var local = IdlePerformanceTests.Fake<IPlayerCharacter>((m, _) => m.Name == "get_Name" ?
+            new SeString(new List<Payload> { new TextPayload("Fixture") }) : IdlePerformanceTests.Default(m.ReturnType));
+        var objects = IdlePerformanceTests.Fake<IObjectTable>((m, _) => m.Name == "get_LocalPlayer" ? local : IdlePerformanceTests.Default(m.ReturnType));
+        var framework = IdlePerformanceTests.Fake<IFramework>((m, _) => m.Name == "get_IsInFrameworkUpdateThread" ? true : IdlePerformanceTests.Default(m.ReturnType));
+        foreach (var scenario in new[] { "cross-zone", "same-zone", "provider", "reserve", "fare", "reject", "price change",
+            "stop", "delete", "complete", "clear", "disable", "PvP", "logout", "dispose" })
+        {
+            long now = 100;
+            var loggedIn = true;
+            var pvp = false;
+            Delegate? logout = null;
+            Action? enter = null;
+            var localTrip = scenario == "same-zone";
+            uint zone = localTrip ? target.Location.TerritoryId : 50u;
+            var client = IdlePerformanceTests.Fake<IClientState>((m, args) => {
+                if (m.Name == "add_Logout") logout = (Delegate)args![0]!;
+                if (m.Name == "add_EnterPvP") enter = (Action)args![0]!;
+                return m.Name switch {
+                    "get_IsPvP" => pvp, "get_IsLoggedIn" => loggedIn,
+                    "get_TerritoryType" => Convert.ChangeType(zone, m.ReturnType),
+                    _ => IdlePerformanceTests.Default(m.ReturnType)
+                };
+            });
+            var settings = new TreasureSettings { Enabled = true, DetectDeciphered = false, FlyAfterTeleport = localTrip };
+            var saved = new CharacterTreasureQueue { Entries = [first, target] };
+            settings.Characters[789UL.ToString("X16")] = saved;
+            var flight = new FakeFlight();
+            bool paidWithoutReservation = false;
+            var travel = new FakeTravel { Sending = () => paidWithoutReservation |= !flight.Held };
+            if (scenario == "reserve") flight.ReservationError = "Navigation busy";
+            if (scenario == "fare" || localTrip) travel.Next = TreasureQuote.Blocked("Insufficient gil");
+            if (scenario == "reject") travel.Accept = false;
+            using var c = new TreasureController(settings, IdlePerformanceTests.Fake<IChatGui>(), client, player, objects,
+                framework, IdlePerformanceTests.Fake<IGameGui>(), IdlePerformanceTests.Fake<IGameInventory>(),
+                IdlePerformanceTests.Fake<IDataManager>(), IdlePerformanceTests.Fake<ISigScanner>(),
+                IdlePerformanceTests.Fake<IGameInteropProvider>(), () => { }, _ => { }, validLocation: f => f.Valid, clock: () => now)
+                { Travel = travel, Flight = flight };
+            c.Tick();
+            c.Request(TreasureAction.PreviewFlight, target.Id); c.Tick();
+            Check(c.View.TeleportHint is { IsFlight: true, IsResult: false } && flight.Starts.Count == 0 &&
+                travel.Sent.Count == 0 && c.View.Flight == null, "A flight preview was missing or began travel");
+            if (scenario == "provider") flight.Blocked = "MappingTheRealm unavailable";
+            if (scenario == "price change") travel.Next = new(44, 800, "Higher fare");
+            c.Request(TreasureAction.TeleportAndFly, target.Id);
+            if (scenario == "cross-zone") c.Request(TreasureAction.TeleportAndFly, target.Id);
+            c.Tick();
+            Check(!paidWithoutReservation, "Teleport sent before reserving the route");
+            if (scenario is "provider" or "reserve" or "fare" or "price change" or "reject")
+            {
+                now += 6000; c.Tick();
+                Check(!flight.Held && c.View.Flight == null && flight.Ticks == 0 &&
+                    travel.Sent.Count == (scenario == "reject" ? 1 : 0) &&
+                    saved.Entries.SequenceEqual(new[] { first, target }), $"Flight continued or changed the queue after {scenario}");
+                continue;
+            }
+            Check(flight.Starts.Single() == (target.Location, !localTrip) && flight.Held &&
+                c.View.Flight?.EntryId == target.Id, $"Wrong destination or flight type for {scenario}");
+            Check(localTrip ? travel.Priced.Count == 0 && travel.Sent.Count == 0 :
+                travel.Sent.SequenceEqual(new uint[] { 44 }) && travel.Priced.All(f => f == target.Location),
+                $"Unexpected teleport or wrong flag for {scenario}");
+            zone = target.Location.TerritoryId;
+            now += 6000;
+            flight.Status = "In flight";
+            c.Request(TreasureAction.Teleport, first.Id);
+            c.Request(TreasureAction.TeleportAndFly, first.Id);
+            c.Tick();
+            Check(flight.Ticks > 0 && c.View.Flight?.Status == flight.Status && flight.Starts.Count == 1 &&
+                travel.Sent.Count == (localTrip ? 0 : 1), "Active flight was replaced or stopped updating");
+            switch (scenario)
+            {
+                case "stop":
+                    // Stop must not wait behind map events, even when the ingress queue is full.
+                    for (int i = 0; i < 130; ++i) c.Request(TreasureAction.PreviewFlight, first.Id);
+                    c.Request(TreasureAction.StopFlight, target.Id);
+                    break;
+                case "delete": c.Request(TreasureAction.Delete, target.Id); break;
+                case "complete": c.Request(TreasureAction.Complete, target.Id); break;
+                case "clear": c.Request(TreasureAction.Clear); break;
+                case "disable": settings.Enabled = false; c.Configure(); break;
+                case "PvP": pvp = true; enter!(); break;
+                case "logout": loggedIn = false; logout!.DynamicInvoke(0, 0); break;
+                case "dispose": c.Dispose(); break;
+                default: flight.Result = "Arrived"; break;
+            }
+            now += 1000; c.Tick();
+            var ticks = flight.Ticks;
+            now += 6000; c.Tick();
+            Check(!flight.Held && flight.Releases == 1 && c.View.Flight == null && ticks == flight.Ticks,
+                $"Flight did not stop and release ownership for {scenario}");
+            TreasureEntry[] expected = scenario switch { "delete" or "complete" => [first], "clear" => [], _ => [first, target] };
+            Check(saved.Entries.SequenceEqual(expected), $"Travel changed the queue unexpectedly for {scenario}");
+        }
+        Console.WriteLine("PASS Treasure flight controller, same-zone free route, single reserved teleport, fare and provider rejection, cancellation and queue isolation.");
     }
 
     private static void CaptureAndShare()
