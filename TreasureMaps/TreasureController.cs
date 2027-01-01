@@ -350,12 +350,17 @@ public sealed class TreasureController : IDisposable
                 if (Flight == null) return Feedback("Treasure flight is unavailable.");
                 if (Flight.Check(entry.Location) is { } reason) return Feedback(reason);
             }
-            var quote = local ? new TreasureQuote(0, 0, "Fly directly to the flag · No teleport cost")
+            var dive = fly && Flight!.IsDive(entry.Location);
+            var quote = local ? new TreasureQuote(0, 0, dive
+                                  ? "Underwater treasure · Dive to the flag · No teleport cost"
+                                  : "Fly directly to the flag · No teleport cost")
                               : travel.Quote(entry.Location);
             if (!click)
             {
                 preview = quote;
-                return Feedback(fly && !local && quote.Id != 0 ? quote.Text + " · Then fly to the flag" : quote.Text);
+                return Feedback(fly && !local && quote.Id != 0
+                    ? quote.Text + (dive ? " · Then dive to the underwater treasure" : " · Then fly to the flag")
+                    : quote.Text);
             }
             if (!local && quote.Id == 0) return Feedback(quote.Text);
             if (teleportHint is { IsResult: false } hint && hint.EntryId == id && hint.IsFlight == fly && hint.Until > now &&

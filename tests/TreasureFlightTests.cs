@@ -6,6 +6,8 @@ internal static class TreasureFlightTests
     private static readonly TreasureLocation Flag = TreasureTests.Location(-215125) with { RawY = 89250 };
     private static readonly Vector3 Ground = new(-215.125f, 56, 89.25f);
     private static readonly Vector3 Overhead = Ground + Vector3.UnitY * 7;
+    // The party pin is slightly offset from the actual site and carries no depth.
+    private static readonly Vector3 Portal = new(-213.5f, -117.75f, 89);
     private static readonly FlightState Ready = new(Flag.TerritoryId, Flag.MapId, Vector3.Zero,
         Loading: false, Busy: false, Ready: true, CanFly: true, Mounted: false, Airborne: false,
         Routing: false, Land: true);
@@ -15,21 +17,25 @@ internal static class TreasureFlightTests
     {
         public FlightState State = Ready;
         public bool Available = true, Safe = true, Accept = true;
-        public Vector3? Surface = Ground, Probe;
-        public int Reservations, Releases, Halts;
+        public Vector3? Surface = Ground, Probe, Underwater;
+        public int Reservations, Releases, Halts, LandingChecks;
         public readonly List<FlightAction> Actions = [];
         public readonly List<Vector3> Routes = [], Descents = [];
+        public readonly List<(Vector3 Target, bool Fly)> Dives = [];
         public string? Check(TreasureLocation flag) => State.Blocked;
         public bool Reserve() { Reservations++; return Available; }
         public void Release() => Releases++;
         public FlightState Read() => State;
         public Vector3? Floor(Vector3 above) { Probe = above; return Surface; }
-        public bool Landable(Vector3 point) => Safe && point == Surface;
+        public bool Landable(Vector3 point) { LandingChecks++; return Safe && point == Surface; }
+        public Vector3? DiveTarget(TreasureLocation flag) => flag == Flag ? Underwater : null;
+        public bool Dive(Vector3 target, bool fly) { Dives.Add((target, fly)); return Accept; }
         public void Request(FlightAction action) => Actions.Add(action);
         public bool Approach(Vector3 above) { Routes.Add(above); return Accept; }
         public bool Descend(Vector3 ground) { Descents.Add(ground); return Accept; }
         public void Halt() => Halts++;
-        public bool Idle => Actions.Count == 0 && Routes.Count == 0 && Descents.Count == 0;
+        public bool Idle => Actions.Count == 0 && Routes.Count == 0 && Descents.Count == 0 && Dives.Count == 0;
+        public bool NoLandRoute => Probe == null && LandingChecks == 0 && Routes.Count == 0 && Descents.Count == 0;
     }
 
     public static void Run(Action<string, Action> test, Action<bool> check)
@@ -55,6 +61,148 @@ internal static class TreasureFlightTests
             check(pilot.Releases == 1 && trip.Status.Length == 0);
         }
 
+        test("Treasure dive matches an unambiguous nearby site on the exact map and preserves its depth", () =>
+        {
+            var site = new TreasureDiveSite(Flag.TerritoryId, Flag.MapId, Portal);
+            var wrongMap = site with { Map = Flag.MapId + 1, Position = Ground };
+            var wrongZone = site with { Territory = Flag.TerritoryId + 1, Position = Ground };
+            var distant = site with { Position = Portal + 15 * Vector3.UnitZ };
+            check(TreasureDiveSite.Match(Flag, [wrongMap, wrongZone, distant]) == null);
+            check(TreasureDiveSite.Match(Flag, [site, wrongZone, distant, wrongMap]) == Portal);
+            check(TreasureDiveSite.Match(Flag, [wrongMap, distant, wrongZone, site]) == Portal);
+            check(TreasureDiveSite.Match(Flag with { Zone = "" }, [site]) == null);
+            check(TreasureDiveSite.Match(Flag, [site, site with { Position = Portal + 10 * Vector3.UnitY }]) == null);
+            foreach (var invalid in new[] { new Vector3(float.NaN, 2, 1), Portal with { Y = float.NegativeInfinity },
+                Portal with { Z = float.NaN } })
+                check(TreasureDiveSite.Match(Flag, [site with { Position = invalid }]) == null);
+            var edge = Ground + 6 * Vector3.UnitX;
+            check(TreasureDiveSite.Match(Flag, [site with { Position = edge }]) == edge);
+            check(TreasureDiveSite.Match(Flag, [site with { Position = edge + Vector3.UnitZ }]) == null);
+        });
+        test("Treasure dive mounts after teleport and takes off without seeking a landable surface", () =>
+        {
+            var p = new Pilot { State = Ready with { Territory = 50, Map = 1 }, Underwater = Portal, Surface = null };
+            var t = Start(p, true);
+            p.State = Ready with { Loading = true, Position = null };
+            check(t.Tick(4000) == null && p.Idle);
+            p.State = Ready;
+            check(t.Tick(5000) == null && p.Idle);
+            check(t.Tick(5800) == null && p.Actions.SequenceEqual([FlightAction.Mount]));
+            p.State = Ready with { Mounted = true };
+            check(t.Tick(6000) == null && p.Dives.Count == 0);
+            p.State = p.State with { Airborne = true };
+            check(t.Tick(7000) == null && p.Dives.Single() == (Portal, true));
+            check(p.Actions.SequenceEqual([FlightAction.Mount, FlightAction.TakeOff]) && p.NoLandRoute);
+            Finish(t, p);
+        });
+        test("Treasure dive keeps one route across the water surface and requires actual underwater arrival", () =>
+        {
+            var p = new Pilot { State = Ready with { Mounted = true, Airborne = true }, Underwater = Portal };
+            var t = Start(p);
+            check(t.Tick(900) == null && p.Dives.Single() == (Portal, true));
+            p.State = Ready with { Swimming = true, Busy = true, CanFly = false, Routing = true,
+                Position = Portal with { Y = 0 } };
+            check(t.Tick(2000) == null && p.Halts == 0);
+            p.State = p.State with { Diving = true, Swimming = false, Busy = false, Position = Portal + 25 * Vector3.UnitY };
+            check(t.Tick(3000) == null && p.Halts == 0);
+            p.State = p.State with { Position = Portal + new Vector3(2, 2, 2) };
+            check(t.Tick(4000) == null && p.Halts == 0);
+            p.State = p.State with { Position = Portal + 2 * Vector3.UnitY };
+            check(t.Tick(5000)?.Contains("Arrived") == true);
+            check(p.Halts == 1 && p.Dives.Count == 1 && p.NoLandRoute && p.Actions.Count == 0);
+            Finish(t, p);
+        });
+        test("Treasure dive from the water skips flight, mounting and dry dismount requests", () =>
+        {
+            foreach (var diving in new[] { false, true })
+            {
+                var p = new Pilot { State = Ready with { Diving = diving, Swimming = !diving, CanFly = false },
+                    Underwater = Portal };
+                var t = Start(p);
+                check(t.Tick(900) == null && p.Dives.Single() == (Portal, false));
+                p.State = p.State with { Swimming = false, Diving = true, Position = Portal };
+                check(t.Tick(1600)?.Contains("Arrived") == true);
+                check(p.NoLandRoute && p.Actions.Count == 0);
+                Finish(t, p);
+            }
+        });
+        test("Treasure dive allows a brief same-zone transition but bounds lost actor waits", () =>
+        {
+            foreach (var recover in new[] { false, true })
+            {
+                var p = new Pilot { State = Ready with { Airborne = true, Mounted = true }, Underwater = Portal };
+                var t = Start(p);
+                check(t.Tick(900) == null && p.Dives.Count == 1);
+                p.State = Ready with { Loading = true, Position = null, Routing = true };
+                check(t.Tick(1200) == null && t.Tick(4000) == null);
+                if (recover)
+                {
+                    p.State = Ready with { Diving = true, Position = Portal, CanFly = false };
+                    check(t.Tick(5000)?.Contains("Arrived") == true);
+                }
+                else check(t.Tick(9500) != null);
+                check(p.Dives.Count == 1 && p.NoLandRoute && p.Actions.Count == 0);
+                Finish(t, p);
+            }
+        });
+        test("Treasure dive waits for depth and diving confirmation when the provider stops", () =>
+        {
+            foreach (var end in new[] { "shallow", "surface", "settled" })
+            {
+                var p = new Pilot { State = Ready with { Airborne = true, Mounted = true }, Underwater = Portal };
+                var t = Start(p);
+                check(t.Tick(900) == null);
+                p.State = Ready with { Diving = end == "shallow", Swimming = end != "shallow",
+                    Position = end == "shallow" ? Portal + 40 * Vector3.UnitY : Portal };
+                check(t.Tick(2000) == null);
+                if (end == "settled")
+                {
+                    p.State = p.State with { Diving = true, Swimming = false };
+                    check(t.Tick(3500)?.Contains("Arrived") == true);
+                }
+                else
+                {
+                    var failure = t.Tick(4600);
+                    check(failure != null && !failure.Contains("Arrived"));
+                }
+                check(p.Dives.Count == 1 && p.NoLandRoute && p.Actions.Count == 0);
+                Finish(t, p);
+            }
+        });
+        test("Treasure dive stops after rejection, cancellation or restrictions without a dry fallback", () =>
+        {
+            foreach (var reason in new[] { "rejected", "manual", "combat", "cancel", "changed zone", "changed map", "timeout" })
+            {
+                var p = new Pilot { State = Ready with { Airborne = true, Mounted = true },
+                    Underwater = Portal, Accept = reason != "rejected" };
+                var t = Start(p);
+                var result = t.Tick(900);
+                if (reason == "rejected") check(result != null);
+                else
+                {
+                    check(result == null);
+                    if (reason == "cancel") t.Stop();
+                    else if (reason == "changed zone") p.State = p.State with { Territory = 50, Routing = true };
+                    else if (reason == "changed map") p.State = p.State with { Map = 401, Routing = true };
+                    else if (reason == "timeout") p.State = p.State with { Routing = true };
+                    else p.State = p.State with { Routing = true, Blocked = reason };
+                    check(t.Tick(reason == "timeout" ? 301000 : 1500) != null);
+                }
+                Finish(t, p);
+                check(p.Dives.Count == 1 && p.NoLandRoute && p.Actions.Count == 0);
+            }
+        });
+        test("Treasure flight refuses swimming and diving on ordinary dry routes", () =>
+        {
+            foreach (var diving in new[] { false, true })
+            {
+                var p = new Pilot();
+                var t = Fly(p);
+                p.State = Ready with { Diving = diving, Swimming = !diving, Routing = true, Position = Ground };
+                check(t.Tick(2000) != null && p.Dives.Count == 0 && p.Actions.Count == 0 && p.Descents.Count == 0);
+                Finish(t, p);
+            }
+        });
         test("Treasure flight waits for the destination and a stable mesh before mounting", () =>
         {
             var p = new Pilot { State = Ready with { Territory = 50, Map = 1 } };

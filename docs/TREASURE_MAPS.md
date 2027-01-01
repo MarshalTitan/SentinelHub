@@ -1,4 +1,4 @@
-# Treasure Maps · 0.24.0.4
+# Treasure Maps · 0.24.0.5
 
 Treasure Maps is an optional Hub page with an independent floating queue. New installations start with it turned off. Updates keep your saved settings and unfinished maps.
 
@@ -33,9 +33,17 @@ Choose **… → Teleport + Fly** on one map, or enable **Fly after teleport** u
 
 - Install and enable MappingTheRealm 2 and allow mounts and flight in Hub travel preferences. Pick a mount or allow Mount Roulette. Flight must be unlocked at the destination.
 - On the same map, Hub flies directly without requiring an aetheryte or paying a fare. Outside the zone, Hub reserves navigation before requesting one native teleport. Normal gil costs apply. Flight access and landing terrain can only be checked after arriving. If flight fails, the teleport fare still applies.
-- Hub waits for the exact destination territory, map and navigation mesh. It checks for a reachable, landable surface within three world units of the original flag. Map links contain no elevation. A cave or another surface beneath an overhang may require manual adjustment.
-- Hub confirms mounting and takeoff, flies above the flag, then checks the surface again before descending. With **Land and dismount** set to **Avoid**, Hub stops above the flag instead. No automatic digging, sharing, queue completion or next trip.
+- Hub waits for the exact destination territory, map and navigation mesh. For land routes it checks for a reachable, landable surface within three world units of the original flag. Map links contain no elevation. A cave or another surface beneath an overhang may require manual adjustment.
+- On land, Hub confirms mounting and takeoff, flies above the flag, then checks the surface again before descending. With **Land and dismount** set to **Avoid**, Hub stops above the flag instead. No automatic digging, sharing, queue completion or next trip.
 - **Stop flight**, **Navigation → Stop Sentinel movement**, manual movement or removing the selected entry cancels the route. The game may still complete an accepted teleport. A failed or interrupted flight never resumes on its own. Combat, PvP, duty restrictions and logout stop travel.
+
+### Underwater Thief's Maps
+
+Use **Teleport + Fly** as usual. The hover preview identifies underwater trips. Hub checks diving access before requesting the fare. The same-zone shortcut also works if you are already swimming or diving.
+
+Hub matches a pin against the game's Thief's Map locations on that exact territory and map. The match must be unique within six world units. This also works with stored and party flags that contain no height. A missing landing surface by itself never triggers a dive. If a manually placed flag is too far from the spot, use the deciphered map link.
+
+For a match, Hub sends the 3D destination to MappingTheRealm using a single local route. MappingTheRealm controls water entry and swimming. Hub confirms arrival only while diving within three world units of the recorded site, including depth. It leaves mounts and portal interaction to the player at arrival. **Stop flight** cancels underwater travel too. No additional fare, auto-dig, portal entry or queue completion.
 
 ## Queue links and icon menus (0.8.1.1)
 
@@ -131,3 +139,7 @@ The floating Modern 2 queue uses Core 0.4.1.4's opt-in `HidePrimaryNavigation` l
 ### Supervised flight checks
 
 Use one local and one distant outdoor flag. Check the quote, ticket prompt, cast, loading delay, chosen mount, takeoff, descent and final position in game. Verify the local trip spends no gil. Repeat with flight locked, landing disabled, a building mesh and a second route owner. Try **Stop flight** before and after zoning and while airborne. Confirm manual movement, combat, logout and removing the map release the route. Verify no automatic retries, digging, completion or extra fare.
+
+### Supervised dive checks
+
+Try a deciphered Thief's Map and a matching party flag. Verify the underwater preview, one teleport at most, water entry, depth, stop control and retained queue. Repeat from flight, surface swimming and underwater. Test an ordinary land map and a distant nonmatching pin. Confirm that locked diving prevents a paid trip and a surface-only stop never announces underwater arrival.

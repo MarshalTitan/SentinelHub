@@ -1,3 +1,4 @@
+using System.Numerics;
 using Dalamud.Plugin.Services;
 using Lumina.Excel.Sheets;
 
@@ -7,6 +8,31 @@ public sealed class TreasureGameData(IDataManager data)
 {
     private readonly Dictionary<uint, (uint Territory, string Zone, ushort Size, short X, short Y)> maps = [];
     private readonly Dictionary<uint, uint> rankItems = [];
+    private TreasureDiveSite[]? diveSites;
+
+    // Read just the Thief's Map subrows on first travel intent, never per frame.
+    // Use the game's Level height, including in zones where sea level is not zero.
+    internal Vector3? DiveTarget(TreasureLocation flag)
+    {
+        const uint thiefRank = 14, thiefKeyItem = 2002386;
+        if (diveSites == null)
+        {
+            if (data.GetExcelSheet<TreasureHuntRank>().GetRowOrDefault(thiefRank) is not { } rank ||
+                rank.KeyItemName.RowId != thiefKeyItem ||
+                !data.GetSubrowExcelSheet<TreasureSpot>().TryGetRow(thiefRank, out var spots)) return null;
+            var sites = new List<TreasureDiveSite>();
+            foreach (var spot in spots)
+            {
+                if (spot.Location.RowId == 0 || !spot.Location.IsValid) continue;
+                var level = spot.Location.Value;
+                sites.Add(new(level.Territory.RowId, level.Map.RowId, new(level.X, level.Y, level.Z)));
+            }
+            if (sites.Count == 0) return null;
+            diveSites = sites.ToArray();
+        }
+        return TreasureDiveSite.Match(flag, diveSites);
+    }
+
     public TreasureLocation? Resolve(uint territory, uint mapId, int rawX, int rawY, byte[] payload)
     {
         if (territory == 0 || mapId == 0 || Math.Abs((long)rawX) > 100_000_000 || Math.Abs((long)rawY) > 100_000_000) return null;

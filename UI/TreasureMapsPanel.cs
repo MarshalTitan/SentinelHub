@@ -44,7 +44,7 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
         ImGui.Separator(); Queue(v, false); ImGui.Separator();
         ImGui.TextWrapped("Queue settings");
         Toggle("Fly after teleport", settings.FlyAfterTeleport, value => settings.FlyAfterTeleport = value);
-        ImGui.TextWrapped("Teleport + Fly uses MappingTheRealm to fly to the flag. In the same zone, it skips the teleport and fare. Use the row's More menu for the other travel option.");
+        ImGui.TextWrapped("Teleport + Fly uses MappingTheRealm to reach the flag, including dives for recognized Thief's Maps. Travel within the same zone skips the teleport and fare. Use More for the other travel option.");
         Toggle("Automatically detect deciphered maps", settings.DetectDeciphered, value => settings.DetectDeciphered = value);
         Toggle("Show location after deciphering", settings.OpenAfterDecipher, value => settings.OpenAfterDecipher = value);
         Toggle("Show location when viewing a deciphered map", settings.OpenWhenViewed, value => settings.OpenWhenViewed = value);

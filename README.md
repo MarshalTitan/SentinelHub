@@ -167,11 +167,13 @@ Hub requests summaries from loaded plugins only while their cards are visible. I
 
 Under **Readiness**, configure character reminders, the Party Readiness overlay and optional automatic self-repair, materia extraction, meals and main-tank stance. Each action starts off. Browse native minion ownership and acquisition details from **Mount Collection → Minions**. See [settings, data sources and in-game checks](docs/READINESS_COLLECTIONS.md).
 
-## Treasure Maps · 0.24.0.4
+## Treasure Maps · 0.24.0.5
 
 In Hub or the floating queue, click the location to open its flag. **Next Map** opens the first flag. Hover over **Teleport** for a destination and quoted fare. Clicking **Teleport** requests travel to the closest eligible attuned aetheryte on that map. Normal gil costs may apply. Hub checks your applied travel settings and leaves the entry queued. Teleport alone works independently of MappingTheRealm.
 
 Choose **… → Teleport + Fly** on a map for one trip, or turn on **Treasure Maps → Queue settings → Fly after teleport** to make it the main button. With flight enabled, **… → Teleport only** still works. MappingTheRealm handles flight after arrival. In the same zone, Hub skips the teleport and flies directly. **Stop flight** ends the route, even while the destination is loading. Hub leaves digging and completion to you.
+
+On **Thief's Maps**, hover over **Teleport + Fly** to check for an underwater destination. Hub uses the matching treasure spot's depth to request a dive. You can also start while swimming or diving. This requires diving unlocked and MappingTheRealm with underwater navigation. Hub stops at the spot and leaves portal entry to you.
 
 Adds an optional Treasure Maps page and independent floating queue: deciphered-map location detection, Party/CrossParty flags (Alliance opt-in, automatic capture blocked in PvP), exact saved map variants, Open/Next, explicit one-click Party flag sharing, Complete with brief Undo, Delete/reorder and character-scoped unfinished queues. Enable the module in Treasure Maps; upgrades leave it Off. Share restores the selected flag without opening the world map and submits `/p <flag>` through the native chat box; if submission binding is unavailable after flag restoration, Hub prepares the command for manual sending. See [implementation, performance, API/license audit and live checks](docs/TREASURE_MAPS.md). Native detection and real chat/map behavior remain pending supervised validation; automated tests do not certify them.
 

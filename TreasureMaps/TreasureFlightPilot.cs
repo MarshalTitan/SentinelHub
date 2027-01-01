@@ -5,6 +5,7 @@ using SentinelCore;
 using SentinelCore.Navigation;
 using ActionManager = FFXIVClientStructs.FFXIV.Client.Game.ActionManager;
 using ActionType = FFXIVClientStructs.FFXIV.Client.Game.ActionType;
+using UIState = FFXIVClientStructs.FFXIV.Client.Game.UI.UIState;
 using PlayerState = FFXIVClientStructs.FFXIV.Client.Game.UI.PlayerState;
 using static Dalamud.Game.ClientState.Conditions.ConditionFlag;
 
@@ -16,13 +17,15 @@ internal sealed unsafe class TreasureFlightPilot(MtrNavigation nav, Func<MtrPref
     Func<bool> manual) : ITreasurePilot, IDisposable
 {
     private readonly SentinelActivityLease activity = new("SentinelHub");
+    private readonly TreasureGameData locations = new(Plugin.Data);
     private bool reserved, cancelled;
+    private const uint DiveUnlockLink = 340;
     private static readonly ConditionFlag[] Blockers =
     [
         InCombat, BoundByDuty, BoundByDuty56, BoundByDuty95, LoggingOut, Unconscious, RidingPillion,
         UsingChocoboTaxi, WatchingCutscene, WatchingCutscene78, OccupiedInCutSceneEvent, Gathering,
         Crafting, ExecutingCraftingAction, ExecutingGatheringAction, Fishing, OccupiedSummoningBell,
-        Swimming, Diving, Stealthed, CarryingObject, Transformed
+        Stealthed, CarryingObject, Transformed
     ];
 
     private static readonly ConditionFlag[] BusyStates =
@@ -48,8 +51,17 @@ internal sealed unsafe class TreasureFlightPilot(MtrNavigation nav, Func<MtrPref
         if (Plugin.Condition[BetweenAreas] || Plugin.Condition[BetweenAreas51] || Plugin.Condition.Any(BusyStates) ||
             Plugin.Objects.LocalPlayer is not { IsDead: false, IsCasting: false })
             return "Finish the current activity before travelling.";
+        var wet = Plugin.Condition[Swimming] || Plugin.Condition[Diving];
+        var underwater = DiveTarget(flag) != null;
+        if (underwater)
+        {
+            var ui = UIState.Instance();
+            if (!Plugin.Condition[Diving] && (ui == null || !ui->IsUnlockLinkUnlockedOrQuestCompleted(DiveUnlockLink)))
+                return "This Thief's Map requires diving. Unlock diving before travelling.";
+        }
+        else if (wet) return "Leave the water before starting a land route.";
         if (preferences() is { UseMountRoulette: false, MountId: null or 0 } &&
-            (Plugin.Client.TerritoryType != flag.TerritoryId || !Plugin.Condition[Mounted]))
+            (Plugin.Client.TerritoryType != flag.TerritoryId || !wet && !Plugin.Condition[Mounted]))
             return "Select a mount or allow Mount Roulette in Hub travel preferences.";
         if (SentinelActivityLease.CurrentOwner.Length > 0 || MtrLease.Owner.Length > 0)
             return "Stop the active Sentinel workflow before flying.";
@@ -122,9 +134,15 @@ internal sealed unsafe class TreasureFlightPilot(MtrNavigation nav, Func<MtrPref
         bool busy = actor == null || actor.IsCasting || c.Any(BusyStates);
         return new(zone, Plugin.Client.MapId, actor?.Position, false, busy, nav.IsReady,
             nav.CanFly && state != null && state->CanFly, c[Mounted], c[InFlight], nav.Busy,
-            preferences()?.LandAndDismount != false);
+            preferences()?.LandAndDismount != false) { Swimming = c[Swimming], Diving = c[Diving] };
     }
 
+    public Vector3? DiveTarget(TreasureLocation flag) => locations.DiveTarget(flag);
+
+    // MoveTo keeps MTR's water entry and dive waypoints. Passing a list of
+    // positions to MoveAlongPath would lose those transitions. Aim just above
+    // the portal to keep the endpoint in open water, never below the seabed.
+    public bool Dive(Vector3 target, bool fly) => nav.MoveClose(target + Vector3.UnitY, fly, 1.25f);
     public Vector3? Floor(Vector3 above) => nav.Floor(above, false, 3);
     public bool Landable(Vector3 point) => nav.Landable(point) == true;
     public void Halt() => nav.Stop();
@@ -135,7 +153,7 @@ internal sealed unsafe class TreasureFlightPilot(MtrNavigation nav, Func<MtrPref
     {
         var c = Plugin.Condition;
         if (!reserved || cancelled || !activity.IsHeld || nav.Busy || nav.Blocked ||
-            Restriction() != null || preferences() is not { } p || c[InFlight] ||
+            Restriction() != null || preferences() is not { } p || c[InFlight] || c[Swimming] || c[Diving] ||
             c[BetweenAreas] || c[BetweenAreas51] || c.Any(BusyStates) ||
             (action == FlightAction.Mount ? c[Mounted] : !c[Mounted])) return;
         var manager = ActionManager.Instance();

@@ -5,6 +5,7 @@ namespace SentinelHub.TreasureMaps;
 internal interface ITreasureFlight
 {
     string? Check(TreasureLocation flag);
+    bool IsDive(TreasureLocation flag);
     string? Begin(TreasureLocation flag, bool teleport, long now);
     string? Tick(long now);
     string Status { get; }
@@ -13,7 +14,12 @@ internal interface ITreasureFlight
 
 internal readonly record struct FlightState(uint Territory, uint Map, Vector3? Position,
     bool Loading, bool Busy, bool Ready, bool CanFly, bool Mounted, bool Airborne,
-    bool Routing, bool Land, string? Blocked = null);
+    bool Routing, bool Land, string? Blocked = null)
+{
+    internal bool Swimming { get; init; }
+    internal bool Diving { get; init; }
+    internal bool InWater => Swimming || Diving;
+}
 
 internal enum FlightAction { Mount, TakeOff, Dismount }
 
@@ -23,6 +29,8 @@ internal interface ITreasurePilot
     bool Reserve();
     void Release();
     FlightState Read();
+    Vector3? DiveTarget(TreasureLocation flag);
+    bool Dive(Vector3 target, bool fly);
     Vector3? Floor(Vector3 above);
     bool Landable(Vector3 point);
     void Request(FlightAction action);
@@ -35,11 +43,13 @@ internal interface ITreasurePilot
 // before leaving the origin. No automatic replay after a failed leg or reload.
 internal sealed class TreasureFlight(ITreasurePilot pilot) : ITreasureFlight
 {
-    private enum Stage { Transfer, Mesh, Launch, Approach, Descend, Dismount }
+    private enum Stage { Transfer, Mesh, Launch, Approach, Descend, Dismount, Dive }
     private Stage stage;
     private TreasureLocation? destination;
     private uint origin;
     private Vector3 floor;
+    private Vector3? portal;
+    private long transitionUntil, stoppedUntil;
     private long since, next, readyAt;
     private int attempts;
     private bool sent;
@@ -47,11 +57,14 @@ internal sealed class TreasureFlight(ITreasurePilot pilot) : ITreasureFlight
 
     public string Status { get; private set; } = "";
     public string? Check(TreasureLocation flag) => pilot.Check(flag);
+    public bool IsDive(TreasureLocation flag) => pilot.DiveTarget(flag).HasValue;
 
     public string? Begin(TreasureLocation flag, bool teleport, long now)
     {
         if (destination != null || !pilot.Reserve()) return "Another workflow is using navigation.";
         destination = flag;
+        portal = pilot.DiveTarget(flag);
+        transitionUntil = stoppedUntil = 0;
         var state = pilot.Read();
         if (state.Blocked != null) return state.Blocked;
         origin = state.Territory;
@@ -66,6 +79,7 @@ internal sealed class TreasureFlight(ITreasurePilot pilot) : ITreasureFlight
     {
         if (destination == null) return;
         destination = null;
+        portal = null;
         Status = "";
         pilot.Release();
     }
@@ -81,7 +95,8 @@ internal sealed class TreasureFlight(ITreasurePilot pilot) : ITreasureFlight
         Status = stage switch
         {
             Stage.Transfer => "Waiting for teleport",
-            Stage.Mesh => "Waiting for the flight mesh",
+            Stage.Mesh => portal.HasValue ? "Waiting for the underwater route" : "Waiting for the flight mesh",
+            Stage.Dive => "Approaching the dive site",
             Stage.Launch => "Preparing for flight",
             Stage.Approach => "Flying to the flag",
             Stage.Descend => "Landing at the flag",
@@ -107,11 +122,53 @@ internal sealed class TreasureFlight(ITreasurePilot pilot) : ITreasureFlight
         return null;
     }
 
+    private string? Dive(FlightState state, long now, TreasureLocation flag, Vector3 target)
+    {
+        if (now - since >= 300000) return "Underwater route timed out.";
+        if (state.Territory != 0 && state.Territory != flag.TerritoryId)
+            return "Area changed. Dive stopped.";
+        // MTR owns a single continuous route through the surface transition.
+        // A brief loading state must not issue a second movement command.
+        if (state.Loading || state.Territory == 0 || state.Map == 0 || state.Position == null ||
+            !state.Ready || state.Busy)
+        {
+            if (transitionUntil == 0) transitionUntil = now + 8000;
+            return now < transitionUntil ? null : "Water entry interrupted. Check your position.";
+        }
+        transitionUntil = 0;
+        if (state.Map != flag.MapId || !float.IsFinite(state.Position.Value.LengthSquared()))
+            return "The underwater map or player position changed. Dive stopped.";
+        if (state.Diving && Vector3.Distance(state.Position.Value, target) <= 3)
+        {
+            pilot.Halt();
+            return "Arrived at the underwater treasure spot.";
+        }
+        Status = state.Diving ? "Swimming to the underwater treasure" :
+            state.Swimming ? "Entering the water" : "Approaching the dive site";
+        if (!sent)
+        {
+            if (state.Routing || !pilot.Dive(target, !state.InWater))
+                return "MappingTheRealm could not start the underwater route.";
+            sent = true;
+        }
+        else if (state.Routing) stoppedUntil = 0;
+        else
+        {
+            // A movement task can finish just before the client reports depth.
+            if (stoppedUntil == 0) stoppedUntil = now + 2500;
+            if (now >= stoppedUntil)
+                return "Dive stopped short of the treasure. Check diving access and the water route.";
+        }
+        return null;
+    }
+
     public string? Tick(long now)
     {
         if (destination is not { } flag) return "Treasure flight stopped.";
         var s = pilot.Read();
         if (s.Blocked != null) return s.Blocked;
+        if (stage == Stage.Dive && portal is { } dive) return Dive(s, now, flag, dive);
+        if (s.InWater && !portal.HasValue) return "Land route interrupted by water.";
         if (stage == Stage.Transfer)
         {
             if (now - since >= 60000) return "Teleport did not finish. No flight started.";
@@ -134,10 +191,16 @@ internal sealed class TreasureFlight(ITreasurePilot pilot) : ITreasureFlight
         if (s.Map != flag.MapId) return "The flag is on a different map. Flight stopped.";
         if (s.Position is not { } p || !float.IsFinite(p.LengthSquared()) || !s.Ready)
             return "Position or navigation mesh unavailable. Flight stopped.";
+        if (portal is { } swim && s.InWater)
+        {
+            Enter(Stage.Dive, now);
+            return Dive(s, now, flag, swim);
+        }
         if (!s.CanFly) return "Flight is unavailable here. Check zone unlocks and the flight mesh.";
+        if (stage == Stage.Mesh && portal.HasValue) Enter(Stage.Launch, now);
         if (stage == Stage.Mesh)
         {
-            // A map link has no elevation. Project down onto reachable terrain,
+            // An ordinary map link has no elevation. Project down onto reachable terrain,
             // keeping the flag's original signed world coordinates.
             var probe = new Vector3(flag.RawX / 1000f, 1024f, flag.RawY / 1000f);
             if (pilot.Floor(probe) is not { } point || !float.IsFinite(point.LengthSquared()) ||
@@ -160,6 +223,11 @@ internal sealed class TreasureFlight(ITreasurePilot pilot) : ITreasureFlight
             {
                 Status = "Taking off";
                 return Ask(FlightAction.TakeOff, now, 10, 450);
+            }
+            if (portal is { } underwater)
+            {
+                Enter(Stage.Dive, now);
+                return Dive(s, now, flag, underwater);
             }
             Enter(Stage.Approach, now);
         }

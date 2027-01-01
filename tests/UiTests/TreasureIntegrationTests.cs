@@ -251,7 +251,8 @@ internal static class TreasureIntegrationTests
     {
         internal readonly List<(TreasureLocation Flag, bool Teleport)> Starts = [];
         internal string? Blocked, ReservationError, Result;
-        internal bool Held;
+        internal bool Held, Underwater;
+        public bool IsDive(TreasureLocation flag) => Underwater;
         internal int Releases, Ticks;
         public string Status { get; set; } = "Preparing";
         public string? Check(TreasureLocation flag) => Blocked;
@@ -284,7 +285,7 @@ internal static class TreasureIntegrationTests
             new SeString(new List<Payload> { new TextPayload("Fixture") }) : IdlePerformanceTests.Default(m.ReturnType));
         var objects = IdlePerformanceTests.Fake<IObjectTable>((m, _) => m.Name == "get_LocalPlayer" ? local : IdlePerformanceTests.Default(m.ReturnType));
         var framework = IdlePerformanceTests.Fake<IFramework>((m, _) => m.Name == "get_IsInFrameworkUpdateThread" ? true : IdlePerformanceTests.Default(m.ReturnType));
-        foreach (var scenario in new[] { "cross-zone", "same-zone", "provider", "reserve", "fare", "reject", "price change",
+        foreach (var scenario in new[] { "cross-zone", "same-zone", "dive local", "dive far", "dive locked", "provider", "reserve", "fare", "reject", "price change",
             "stop", "delete", "complete", "clear", "disable", "PvP", "logout", "dispose" })
         {
             long now = 100;
@@ -292,7 +293,7 @@ internal static class TreasureIntegrationTests
             var pvp = false;
             Delegate? logout = null;
             Action? enter = null;
-            var localTrip = scenario == "same-zone";
+            var localTrip = scenario is "same-zone" or "dive local";
             uint zone = localTrip ? target.Location.TerritoryId : 50u;
             var client = IdlePerformanceTests.Fake<IClientState>((m, args) => {
                 if (m.Name == "add_Logout") logout = (Delegate)args![0]!;
@@ -306,7 +307,8 @@ internal static class TreasureIntegrationTests
             var settings = new TreasureSettings { Enabled = true, DetectDeciphered = false, FlyAfterTeleport = localTrip };
             var saved = new CharacterTreasureQueue { Entries = [first, target] };
             settings.Characters[789UL.ToString("X16")] = saved;
-            var flight = new FakeFlight();
+            var flight = new FakeFlight { Underwater = scenario.StartsWith("dive") };
+            if (scenario == "dive locked") flight.Blocked = "Unlock diving before travelling.";
             bool paidWithoutReservation = false;
             var travel = new FakeTravel { Sending = () => paidWithoutReservation |= !flight.Held };
             if (scenario == "reserve") flight.ReservationError = "Navigation busy";
@@ -321,13 +323,20 @@ internal static class TreasureIntegrationTests
             c.Request(TreasureAction.PreviewFlight, target.Id); c.Tick();
             Check(c.View.TeleportHint is { IsFlight: true, IsResult: false } && flight.Starts.Count == 0 &&
                 travel.Sent.Count == 0 && c.View.Flight == null, "A flight preview was missing or began travel");
+            if (scenario is "dive far" or "dive local")
+            {
+                var text = c.View.TeleportHint!.Text;
+                Check(text.Contains("underwater", StringComparison.OrdinalIgnoreCase) &&
+                    text.Contains(localTrip ? "No teleport cost" : "700 gil"), "Missing dive warning or incorrect fare preview");
+            }
+            if (scenario == "dive locked") Check(travel.Priced.Count == 0, "Locked dive reached fare lookup");
             if (scenario == "provider") flight.Blocked = "MappingTheRealm unavailable";
             if (scenario == "price change") travel.Next = new(44, 800, "Higher fare");
             c.Request(TreasureAction.TeleportAndFly, target.Id);
             if (scenario == "cross-zone") c.Request(TreasureAction.TeleportAndFly, target.Id);
             c.Tick();
             Check(!paidWithoutReservation, "Teleport sent before reserving the route");
-            if (scenario is "provider" or "reserve" or "fare" or "price change" or "reject")
+            if (scenario is "dive locked" or "provider" or "reserve" or "fare" or "price change" or "reject")
             {
                 now += 6000; c.Tick();
                 Check(!flight.Held && c.View.Flight == null && flight.Ticks == 0 &&
@@ -372,7 +381,7 @@ internal static class TreasureIntegrationTests
             TreasureEntry[] expected = scenario switch { "delete" or "complete" => [first], "clear" => [], _ => [first, target] };
             Check(saved.Entries.SequenceEqual(expected), $"Travel changed the queue unexpectedly for {scenario}");
         }
-        Console.WriteLine("PASS Treasure flight controller, same-zone free route, single reserved teleport, fare and provider rejection, cancellation and queue isolation.");
+        Console.WriteLine("PASS Treasure flight controller, underwater previews, diving unlock, same-zone free route, single reserved teleport, fare and provider rejection, cancellation and queue isolation.");
     }
 
     private static void CaptureAndShare()
