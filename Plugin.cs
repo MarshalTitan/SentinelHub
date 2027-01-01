@@ -48,6 +48,7 @@ public sealed partial class Plugin : IDalamudPlugin
     [PluginService] internal static ISigScanner SigScanner { get; private set; } = null!;
     [PluginService] internal static IKeyState Keys { get; private set; } = null!;
     [PluginService] internal static IGamepadState Pad { get; private set; } = null!;
+    [PluginService] internal static INotificationManager Notifications { get; private set; } = null!;
     [PluginService] internal static IPartyList Party { get; private set; } = null!;
     [PluginService] internal static IDutyState Duties { get; private set; } = null!;
     internal static SentinelCore.UI.GameIcons Icons { get; private set; } = null!;
@@ -143,6 +144,8 @@ public sealed partial class Plugin : IDalamudPlugin
             deathView:()=>deaths.View,deathRequest:(action,id)=>deaths.Request(action,id),deathChanged:ConfigureDeaths,
             readinessController: readiness, minionView: () => minions.View, refreshMinions: minions.Refresh,
             crest: new SentinelCore.UI.SentinelPluginCrest(Textures, Path.Combine(Pi.AssemblyLocation?.DirectoryName ?? string.Empty, "assets", "icon.png")));
+        treasures.Travel = new TreasureTeleport(Data, Condition, Objects, window.TreasureTravelPreferences);
+        treasures.TeleportError = message => Notifications.AddNotification(new() { Title = "Treasure Maps", Content = message });
         window.Workflows = new(
             id=>SentinelCore.UI.WorkflowPort.Read(Pi,id),
             (id,action)=>(action is not ("Start" or "Resume") || MainWindow.CanBeginWorkflow()) &&

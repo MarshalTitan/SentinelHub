@@ -12,6 +12,8 @@ public sealed partial class MainWindow
     private MtrPreferences? travelDraft;
     private MovementDisplay? meterDraft;
     private MtrPreferences Applied=>book.Travel??config.Navigation;
+    internal MtrPreferences? TreasureTravelPreferences() =>
+        owner != 0 && owner == Plugin.Player.ContentId && !readOnly ? Applied : null;
     private string excludedIds="",preferenceResult="";
     private static readonly string[] TravelToggles=["Inherit","Allow","Avoid"];
     private static readonly string[] TravelObjectives=["Provider default","Fastest","Cheapest"];

@@ -35,6 +35,7 @@ internal static class TreasureIntegrationTests
         DisplaySettings();
         QueueOrderAndRecovery();
         CaptureAndShare();
+        TeleportActions();
         Console.WriteLine("PASS Treasure structured payload round-trip, text/channel rejection, shared controller queue, lifecycle cleanup and zero-allocation dormant ticks.");
     }
     private static void HintLifecycle()
@@ -161,6 +162,89 @@ internal static class TreasureIntegrationTests
         Check(restored.Characters[789UL.ToString("X16")].Entries.Select(e => e.Id).SequenceEqual(controller.View.Entries.Select(e => e.Id)), "Drag order did not persist");
         Console.WriteLine("PASS shared Hub/floating reorder state, no-op snapshot guard, exact reordered Next Map, persisted order, Complete/Undo and Delete.");
     }
+    private sealed class FakeTravel : ITreasureTeleport
+    {
+        internal readonly List<uint> Sent = [];
+        internal readonly List<TreasureLocation> Priced = [];
+        internal TreasureQuote Next = new(44, 700, "Destination · 700 gil");
+        internal bool Accept = true;
+        public TreasureQuote Quote(TreasureLocation flag) { Priced.Add(flag); return Next; }
+        public bool Send(uint id) { Sent.Add(id); return Accept; }
+    }
+
+    private static void TeleportActions()
+    {
+        long now = 100;
+        bool pvp = false, loggedIn = true, onThread = true, valid = true;
+        uint territory = 50;
+        ulong character = 789;
+        Action? enter = null;
+        var client = IdlePerformanceTests.Fake<IClientState>((m, a) => {
+            if (m.Name == "add_EnterPvP") enter = (Action)a![0]!;
+            return m.Name switch {
+                "get_IsPvP" => pvp, "get_IsLoggedIn" => loggedIn,
+                "get_TerritoryType" => Convert.ChangeType(territory, m.ReturnType),
+                _ => IdlePerformanceTests.Default(m.ReturnType)
+            };
+        });
+        var player = IdlePerformanceTests.Fake<IPlayerState>((m, _) => m.Name == "get_IsLoaded" ? true :
+            m.Name == "get_ContentId" ? character : IdlePerformanceTests.Default(m.ReturnType));
+        var local = IdlePerformanceTests.Fake<IPlayerCharacter>((m, _) => m.Name == "get_Name" ?
+            new SeString(new List<Payload> { new TextPayload("Fixture") }) : IdlePerformanceTests.Default(m.ReturnType));
+        var objects = IdlePerformanceTests.Fake<IObjectTable>((m, _) => m.Name == "get_LocalPlayer" ? local : IdlePerformanceTests.Default(m.ReturnType));
+        var framework = IdlePerformanceTests.Fake<IFramework>((m, _) => m.Name == "get_IsInFrameworkUpdateThread" ? onThread : IdlePerformanceTests.Default(m.ReturnType));
+        var opened = 0;
+        var gui = IdlePerformanceTests.Fake<IGameGui>((m, _) => {
+            if (m.Name == "OpenMapWithMapLink") { opened++; return true; }
+            return IdlePerformanceTests.Default(m.ReturnType);
+        });
+        var first = new TreasureEntry(Guid.NewGuid(), new("First", 1), new(100, 400, 10000, 20000, "A", 10, 20, []), DateTimeOffset.UtcNow);
+        var selected = first with { Id = Guid.NewGuid(), Location = new(100, 401, -123456, 987654, "B", 25, 13, []) };
+        var settings = new TreasureSettings { Enabled = true, DetectDeciphered = false };
+        settings.Characters[character.ToString("X16")] = new() { Entries = [first, selected] };
+        var travel = new FakeTravel();
+        var errors = new List<string>();
+        int changes = 0;
+        using var c = new TreasureController(settings, IdlePerformanceTests.Fake<IChatGui>(), client, player, objects,
+            framework, gui, IdlePerformanceTests.Fake<IGameInventory>(), IdlePerformanceTests.Fake<IDataManager>(),
+            IdlePerformanceTests.Fake<ISigScanner>(), IdlePerformanceTests.Fake<IGameInteropProvider>(),
+            () => changes++, _ => changes++, validLocation: _ => valid, clock: () => now,
+            shareFlag: _ => { changes++; return TreasureShareResult.Submitted; }) { Travel = travel, TeleportError = errors.Add };
+        c.Tick();
+        var original = c.View.Entries;
+        Check(travel.Priced.Count == 0, "Initialization performed a travel lookup");
+        void Click() => c.Request(TreasureAction.Teleport, selected.Id);
+        c.Request(TreasureAction.PreviewTeleport, selected.Id); c.Tick();
+        Check(travel.Priced.SequenceEqual(new[] { selected.Location }) && travel.Sent.Count == 0 &&
+            c.View.TeleportHint is { IsResult: false } h && h.EntryId == selected.Id, "Hover moved or priced the wrong map");
+        travel.Next = new(44, 850, "Updated price");
+        Click(); c.Tick();
+        Check(travel.Sent.Count == 0 && errors.Count == 1, "Higher live price bypassed the preview");
+        Click(); Click(); c.Tick();
+        Check(travel.Sent.SequenceEqual(new uint[] {44}) && travel.Priced.Count == 3 &&
+            c.View.TeleportHint is { IsResult: true }, "Duplicate travel, missing recheck or failed explicit click");
+        Check(ReferenceEquals(original, c.View.Entries) && opened == 0 && changes == 0, "Travel altered the flag, queue, settings or party chat");
+        now += 6000;
+        Click(); enter!(); c.Tick();
+        pvp = true; Click(); pvp = false; c.Tick();
+        Click(); territory++; c.Tick();
+        Click(); loggedIn = false; c.Tick(); loggedIn = true;
+        Click(); character++; c.Tick(); character--;
+        valid = false; Click(); c.Tick(); valid = true;
+        c.Request(TreasureAction.Teleport, Guid.NewGuid()); c.Tick();
+        onThread = false; Click(); c.Tick(); now += 2000; onThread = true; c.Tick();
+        Check(travel.Sent.Count == 1 && travel.Priced.Count == 3, "Invalid flag, expired work or changed session reached travel services");
+        travel.Next = TreasureQuote.Blocked("No destination");
+        Click(); c.Tick();
+        Check(c.View.Notice == "No destination" && travel.Sent.Count == 1, "Missing destination initiated movement");
+        travel.Next = new(45, 100, "New destination"); travel.Accept = false;
+        Click(); c.Tick(); now += 3000; c.Tick();
+        Check(travel.Sent.Count == 2 && c.View.Notice.Contains("unavailable"), "Rejected teleport retried or reported success");
+        c.Request(TreasureAction.Delete, selected.Id); Click(); c.Tick();
+        Check(travel.Sent.Count == 2 && travel.Priced.Count == 5, "Deleted map teleported");
+        Console.WriteLine("PASS Treasure teleport preview, exact entry, fare changes, one dispatch, stale work, blocked travel and rejection.");
+    }
+
     private static void CaptureAndShare()
     {
         Check((int)XivChatType.Party == 14 && (int)XivChatType.Alliance == 15 && (int)XivChatType.CrossParty == 32

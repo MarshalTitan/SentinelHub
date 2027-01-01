@@ -65,10 +65,12 @@ public sealed class TreasureSettings
         }
     }
 }
+public sealed record TreasureTeleportHint(Guid EntryId, string Text, long Until, bool IsResult);
 public sealed record TreasureView(bool Available, TreasureEntry[] Entries, OwnTreasureMap? Current,
     bool CanUndo, string Detection, string Notice)
 {
+    public TreasureTeleportHint? TeleportHint { get; init; }
     public static readonly TreasureView Empty = new(false, [], null, false, "Disabled", "");
 }
-public enum TreasureAction { Open, Share, Complete, Delete, Up, Down, Undo, Clear, OpenMine, AddMine, AddCopy, Next, MoveBefore, MoveAfter }
+public enum TreasureAction { Open, Share, Complete, Delete, Up, Down, Undo, Clear, OpenMine, AddMine, AddCopy, Next, MoveBefore, MoveAfter, Teleport, PreviewTeleport }
 public readonly record struct TreasureRequest(TreasureAction Action, Guid EntryId = default, Guid TargetId = default);

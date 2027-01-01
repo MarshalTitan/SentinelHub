@@ -9,6 +9,36 @@ internal static class TreasureTests
     {
         var a = new TreasureOwner("First Player", 20); var b = new TreasureOwner("Second Player", 30);
         var time = DateTimeOffset.Parse("2026-10-27T12:00:00Z");
+        test("Teleport uses exact raw coordinates and the requested map, with fare only as a tie breaker", () =>
+        {
+            double x = TreasureTeleportPolicy.World(800, 200, -200);
+            double z = TreasureTeleportPolicy.World(1500, 200, 500);
+            check(x == 88 && z == -262 && double.IsNaN(TreasureTeleportPolicy.World(1, 0, 0)));
+            var flag = Location(88000) with { RawY = -262000 };
+            var near = new TreasureDestination(9, 100, 400, x, z, 800, "Near");
+            var far = near with { Id = 10, Fare = 0, X = x + .001 };
+            var choice = TreasureTeleportPolicy.Choose(flag, [
+                far, near with { Map = 401, Fare = 0 }, near with { Territory = 101, Fare = 0 },
+                near with { X = double.NaN, Fare = 0 }, near with { Id = 0, Fare = 0 }, near
+            ], new() { PreferCheapest = true }, 1000);
+            check(choice.Id == 9 && choice.Fare == 800 && choice.Text.Contains("Near"));
+            check(TreasureTeleportPolicy.Choose(flag, [near, far with { X = x }], new(), 1000).Id == 10);
+            check(TreasureTeleportPolicy.Choose(flag, [near, far], new() { ExcludedAetheryteIds = [9] }, 1000).Id == 10);
+            check(TreasureTeleportPolicy.Choose(flag, [near], new() { UseAetherytes = false }, 1000).Id == 0);
+            check(TreasureTeleportPolicy.Choose(flag, [], new(), 1000).Id == 0);
+            check(TreasureTeleportPolicy.Choose(flag with { MapId = 0 }, [near], new(), 1000).Id == 0);
+        });
+        test("Teleport respects the applied travel cap, balance, reserve and free destinations", () =>
+        {
+            var stop = new TreasureDestination(9, 100, 400, 1, 2, 500, "Stop");
+            check(TreasureTeleportPolicy.Choose(Location(), [stop], new() { MaximumCost = 499 }, 1000).Id == 0);
+            check(TreasureTeleportPolicy.Choose(Location(), [stop], new() { MaximumCost = 500 }, 500).Id == 9);
+            check(TreasureTeleportPolicy.Choose(Location(), [stop], new(), 499).Id == 0);
+            check(TreasureTeleportPolicy.Choose(Location(), [stop], new() { MinimumGilReserve = 100 }, 599).Id == 0);
+            check(TreasureTeleportPolicy.Choose(Location(), [stop], new() { MinimumGilReserve = 100 }, 600).Id == 9);
+            check(TreasureTeleportPolicy.Choose(Location(), [stop with { Fare = 0 }],
+                new() { MinimumGilReserve = 100, MaximumCost = 0 }, 1).Id == 9);
+        });
         test("Map progress signals exclude rejected entries, undo, rebind and bulk clear", () =>
         {
             var queue = new TreasureQueue();

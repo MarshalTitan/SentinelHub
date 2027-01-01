@@ -13,8 +13,11 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
     internal const string DragPayload = "SHUB_TREASURE_QUEUE";
     private readonly Func<ImFontPtr> icons = iconFont ?? (() => UiBuilder.IconFont);
     private bool confirmClear;
+    private Guid hoveredTeleport;
+    private int lastHoverFrame;
+    private long previewAfter;
     private static readonly Dictionary<FontAwesomeIcon, string> Glyphs = new[] { FontAwesomeIcon.GripVertical, FontAwesomeIcon.MapMarkerAlt,
-        FontAwesomeIcon.Flag, FontAwesomeIcon.ShareAlt, FontAwesomeIcon.Check, FontAwesomeIcon.EllipsisH, FontAwesomeIcon.Undo,
+        FontAwesomeIcon.Flag, FontAwesomeIcon.LocationArrow, FontAwesomeIcon.ShareAlt, FontAwesomeIcon.Check, FontAwesomeIcon.EllipsisH, FontAwesomeIcon.Undo,
         FontAwesomeIcon.Trash, FontAwesomeIcon.ArrowUp, FontAwesomeIcon.ArrowDown, FontAwesomeIcon.Plus }.ToDictionary(i => i, i => i.ToIconString());
     private readonly Dictionary<string, (string Display, string Widget)> captions = new();
     private (nint Font, nint Icons, float Size, float Spacing) captionKey;
@@ -48,6 +51,7 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
         var maximum = settings.MaximumEntries; ImGui.SetNextItemWidth(-1);
         if (ImGui.SliderInt("##TreasureMaximum", ref maximum, 5, 200)) { settings.MaximumEntries = maximum; changed(); save(); }
         ImGui.TextWrapped("Maximum queued entries (existing entries are never evicted)");
+        ImGui.TextWrapped("Click a location to open its flag. Hover over Teleport to check the nearest available aetheryte and gil cost.");
         ImGui.TextWrapped("Chat capture pauses in PvP. Share restores the selected flag and submits /p <flag> to Party chat without opening the map. If submission is unavailable, paste the prepared command manually when prompted.");
         ImGui.TextWrapped("Repeated flags from one owner are ignored. Different owners remain independent. Use Add another for a second map at the same location.");
         if (Button("Clear Entire Queue...")) confirmClear = true;
@@ -169,7 +173,10 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
     {
             var first = true;
             var left = ImGui.GetCursorScreenPos().X;
-            if (ActionControl("Open Flag", FontAwesomeIcon.Flag, right, ref first, left: left)) request(new(TreasureAction.Open, entry.Id));
+            if (ActionControl("Teleport", FontAwesomeIcon.LocationArrow, right, ref first, left: left))
+                request(new(TreasureAction.Teleport, entry.Id));
+            else if (ImGui.IsItemHovered() && !ImGui.IsMouseDown(ImGuiMouseButton.Left))
+                ImGui.SetTooltip(TeleportTooltip(entry.Id, ImGui.GetFrameCount(), Environment.TickCount64));
             if (ActionControl("Share", FontAwesomeIcon.ShareAlt, right, ref first, left: left)) request(new(TreasureAction.Share, entry.Id));
             if (ActionControl("Complete", FontAwesomeIcon.Check, right, ref first, left: left)) request(new(TreasureAction.Complete, entry.Id));
             if (!compact)
@@ -193,6 +200,25 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
                 if (IconMenuItem("Add another", FontAwesomeIcon.Plus)) request(new(TreasureAction.AddCopy, entry.Id));
                 ImGui.EndPopup();
             }
+    }
+    internal string TeleportTooltip(Guid id, int frame, long now)
+    {
+        // A brief pass over the button should never trigger a destination lookup.
+        if (hoveredTeleport != id || frame > lastHoverFrame + 1)
+        {
+            hoveredTeleport = id;
+            previewAfter = now + 300;
+        }
+        lastHoverFrame = frame;
+        var current = view();
+        if (current.Available && current.TeleportHint is { } hint && hint.EntryId == id && hint.Until > now)
+            return hint.Text;
+        if (current.Available && now >= previewAfter)
+        {
+            previewAfter = now + 5000;
+            request(new(TreasureAction.PreviewTeleport, id));
+        }
+        return "Teleport to the nearest unlocked aetheryte for this flag. A gil cost may apply.";
     }
     private void Toggle(string label, bool initial, Action<bool> set)
     {
@@ -292,7 +318,7 @@ public sealed class TreasureMapsPanel(TreasureSettings settings, Func<TreasureVi
         var style = ImGui.GetStyle(); var scale = UiScale; var pad = 12 * scale; var gap = 10 * scale;
         var available = Math.Max(1, width - 2 * pad);
         Span<float> controls = stackalloc float[compact ? 4 : 6];
-        controls[0] = ControlWidth("Open Flag", FontAwesomeIcon.Flag);
+        controls[0] = ControlWidth("Teleport", FontAwesomeIcon.LocationArrow);
         controls[1] = ControlWidth("Share", FontAwesomeIcon.ShareAlt);
         controls[2] = ControlWidth("Complete", FontAwesomeIcon.Check);
         controls[3..].Fill(MathF.Ceiling(ImGui.GetFrameHeight()));

@@ -12,7 +12,7 @@ internal static unsafe class TreasureQueueUiTests
     {
         foreach (var icon in new[] { Dalamud.Interface.FontAwesomeIcon.Trash, Dalamud.Interface.FontAwesomeIcon.ArrowUp,
             Dalamud.Interface.FontAwesomeIcon.ArrowDown, Dalamud.Interface.FontAwesomeIcon.Plus, Dalamud.Interface.FontAwesomeIcon.GripVertical,
-            Dalamud.Interface.FontAwesomeIcon.Flag, Dalamud.Interface.FontAwesomeIcon.ShareAlt, Dalamud.Interface.FontAwesomeIcon.Check,
+            Dalamud.Interface.FontAwesomeIcon.Flag, Dalamud.Interface.FontAwesomeIcon.LocationArrow, Dalamud.Interface.FontAwesomeIcon.ShareAlt, Dalamud.Interface.FontAwesomeIcon.Check,
             Dalamud.Interface.FontAwesomeIcon.MapMarkerAlt, Dalamud.Interface.FontAwesomeIcon.EllipsisH, Dalamud.Interface.FontAwesomeIcon.Undo })
             Check(font.FindGlyphNoFallback((ushort)icon) != null, "Queue icon missing from actual icon font: " + icon);
         var io = ImGui.GetIO(); var oldDisplay = io.DisplaySize; var oldScale = io.FontGlobalScale;
@@ -136,7 +136,7 @@ internal static unsafe class TreasureQueueUiTests
                 }
                 scroll = 1_000_000; Frame(); Frame(); scroll = null;
                 var last = entries.Length - 1;
-                Activate("Open Flag", TreasureAction.Open, last); Activate("Share", TreasureAction.Share, last);
+                Activate("Teleport", TreasureAction.Teleport, last); Activate("Share", TreasureAction.Share, last);
                 Activate("Complete", TreasureAction.Complete, last);
                 if (!floating) Activate("Move Up", TreasureAction.Up, last);
                 else
@@ -172,9 +172,38 @@ internal static unsafe class TreasureQueueUiTests
         }
         finally { io.DisplaySize = oldDisplay; io.FontGlobalScale = oldScale; io.AddMousePosEvent(-100, -100); }
         Console.WriteLine($"PASS {placementCases} queue popup viewport/width/theme/scale placements and {actionCases} native menu, Hub-only arrows, Next, Undo and all-row action flows.");
+        TeleportPreview(font);
         DragLinks(font);
         CardLayouts(font);
         QuietFloatingNotice(font);
+    }
+    private static void TeleportPreview(ImFontPtr font)
+    {
+        scenario = "Teleport preview";
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        var v = new TreasureView(true, [], null, false, "", "");
+        var actions = new List<TreasureRequest>();
+        var panel = new TreasureMapsPanel(new(), () => v, actions.Add, () => { }, () => { }, () => font);
+        var fallback = panel.TeleportTooltip(first, 1, 100);
+        Check(fallback.Contains("gil"), "Teleport button did not disclose a possible fare");
+        panel.TeleportTooltip(first, 2, 350);
+        panel.TeleportTooltip(first, 5, 800);
+        Check(actions.Count == 0, "Brief or interrupted hover triggered a lookup");
+        panel.TeleportTooltip(first, 6, 1100);
+        panel.TeleportTooltip(first, 7, 1200);
+        Check(actions.SequenceEqual(new[] { new TreasureRequest(TreasureAction.PreviewTeleport, first) }),
+            "Hover did not issue exactly one read-only preview");
+        v = v with { TeleportHint = new(first, "Aetheryte - 400 gil", 6100, false) };
+        Check(panel.TeleportTooltip(first, 8, 1300) == "Aetheryte - 400 gil", "Fresh fare missing from tooltip");
+        Check(panel.TeleportTooltip(second, 9, 1350) == fallback, "Another map inherited the first fare");
+        v = v with { TeleportHint = new(second, "Unavailable", 1800, true) };
+        Check(panel.TeleportTooltip(second, 10, 1750) == "Unavailable", "Live action feedback hidden");
+        Check(panel.TeleportTooltip(second, 13, 1900) == fallback, "Expired result still shown");
+        v = v with { Available = false };
+        panel.TeleportTooltip(second, 14, 2400);
+        Check(actions.Count == 1, "Unavailable queue or current fare emitted work");
+        Console.WriteLine("PASS Teleport tooltip delay, preview isolation, result visibility and expiration.");
     }
     private static void CardLayouts(ImFontPtr font)
     {
