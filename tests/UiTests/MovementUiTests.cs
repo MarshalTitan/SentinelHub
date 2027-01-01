@@ -1,5 +1,6 @@
 using System.Reflection;
 using Dalamud.Bindings.ImGui;
+using SentinelCore.Navigation;
 using SentinelCore.UI;
 using SentinelHub.Configuration;
 using SentinelHub.Ecosystem;
@@ -42,7 +43,27 @@ internal static partial class Program
                     ImGui.GetDrawData().TotalVtxCount>0,"Reviewing a route scope must preserve inherited preferences");
                 count++;
             }
+            foreach(var (id,scope) in new[]{("SentinelTrain",1),("SRankSentinel",2),("SentinelWorkshop",3),("SentinelAzure",4),("SentinelLeves",5)})
+            {
+                journal.Travel.Overrides[id]=new(){FlyOverObstacles=false};
+                Set("movementScope",scope);
+                Frame(w,new(480,740),1);
+                Check(journal.Travel.Movement.FlyOverObstacles && !journal.Travel.Effective(id).FlyOverObstacles &&
+                    ImGui.GetDrawData().TotalVtxCount>0,"Opening recovery options changed an independent override");
+                count++;
+            }
             Set("movementScope",0);
+            var obstacle=new MtrStatus{Plugin="SentinelWorkshop",Owns=true,Motion="RecoveringObstacle",
+                Mode="Ground",Status="Busy",Navigating=true,IsReady=true};
+            Set("routes",new[]{obstacle});Set("meterRoute",obstacle);
+            foreach(int tab in new[]{0,2})
+            {
+                Set("movementTab",tab);
+                Frame(w,new(480,740),1);
+                Check(config.Page==HubPage.Navigation && ImGui.GetDrawData().TotalVtxCount>0,
+                    "Obstacle recovery status did not render");
+                count++;
+            }
             foreach(bool mini in new[]{true,false})
             foreach(bool locked in new[]{true,false})
             {

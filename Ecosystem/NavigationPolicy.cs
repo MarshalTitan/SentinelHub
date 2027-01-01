@@ -37,9 +37,31 @@ internal static class NavigationPolicy
         return result.Order().ToArray();
     }
 
+    public static bool AvoidingObstacle(MtrStatus? route) =>
+        route is {Owns:true, Paused:false, Motion:"RecoveringObstacle"};
+
+    public static string MotionLabel(MtrStatus route) =>
+        AvoidingObstacle(route) ? "Recovering from an obstacle" : route.Motion;
+
+    public static string ObstacleGuidance(MtrPreferences travel,MovementPreferences p)
+    {
+        if(!travel.AutomaticRecovery || travel.MaxRetries==0)
+            return "Recovery is off. Enable automatic recovery and allow retries under Navigation and ownership → Travel preferences.";
+        if(p.Enabled && (!p.PathRecovery || !p.StuckRecovery))
+            return "Enable both path and stuck recovery for automatic detours.";
+        if(!p.FlyOverObstacles)
+            return "Eligible routes can try ground detours. Obstacle flight is off.";
+        if(p.Enabled && !p.PreferFlight)
+            return "Ground detours are available. Enable Prefer flying over ground travel under Mount, flight and landing to allow obstacle flights.";
+        if(travel.UseMount==false || travel.UseFlight==false || travel.LandAndDismount==false)
+            return "Ground detours are available. Review Mount, Flight and Land and dismount in Travel preferences.";
+        return "The route owner checks ground detours first. Flight requires permission from the plugin, unlocked flight and a safe landing.";
+    }
+
     public static bool CanSend(MtrStatus old,MtrStatus current,string command) =>
         Catalog.Find(old.Plugin)!=null && current.Plugin==old.Plugin && old.Territory==current.Territory &&
         old.Workflow==current.Workflow && old.Destination==current.Destination && old.Mode==current.Mode &&
+        (command is not ("retry" or "recalculate") || (!AvoidingObstacle(old) && !AvoidingObstacle(current))) &&
         command switch
         {
             "pause" => old.Owns && current.Owns && !current.Paused,
@@ -57,7 +79,7 @@ internal static class NavigationPolicy
         var mode=row.Mode is "Ground" or "Flight" or "Travel" or "External" or "NPC" or "Interactable" or
             "Follow" or "Stopping" or "Idle"?row.Mode:"Unknown";
         var plugin=Catalog.Find(row.Plugin)?.Name??"Unknown plugin";
-        string state=row.Paused?"paused":row.Owns?"owner":row.Pending?"waiting":"idle";
-        return $"{plugin} · {mode} · {state} · {row.Retries} retries"+(string.IsNullOrEmpty(row.Error)?"":" · failure recorded");
+        string state=row.Paused?"paused":AvoidingObstacle(row)?"recovering from an obstacle":row.Owns?"owner":row.Pending?"waiting":"idle";
+        return $"{plugin} · {mode} · {state} · {row.Retries} retries"+(AvoidingObstacle(row) || string.IsNullOrEmpty(row.Error)?"":" · failure recorded");
     }
 }

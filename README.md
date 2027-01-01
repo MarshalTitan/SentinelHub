@@ -1,5 +1,13 @@
 # Sentinel Hub
 
+## Obstacle recovery · 0.24.0.2
+
+Open `/shub movement` and expand **Routes and recovery**. Choose **Character defaults** or select S Rank, Train, Workshop, Azure or Leves and turn on **Use independent settings**. The updated movement plugins can check alternative ground paths around a blockage. **Fly over blocked routes** starts enabled. Turn it off to keep recovery on the ground. Turning off independent settings restores inheritance.
+
+Under `/shub navigation` → **Travel preferences**, keep **Automatic recovery** enabled and allow at least one retry. With optimization enabled, check **Automatic path recovery**, **Automatic stuck recovery** and **Prefer flying over ground travel**. An explicit restriction on mounts, flight or landing still applies. Each route owner checks its own movement permissions. Flight requires a suitable outdoor route, unlocked flight, a landing point and being out of combat. Leves also has its own **Fly over blocked routes** switch.
+
+The navigation screen, movement dashboard and live monitor show **Recovering from an obstacle** when the owner reports that state. Pause or cancel through the navigation screen. Save and restore settings with **Backups and Profiles**. Hub observes movement and forwards controls to the plugin running the route.
+
 ## Movement and diagnostics · 0.24.0.1
 
 The scope selector shows the options each route actually uses. Guidance, preview and scheduling clients explain which plugin controls travel. Exchange supports monitoring its approved external teleport. Inactive override values are preserved.

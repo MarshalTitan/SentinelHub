@@ -193,7 +193,8 @@ internal sealed class MovementMeter
         if(string.IsNullOrEmpty(id) || !MovementHistory.ValidId(id))return;
         if(!record || row.Sequence<0 || row.Recoveries<0){receipts.Remove(id);return;}
         long now=nowMs??Environment.TickCount64;
-        var cause=Classify(row.Error);
+        // Some clients retain the original failure while trying a detour.
+        var cause=NavigationPolicy.AvoidingObstacle(row)?Cause.None:Classify(row.Error);
         bool active=row.Navigating && row.Owns && !row.Paused && row.Sequence>0 && cause==Cause.None;
         // Background polls are normally 3.5 seconds apart. Rebaseline silently after
         // missing a poll, a plugin reload, a counter reset or a backward timestamp.

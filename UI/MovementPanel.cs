@@ -56,11 +56,13 @@ public sealed partial class MainWindow
         {
             "move-speed"=>(SpeedText,TravelState),
             "move-manual"=>(ModeLabel,$"{TravelState} · {Elapsed(stats.Moving-stats.Automated)} manual"),
-            "move-active"=>(meterRoute?.Motion??"No active route",OwnerLabel),
+            "move-active"=>(meterRoute==null?"No active route":NavigationPolicy.MotionLabel(meterRoute),OwnerLabel),
             "move-performance"=>($"{stats.Distance:0} y",$"{Elapsed(stats.Moving)} moving · {stats.Average:0.0} y/s"),
             "move-destination"=>(DestinationText,DistanceText),
             "move-eta"=>(ArrivalText,DistanceText),
-            "move-recovery"=>($"{stats.Recovered} recoveries",$"{stats.Failed} failure signals"),
+            "move-recovery"=>NavigationPolicy.AvoidingObstacle(meterRoute)
+                ?("Recovering from an obstacle",OwnerLabel)
+                :($"{stats.Recovered} recoveries",$"{stats.Failed} failure signals"),
             "move-provider"=>("MappingTheRealm",NavigationStatus),
             "move-owner"=>(OwnerLabel,ModeLabel),
             "move-buffs"=>(meter.Buffs,TravelState),
@@ -188,8 +190,7 @@ public sealed partial class MainWindow
                     p.MountDistance=MoveRange("Minimum mount distance",p.MountDistance,ref edited);
                 if(id is "" or "SentinelTrain" or "SRankSentinel")
                     p.ImmediateTakeoff=MoveSwitch("Immediate takeoff when available",p.ImmediateTakeoff,"Wait for a confirmed mount and unlocked flight.",ref edited);
-                if(id!="SRankSentinel")
-                    p.PreferFlight=MoveSwitch("Prefer flying over ground travel",p.PreferFlight,"Only where the destination and flight path are valid.",ref edited);
+                p.PreferFlight=MoveSwitch("Prefer flying over ground travel",p.PreferFlight,"Only on eligible routes. Turning this off also prevents obstacle flights while optimization is enabled.",ref edited);
                 if(id is "" or "SRankSentinel" or "SentinelLeves")
                     p.OptimizedLanding=MoveSwitch("Optimized landing",p.OptimizedLanding,"Keep route-specific altitude and interaction checks.",ref edited);
                 if(id!="SentinelAzure")
@@ -202,17 +203,17 @@ public sealed partial class MainWindow
                     p.ResumeAfterInteraction=MoveSwitch("Resume travel after interaction",p.ResumeAfterInteraction,"Wait until the game permits travel again.",ref edited);
                 SafeText("Select a mount ID or Mount Roulette under Navigation and ownership → Travel preferences. Specialist mount rules take priority.");
             }
-            if(ImGui.CollapsingHeader("Routes and recovery"))
+            if(ImGui.CollapsingHeader("Routes and recovery",ImGuiTreeNodeFlags.DefaultOpen))
             {
                 if(id is "" or "SentinelTrain")
                     p.IntelligentTeleport=MoveSwitch("Intelligent teleport selection",p.IntelligentTeleport,"Compare permitted routes without granting new spending permission.",ref edited);
                 if(id is "" or "SentinelTrain")
                     p.DirectFlight=MoveSwitch("Direct flight optimization",p.DirectFlight,"Prefer an existing flight when the checked route is faster.",ref edited);
                 p.AdaptiveUpdates=MoveSwitch("Adaptive navigation updates",p.AdaptiveUpdates,"Adjust checks when approaching the endpoint.",ref edited);
-                if(id is "" or "SentinelWorkshop")
-                    p.PathRecovery=MoveSwitch("Automatic path recovery",p.PathRecovery,"Retry eligible paths within the limit in Travel preferences. Complex waypoint paths are never blindly replayed.",ref edited);
-                if(id is "" or "SentinelWorkshop")
-                    p.StuckRecovery=MoveSwitch("Automatic stuck recovery",p.StuckRecovery,"Re-evaluate eligible paths that stop making progress. Specialist routes keep their own recovery.",ref edited);
+                p.PathRecovery=MoveSwitch("Automatic path recovery",p.PathRecovery,"Allow the route owner to retry eligible paths within your recovery limits.",ref edited);
+                p.StuckRecovery=MoveSwitch("Automatic stuck recovery",p.StuckRecovery,"Check alternate ground paths around obstacles on eligible routes.",ref edited);
+                p.FlyOverObstacles=MoveSwitch("Fly over blocked routes",p.FlyOverObstacles,"Allow a flight after ground recovery fails, where the route allows it and a landing is available.",ref edited);
+                SafeText(NavigationPolicy.ObstacleGuidance(active,p));
                 p.Prediction=MoveSwitch("Movement prediction",p.Prediction,"Use available observations to refine travel estimates.",ref edited);
                 if(id is "" or "SentinelTrain" or "SentinelAzure")
                     p.ChainDestinations=MoveSwitch("Optimize consecutive destinations",p.ChainDestinations,"Allow applicable plugins to group nearby objectives.",ref edited);
@@ -233,7 +234,7 @@ public sealed partial class MainWindow
     {
         var m=book.Meter;var t=meter.All;
         SafeText($"{ModeLabel} · {OwnerLabel}");
-        SafeText($"{ActiveProvider} · {meterRoute?.Motion??"No active path"}");
+        SafeText($"{ActiveProvider} · {(meterRoute==null?"No active path":NavigationPolicy.MotionLabel(meterRoute))}");
         SafeText($"Buffs · {meter.Buffs}    Mount · {(mountLabel==""?"None":mountLabel)}");
         SafeText($"{DestinationText} · {DistanceText} · {ArrivalText}");
         SafeText($"Session · {t.Distance:0.0} y · {t.Average:0.0} y/s while moving · {t.Peak:0.0} y/s peak");

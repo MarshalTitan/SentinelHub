@@ -90,7 +90,7 @@ public sealed partial class MainWindow
             {
                 failedRoutes.RemoveWhere(id=>!routes.Any(r=>r.Plugin==id && !string.IsNullOrEmpty(r.Error)));
                 foreach(var r in routes)
-                    if(!string.IsNullOrEmpty(r.Error) && failedRoutes.Add(r.Plugin))
+                    if(!NavigationPolicy.AvoidingObstacle(r) && !string.IsNullOrEmpty(r.Error) && failedRoutes.Add(r.Plugin))
                         Notify(FeedKind.Error,"Navigation",r.Plugin+" reported a navigation error. Review the route in Hub.");
             }
             if(action!=null){action();nextNavigation=0;}
@@ -226,7 +226,7 @@ public sealed partial class MainWindow
         if(!active && !ImGui.CollapsingHeader(r.Plugin+" · idle"))return;
         var state=r.Owns?"Owner":r.Paused?"Paused":r.Pending?"Pending":"Idle";
         SafeText($"{state} · {r.Plugin} · priority {r.Priority} · {r.Mode}");
-        if(!string.IsNullOrEmpty(r.Motion))SafeText($"{r.Motion} · {r.Recoveries} recoveries · {r.StationarySeconds??0:0.0}s still");
+        if(!string.IsNullOrEmpty(r.Motion))SafeText($"{NavigationPolicy.MotionLabel(r)} · {r.Recoveries} recoveries · {r.StationarySeconds??0:0.0}s still");
         if(!privateMode && !string.IsNullOrEmpty(r.LastDecision))SafeText(r.LastDecision);
         SafeText(privateMode?"Private workflow":$"{r.Workflow} · {r.Status}");
         if(r.Mode=="External")SafeText("External travel is managed by this workflow. Its own pause and stop rules apply.");
@@ -234,7 +234,7 @@ public sealed partial class MainWindow
         if(r.Distance!=null || r.EtaSeconds!=null)
             SafeText($"Remaining {r.Distance?.ToString("0.0")??"?"}y · ETA {r.EtaSeconds?.ToString("0")??"?"}s");
         SafeText($"Recovery attempts {r.Retries} · Last success {r.LastSuccess?.LocalDateTime.ToString("g")??"unreported"}");
-        if(!string.IsNullOrEmpty(r.Error))SafeText(privateMode?"Navigation error · review the owning plugin.":r.Error);
+        if(!NavigationPolicy.AvoidingObstacle(r) && !string.IsNullOrEmpty(r.Error))SafeText(privateMode?"Navigation error · review the owning plugin.":r.Error);
         void ActionButton(string title,string verb)
         {
             if(NavigationPolicy.CanSend(r,r,verb) && ImGui.SmallButton(title))SendNavigation(r,verb);

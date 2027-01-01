@@ -101,6 +101,7 @@ public sealed partial class MainWindow
         // A workflow with a reservation may be standing by. Only attribute
         // movement to an active movement path or an explicit external handoff.
         bool automatic=route!=null && !DirectInput() && (route.Navigating || route.Mode=="External" ||
+            NavigationPolicy.AvoidingObstacle(route) ||
             route.Motion is "Recovering" or "Landing" or "Teleporting" or "Awaiting acknowledgement");
         var source=automatic?observedOwner:"";
         if(player==null || c[ConditionFlag.BetweenAreas] || c[ConditionFlag.BetweenAreas51])

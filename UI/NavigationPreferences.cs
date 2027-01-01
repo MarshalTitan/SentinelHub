@@ -38,7 +38,7 @@ public sealed partial class MainWindow
         var p=travelDraft!;
         float field=Math.Clamp(ImGui.GetContentRegionAvail().X*0.45f,105,240);
         if(!sharingPreferences)SafeText("Could not share preferences with other plugins. Reload Hub to retry.");
-        SafeText("Recovery settings apply to participating Sentinel routes. Travel choices apply to shared MTR travel calls. Specialist movement, existing plugin limits and Lifestream retain their own rules.");
+        SafeText("Automatic recovery and the retry limit apply to participating routes. Open Movement Optimization → Routes and recovery for detour and flight controls. Individual workflows retain their flight, landing and spending restrictions.");
         var recovery=p.AutomaticRecovery;
         if(ImGui.Checkbox("Automatic recovery",ref recovery))p.AutomaticRecovery=recovery;
         var attempts=p.MaxRetries;

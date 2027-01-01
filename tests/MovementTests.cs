@@ -144,6 +144,43 @@ internal static class MovementTests
         legacy.Normalize();
         Verify(legacy.TravelBackups["local"].UseMount==false && legacy.TravelBackups["local"].Movement.AutomaticSprint &&
             !legacy.TravelBackups["local"].Movement.ShowMonitor,"upgrade");
+        Verify(legacy.TravelBackups["local"].Movement.FlyOverObstacles &&
+            NavigationPolicy.ObstacleGuidance(legacy.TravelBackups["local"],legacy.TravelBackups["local"].Movement)
+                .Contains("Travel preferences"),"legacy mount veto survives obstacle flight default");
+        var obstacle=new MtrPreferences();
+        foreach(string plugin in new[]{"SentinelTrain","SRankSentinel","SentinelLeves","SentinelWorkshop",Azure})
+        {
+            Verify(obstacle.Effective(plugin).FlyOverObstacles,"inherited obstacle flight "+plugin);
+            obstacle.Overrides[plugin]=obstacle.Movement with { FlyOverObstacles=false };
+            Verify(!obstacle.Effective(plugin).FlyOverObstacles && obstacle.Movement.FlyOverObstacles,"isolated veto "+plugin);
+            var snapshot=NavigationPolicy.Copy(obstacle);
+            obstacle.Overrides.Remove(plugin);
+            var loaded=JsonSerializer.Deserialize<MtrPreferences>(JsonSerializer.Serialize(snapshot))!;
+            Verify(!loaded.Effective(plugin).FlyOverObstacles && loaded.Effective(plugin).StuckRecovery &&
+                obstacle.Effective(plugin).FlyOverObstacles,"backup, IPC roundtrip and inheritance "+plugin);
+        }
+        var enabled=obstacle.Movement;
+        Verify(NavigationPolicy.ObstacleGuidance(obstacle with {MaxRetries=0},enabled).Contains("off") &&
+            NavigationPolicy.ObstacleGuidance(obstacle with {AutomaticRecovery=false},enabled).Contains("off"),"travel veto guidance");
+        Verify(NavigationPolicy.ObstacleGuidance(obstacle,enabled with {PathRecovery=false}).Contains("both") &&
+            NavigationPolicy.ObstacleGuidance(obstacle,enabled with {StuckRecovery=false}).Contains("both"),"detour guidance");
+        Verify(NavigationPolicy.ObstacleGuidance(obstacle,enabled with {FlyOverObstacles=false}).Contains("flight is off") &&
+            NavigationPolicy.ObstacleGuidance(obstacle,enabled with {PreferFlight=false}).Contains("Prefer flying"),"ground-only guidance");
+        var avoiding=path with{Motion="RecoveringObstacle",Mode="Ground",IsReady=true,Recoveries=1,
+            Error="Route stalled",Destination="private",LastDecision="private"};
+        Verify(NavigationPolicy.MotionLabel(avoiding)=="Recovering from an obstacle" &&
+            NavigationPolicy.Summary(avoiding).Contains("recovering") &&
+            !NavigationPolicy.Summary(avoiding).Contains("private"),"sanitized recovery status");
+        Verify(!NavigationPolicy.CanSend(avoiding,avoiding,"retry") &&
+            !NavigationPolicy.CanSend(avoiding,avoiding,"recalculate") &&
+            NavigationPolicy.CanSend(avoiding,avoiding,"pause") &&
+            NavigationPolicy.CanSend(avoiding,avoiding,"cancel"),"recovery respects pause and cancel");
+        var observation=new MovementMeter();
+        observation.Route(idle,44,routes,true,0);
+        observation.Route(avoiding,44,routes,true,100);
+        Verify(observation.All.Recovered==1 && observation.All.Failed==0,"active recovery is not a terminal error");
+        observation.Route(avoiding with {Paused=true},44,routes,true,200);
+        Verify(observation.All.Failed==1 && observation.All.Recovered==1,"terminal error remains visible");
         Console.WriteLine($"PASS {passed} measured-motion simulations, defaults, ownership transitions and persistence checks");
     }
 }
